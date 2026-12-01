@@ -2,12 +2,27 @@ import { app, safeStorage } from "electron";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { safeSend, type AppContext } from "../context";
 import { AccessVaultError, createAccessVault, type AccessVault, type SshLaunchPlan } from "./access-vault";
 import { createSsmTunnelManager, type SsmTunnelManager } from "./ssm-tunnel-manager";
 
 const instances = new WeakMap<AppContext, AccessVault>();
 const tunnels = new WeakMap<AppContext, SsmTunnelManager>();
+const execFileAsync = promisify(execFile);
+
+/** Reject forwards inherited from SSH config before starting a requested tunnel. */
+export function validateForwardConfiguration(args: string[], output: string): void {
+  const index = args.findIndex(arg => arg === "-L" || arg === "-R");
+  const flag = args[index];
+  const match = args[index + 1]?.match(/^127\.0\.0\.1:(\d+):127\.0\.0\.1:(\d+)$/);
+  const forwards = output.split(/\r?\n/).filter(line => /^(?:localforward|remoteforward|dynamicforward)\s/i.test(line));
+  const expected = match && `${flag === "-L" ? "localforward" : "remoteforward"} 127.0.0.1:${match[1]} 127.0.0.1:${match[2]}`;
+  const normalized = forwards[0]?.replace(/[\[\]]/g, "").replace(/\s+/g, " ").trim();
+  if (!match || forwards.length !== 1 || normalized !== expected)
+    throw new AccessVaultError("SSH_UNSAFE_FORWARD", "O SSH configurou encaminhamentos adicionais ou diferentes dos solicitados. Revise a configuração SSH.");
+}
 
 /** One app-owned SSM tunnel per host, shared by its SSH panes and healed in the background. */
 export function getSsmTunnelManager(ctx: AppContext): SsmTunnelManager {
@@ -57,6 +72,15 @@ export function getAccessVault(ctx: AppContext): AccessVault {
         return { paneId: existingId, reused: true };
       }
       const cwd = ctx.currentWorkspacePath || os.homedir();
+      if (plan.tunnel) {
+        try {
+          const { stdout } = await execFileAsync(systemSsh(), ["-G", ...plan.args], { timeout: 10_000, maxBuffer: 1_000_000, windowsHide: true });
+          validateForwardConfiguration(plan.args, stdout);
+        } catch (error) {
+          if (error instanceof AccessVaultError) throw error;
+          throw new AccessVaultError("SSH_CONFIG_CHECK_FAILED", "Não foi possível verificar os encaminhamentos configurados no SSH.");
+        }
+      }
       // The tunnel outlives the pane: closing or losing a terminal keeps it warm for the next connect.
       if (plan.ssmTunnel) await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22);
       const paneId = await ctx.ptyManager.spawn(

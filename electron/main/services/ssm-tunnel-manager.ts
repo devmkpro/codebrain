@@ -137,10 +137,9 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
     }
     if (entry.child && entry.state === "ready") {
       if (await probe(config.localPort)) return;
-      // Process alive but port dead: replace it instead of handing SSH a broken forward.
-      const stale = entry.child;
-      entry.child = undefined;
-      stop(stale);
+      // A failed probe alone cannot prove the process is stale. Stopping it here
+      // would disconnect every existing SSH pane sharing this SSM session.
+      throw new AccessVaultError("SSM_TUNNEL_UNRESPONSIVE", "O túnel SSM não respondeu; a sessão existente foi preservada. Tente novamente ou verifique a conexão.");
     }
     entry.attempt = 0;
     if (entry.state === "stopped") entry.state = "starting";

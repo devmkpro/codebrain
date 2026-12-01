@@ -22,6 +22,7 @@
 import esbuild from "esbuild";
 import path from "node:path";
 import fs from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -69,19 +70,10 @@ async function build() {
     console.log(`[bundle-stdio]   entry: ${entryPoint}`);
     console.log(`[bundle-stdio]   output: ${outFile}`);
 
-    // Verify the bundle can be parsed (not run, just syntax check)
-    try {
-      require(outFile);
-      console.log("[bundle-stdio] ✓ Bundle loads successfully");
-    } catch (err) {
-      // It might fail if better-sqlite3 ABI doesn't match, that's OK
-      // The important thing is that the JS is syntactically valid
-      if (err.message.includes("NODE_MODULE_VERSION") || err.message.includes("MODULE_NOT_FOUND")) {
-        console.log("[bundle-stdio] ✓ Bundle syntax valid (native module ABI mismatch is expected in dev)");
-      } else {
-        console.warn("[bundle-stdio] ⚠ Bundle load warning:", err.message);
-      }
-    }
+    // Parse without executing the server or loading native dependencies.
+    const check = spawnSync(process.execPath, ["--check", outFile], { encoding: "utf8", windowsHide: true });
+    if (check.error || check.status !== 0) throw check.error || new Error(check.stderr || "Bundle syntax check failed");
+    console.log("[bundle-stdio] ✓ Bundle syntax valid");
   } catch (err) {
     console.error("[bundle-stdio] Build failed:", err.message);
     process.exit(1);

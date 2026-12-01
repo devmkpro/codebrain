@@ -464,18 +464,22 @@ export function createAccessVault(options: AccessVaultOptions) {
       const current = await connection(hostId, source);
       if (initial.revision !== current.revision) fail("ACCESS_CHANGED", "O acesso foi alterado durante a confirmação. Solicite uma nova conexão.");
       if (forward && current.interactive) fail("INTERACTIVE_AUTH_REQUIRED", "O túnel exige autenticação SSH não interativa.");
+      const forwardArgs = forward ? current.plan.args.map(arg => arg === "ClearAllForwardings=yes" ? "ClearAllForwardings=no" : arg) : current.plan.args;
       const plan: SshLaunchPlan = forward ? { ...current.plan, tunnel: true, args: [
-        ...current.plan.args.slice(0, -2), "-N", "-T", "-o", "ExitOnForwardFailure=yes",
+        ...forwardArgs.slice(0, -2), "-N", "-T", "-o", "ExitOnForwardFailure=yes",
         forward.direction === "local" ? "-L" : "-R",
         `127.0.0.1:${forward.listenPort}:127.0.0.1:${forward.targetPort}`,
-        ...current.plan.args.slice(-2),
+        ...forwardArgs.slice(-2),
       ] } : current.plan;
       if (optionsOrigin.forceNew === true) plan.forceNew = true;
       let result: { paneId: string; reused?: boolean };
       try { result = await options.openSshPane(ownerPaneId ? { ...plan, ownerPaneId } : plan); }
       catch (error) { if (error instanceof AccessVaultError) throw error; fail("SSH_OPEN_FAILED", "Não foi possível abrir o terminal SSH."); }
       if (!result || typeof result.paneId !== "string" || !/^[a-zA-Z0-9_-]{1,160}$/.test(result.paneId)) fail("SSH_OPEN_FAILED", "O terminal SSH não retornou um identificador válido.");
-      return { paneId: result.paneId, interactive: current.interactive, reused: result.reused === true, connectionState: "starting" as const };
+      // A reused PTY is not a new connection; its authentication state must be
+      // inspected separately instead of reporting that it is starting again.
+      return { paneId: result.paneId, interactive: current.interactive, reused: result.reused === true,
+        connectionState: result.reused === true ? "unknown" as const : "starting" as const };
     } finally { connectionPending = false; }
   }
 

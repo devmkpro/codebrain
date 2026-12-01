@@ -53,6 +53,8 @@ describe("access vault", () => {
     await vault.openSsh(host.id, { source: "agent", forward: { direction: "remote", listenPort: 11435, targetPort: 11434 } });
     const plan = (options.openSshPane as any).mock.calls[0][0];
     expect(plan.tunnel).toBe(true);
+    expect(plan.args).not.toContain("ClearAllForwardings=yes");
+    expect(plan.args).toContain("ClearAllForwardings=no");
     expect(plan.args).toContain("ExitOnForwardFailure=yes");
     expect(plan.args).toContain("-N");
     expect(plan.args).toContain("-R");
@@ -234,6 +236,15 @@ describe("access vault", () => {
     expect(plan.args.slice(0, 2)).toEqual(["-F", "none"]);
     expect(plan.args.slice(-6)).toEqual(["-l", "tester", "-p", "2222", "--", "fixture.example.invalid"]);
     expect(plan).not.toHaveProperty("env");
+  });
+
+  it("reports a reused SSH pane without claiming it is starting again", async () => {
+    vi.mocked(options.openSshPane!).mockResolvedValueOnce({ paneId: "ssh-existing", reused: true });
+    const vault = createAccessVault(options);
+    const host = await vault.upsertHost({ ...hostInput, allowAgentAccess: true });
+    await expect(vault.openSsh(host.id, { source: "agent" })).resolves.toMatchObject({
+      paneId: "ssh-existing", reused: true, connectionState: "unknown",
+    });
   });
 
   it("honors an explicitly selected local SSH alias including its jump host and identity", async () => {

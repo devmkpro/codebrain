@@ -512,21 +512,25 @@ async function doFetch(args, cookieJar) {
     };
   } catch (err) {
     const timing = Date.now() - start;
+    // Undici wraps socket/DNS errors in TypeError('fetch failed'). The code is
+    // often on cause (or an AggregateError's children), not the outer error.
+    const errors = [err, err?.cause, ...(err?.cause?.errors || [])].filter(Boolean);
+    const hasCode = code => errors.some(error => error.code === code);
 
-    if (err.name === "TimeoutError" || err.code === "UND_ERR_HEADERS_TIMEOUT") {
+    if (err.name === "TimeoutError" || hasCode("UND_ERR_HEADERS_TIMEOUT")) {
       return { ok: false, error: `Request timed out after ${timeout_ms}ms`, timing };
     }
 
-    if (err.code === "ECONNREFUSED") {
-      return { ok: false, error: `Connection refused: ${url}`, timing };
+    if (hasCode("ECONNREFUSED")) {
+      return { ok: false, error: `Connection refused: ${parsedUrl.origin}`, timing };
     }
 
-    if (err.code === "ENOTFOUND") {
+    if (hasCode("ENOTFOUND")) {
       return { ok: false, error: `DNS resolution failed: ${parsedUrl.hostname}`, timing };
     }
 
     // TLS/cipher errors — likely SSL fingerprint mismatch
-    if (err.code === "ERR_TLS_HANDSHAKE_TIMEOUT" || err.message?.includes("ssl3")) {
+    if (hasCode("ERR_TLS_HANDSHAKE_TIMEOUT") || err.message?.includes("ssl3")) {
       return {
         ok: false,
         error: `TLS handshake failed. Try a different tls_profile (chrome-131, firefox-133, chrome-mobile). Detail: ${err.message}`,

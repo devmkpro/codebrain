@@ -502,7 +502,12 @@ function createPaneHandlers(ptyManager, opts) {
       const controlInput = safety.agent === "shell" && submit === false && (text === "\x03" || text === "\x15");
       const recoverInput = controlInput && !guarded.ok && guarded.code === "shell_state_unknown" &&
         !safety.readOnly && isShellInputRecovery(ptyManager, paneId, text);
-      if (!guarded.ok && !pagerQuit && !recoverInput) return guarded;
+      // Interactive SSH programs may deliberately await stdin without a shell
+      // prompt. This is opt-in and never bypasses ownership or read-only checks.
+      const interactiveInput = context.interactiveInput === true && !guarded.ok &&
+        guarded.code === "shell_state_unknown" && !safety.readOnly &&
+        safety.agent === "shell" && Boolean(opts.paneConfigs?.get?.(paneId)?.sshHostId);
+      if (!guarded.ok && !pagerQuit && !recoverInput && !interactiveInput) return guarded;
       if (safety.agent === "shell" && shellWrites.has(paneId)) return { ok: false, code: "shell_write_pending", error: "Shell já tem uma escrita em andamento" };
       // SSH panes are shells, not AI workers. Roles can be stale; only a
       // known agent runtime may receive natural-language task decorations.
@@ -576,6 +581,10 @@ function createPaneHandlers(ptyManager, opts) {
       // writeSilent with useBracketedPaste=true — suppresses echo + uses paste mode
       if (agent === "shell") shellWrites.add(paneId);
       try {
+        if (interactiveInput) {
+          ptyManager.write(paneId, text + (submit ? "\r" : ""));
+          return { ok: true };
+        }
         if (pagerQuit || controlInput) ptyManager.write(paneId, text);
         else ptyManager.writeSilent(paneId, pasteText, true);
         if (submit) {

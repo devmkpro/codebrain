@@ -464,11 +464,12 @@ function createCodebrainMCPServer(bridge) {
       text: z.string().describe("Text to send to the pane's stdin."),
       submit: z.boolean().optional().describe("If true, append a newline to submit as a command."),
       fromPaneId: z.string().optional().describe("Calling pane ID for shell ownership/collision checks, not an authentication credential."),
+      interactiveInput: z.boolean().optional().describe("Explicitly send raw stdin to an owned SSH pane awaiting interactive input. Do not use for ordinary commands."),
     },
     async (args) => {
       try {
         const shouldSubmit = args.submit !== false; // default true
-        const result = await bridge.writePane(args.paneId, args.text, shouldSubmit, { fromPaneId: args.fromPaneId });
+        const result = await bridge.writePane(args.paneId, args.text, shouldSubmit, { fromPaneId: args.fromPaneId, interactiveInput: args.interactiveInput });
         return { content: [{ type: "text", text: JSON.stringify(result || { ok: true }) }], isError: result?.ok === false };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
@@ -7568,7 +7569,7 @@ function registerScrapingTools(server, bridge) {
 function registerFetchTools(server, bridge) {
   server.tool(
     "browser_fetch",
-    "Make an HTTP request with TLS fingerprinting (simulates Chrome/Firefox). Returns {status, headers, body, contentType, timing, cfBlocked}. Use this FIRST for scraping — it's faster and lighter than browser tools. If cfBlocked=true, fall back to browser_open + browser_wait_for.",
+    "Make an HTTP request without opening a browser; optional TLS fingerprinting simulates Chrome/Firefox. Returns {status, headers, body, contentType, timing, cfBlocked}. For interactive site work use an authorized scraping session.",
     {
       url: z.string().describe("URL to fetch"),
       method: z
@@ -7610,7 +7611,7 @@ function registerFetchTools(server, bridge) {
 
   server.tool(
     "browser_fetch_json",
-    "Fetch a URL and auto-parse JSON response. Shortcut for API calls. Returns parsed JSON object directly. If response is not JSON, returns warning.",
+    "Make an HTTP request without opening a browser and parse JSON responses. For API calls; returns a warning if the response is not JSON.",
     {
       url: z.string().describe("URL to fetch"),
       method: z

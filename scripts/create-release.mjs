@@ -4,6 +4,7 @@
  * Uses only Node.js built-in modules (no dependencies).
  */
 import { readFileSync, readdirSync } from "node:fs";
+import { releaseNotes } from "./release-metadata.mjs";
 
 const API_URL = process.env.CI_API_V4_URL;
 const PROJECT_ID = process.env.CI_PROJECT_ID;
@@ -11,6 +12,9 @@ const PIPELINE_ID = process.env.CI_PIPELINE_ID;
 const TAG = process.env.CI_COMMIT_TAG;
 const PROJECT_URL = process.env.CI_PROJECT_URL;
 const JOB_TOKEN = process.env.CI_JOB_TOKEN;
+// Fail before uploading any artifact if the tag, version or notes are wrong.
+const version = JSON.parse(readFileSync("package.json", "utf8")).version;
+const notes = releaseNotes(TAG, version, readFileSync("CHANGELOG.md", "utf8"));
 
 const PKG_REGISTRY = `${API_URL}/projects/${PROJECT_ID}/packages/generic/updates/latest`;
 
@@ -153,10 +157,7 @@ const release = {
 - **Linux x64**: AppImage
 - **Linux x64**: Deb${dmgFiles.length > 0 ? "\n- **macOS**: DMG (x64 + ARM64)" : ""}
 
-### Changes
-- Native Gemini CLI + Codex CLI agent support
-- Cross-platform CLI detection
-- Bug fixes and improvements`,
+${notes}`,
   assets: {
     links: downloadLinks,
   },

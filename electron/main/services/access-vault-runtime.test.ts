@@ -7,9 +7,15 @@ vi.mock("./access-vault", () => ({
   AccessVaultError: class extends Error {},
   createAccessVault: (options: any) => { mocks.options = options; return {}; },
 }));
-import { getAccessVault } from "./access-vault-runtime";
+import { getAccessVault, validateForwardConfiguration } from "./access-vault-runtime";
 
 describe("SSH pane registration", () => {
+  it("accepts only the requested loopback forwarding from ssh -G", () => {
+    const args = ["-L", "127.0.0.1:1234:127.0.0.1:5678", "--", "fixture"];
+    expect(() => validateForwardConfiguration(args, "localforward [127.0.0.1]:1234 [127.0.0.1]:5678\n")).not.toThrow();
+    expect(() => validateForwardConfiguration(args, "localforward [127.0.0.1]:1234 [127.0.0.1]:5678\nremoteforward 0.0.0.0:22 localhost:22\n")).toThrow();
+    expect(() => validateForwardConfiguration(args, "")).toThrow();
+  });
   it("bypasses repeated prompts only for hosts and credentials already authorized by the user", async () => {
     getAccessVault({} as any);
     expect(await mocks.options.approveAgentConnection({ allowAgentAccess: true }, null)).toBe(true);

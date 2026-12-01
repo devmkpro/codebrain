@@ -16,6 +16,28 @@ function setup(agent, role = "worker", withMemory = true) {
 }
 
 describe("pane_write transport", () => {
+  it("sends explicit interactive input to the owned SSH process without bracketed paste", async () => {
+    const { api, pty, opts } = setup("shell");
+    Object.assign(opts.paneConfigs.get("p"), { shellBusy: null, sshHostId: "host-1" });
+    pty.read = () => ["user@host:~$ python3 input.py"];
+    expect(await api.writePane("p", "example-input", true, { fromPaneId: "owner", interactiveInput: true })).toEqual({ ok: true });
+    expect(pty.write).toHaveBeenCalledExactlyOnceWith("p", "example-input\r");
+    expect(pty.writeSilent).not.toHaveBeenCalled();
+  });
+
+  it("does not use interactive SSH input to bypass ownership, read-only, or known-busy guards", async () => {
+    const { api, pty, opts } = setup("shell");
+    const config = opts.paneConfigs.get("p");
+    Object.assign(config, { shellBusy: null, sshHostId: "host-1" });
+    expect((await api.writePane("p", "input", true, { fromPaneId: "other", interactiveInput: true })).code).toBe("shell_owner_mismatch");
+    config.readOnly = true;
+    expect((await api.writePane("p", "input", true, { fromPaneId: "owner", interactiveInput: true })).ok).toBe(false);
+    config.readOnly = false; config.shellBusy = true;
+    expect((await api.writePane("p", "input", true, { fromPaneId: "owner", interactiveInput: true })).code).toBe("shell_busy");
+    config.shellBusy = null; delete config.sshHostId;
+    expect((await api.writePane("p", "input", true, { fromPaneId: "owner", interactiveInput: true })).code).toBe("shell_state_unknown");
+    expect(pty.write).not.toHaveBeenCalled();
+  });
   it.each(["\x03", "\x15"])("lets the SSH owner clear pending input with raw %j", async (control) => {
     const { api, pty, opts } = setup("shell");
     opts.paneConfigs.get("p").shellBusy = null;

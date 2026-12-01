@@ -24,7 +24,8 @@ describe("prompt builder token budget", () => {
   it("keeps the base prompt below its unchanged budget with SSH/MCP safety intact", () => {
     const prompt = fs.readFileSync(path.resolve("prompts/codebrain-system.md"), "utf8");
     expect(Buffer.byteLength(prompt, "utf8")).toBeLessThanOrEqual(3_000);
-    for (const contract of ["mcp__codebrain__*", "scraping_*", "session_id", "never use host",
+    for (const contract of ["mcp__codebrain__*", "scraping_*", "session_id", "Never use host",
+      "HTTP API requests without a browser", "`fetch` group",
       "deployment docs/CI", "project-to-host mapping", "authorized access vault",
       "cb-ssh-operations", "cb-safe-deploy", "preserve jobs, data and rollback",
       "Never run `git add`", "pane_spawn", "verify_plan", "verify_run", "never guess a password",

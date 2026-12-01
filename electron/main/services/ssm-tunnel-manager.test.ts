@@ -47,13 +47,13 @@ describe("SSM tunnel manager", () => {
     expect(manager.status()[0].state).toBe("ready");
   });
 
-  it("replaces a tunnel whose process lives but whose port no longer answers", async () => {
+  it("does not stop a live tunnel or disconnect its SSH sessions on one failed probe", async () => {
     const stale = child();
     const { deps, manager } = harness({ start: vi.fn().mockResolvedValueOnce(stale).mockResolvedValueOnce(child()), probe: vi.fn(async () => false) });
     await manager.ensure(config, 22);
-    await manager.ensure(config, 22);
-    expect(deps.stop).toHaveBeenCalledWith(stale);
-    expect(deps.start).toHaveBeenCalledTimes(2);
+    await expect(manager.ensure(config, 22)).rejects.toMatchObject({ code: "SSM_TUNNEL_UNRESPONSIVE" });
+    expect(deps.stop).not.toHaveBeenCalled();
+    expect(deps.start).toHaveBeenCalledTimes(1);
   });
 
   it("logs in to SSO once on an explicit connect and retries", async () => {
