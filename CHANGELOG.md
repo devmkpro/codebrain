@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [2.0.16] — 2026-12-01
+
+### Fixes
+
+- Inclui a correção da falha de renderização no menu de detalhes do terminal.
+
+### CI/CD
+
+- Separa os diretórios de checkout dos jobs concorrentes no runner Docker.
+
 ## [2.0.15] — 2026-12-01
 
 ### Fixes
