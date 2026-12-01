@@ -14,8 +14,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "2.0.13",
+    "version": "2.0.14",
     "date": "em desenvolvimento",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "corrigir acesso SSH e requisições HTTP do MCP"
+      }
+    ]
+  },
+  {
+    "version": "2.0.13",
+    "date": "novembro 2026",
     "highlights": [
       {
         "kind": "feat",
