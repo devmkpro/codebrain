@@ -238,7 +238,8 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
             title="Detalhes"
             onClick={(event) => {
               stop(event);
-              setDetailsAnchor((current) => current ? null : event.currentTarget.getBoundingClientRect());
+              const anchor = event.currentTarget.getBoundingClientRect();
+              setDetailsAnchor((current) => current ? null : anchor);
             }}
           >
             <MoreHorizontal size={13} strokeWidth={1.5} aria-hidden />
