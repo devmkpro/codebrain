@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [2.0.15] — 2026-12-01
+
+### Fixes
+
+- Corrige uma falha de renderização ao abrir os detalhes do terminal quando há cliques enfileirados.
+
 ## [2.0.14] — 2026-12-01
 
 ### Fixes
