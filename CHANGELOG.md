@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [2.0.14] — 2026-12-01
+
+### Fixes
+
+- Corrige encaminhamentos SSH e valida a configuração para evitar túneis adicionais não solicitados.
+- Preserva sessões SSM existentes após falha de verificação e identifica panes SSH reutilizados.
+- Permite entrada interativa explícita em SSH do responsável, preservando as verificações de segurança.
+- Orienta o uso de HTTP sem navegador e informa falhas de conexão de forma clara.
+- Corrige a verificação sintática do bundle MCP durante o build.
+
 ## [2.0.13] — 2026-11-26
 
 ### Features
