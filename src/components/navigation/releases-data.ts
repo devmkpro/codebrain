@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "2.0.16",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "isola os checkouts concorrentes no runner do GitLab"
+      }
+    ]
+  },
+  {
     "version": "2.0.15",
     "date": "dezembro 2026",
     "highlights": [
