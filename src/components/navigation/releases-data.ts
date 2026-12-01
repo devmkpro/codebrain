@@ -14,8 +14,18 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "2.0.15",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "evita falha ao abrir detalhes do terminal"
+      }
+    ]
+  },
+  {
     "version": "2.0.14",
-    "date": "em desenvolvimento",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
