@@ -163,6 +163,7 @@ interface PaneRuntime {
   sent: ChatMessage[];
   outputSinceIdle: number;
   lastActivityAt?: number;
+  lastReplyAt?: number;
   lastUpdateAt: number;
   preview?: string;
   screen: string;
@@ -420,6 +421,7 @@ export class ChatService {
       status,
       queued: [...runtime.queue],
       ...(runtime.lastActivityAt ? { lastActivityAt: runtime.lastActivityAt } : {}),
+      ...(runtime.lastReplyAt ? { lastReplyAt: runtime.lastReplyAt } : {}),
       ...(runtime.preview ? { preview: runtime.preview } : {}),
       awaiting: this.awaiting(paneId, rows),
       transcript,
@@ -877,6 +879,7 @@ export class ChatService {
         for (const item of runtime.live.values()) {
           const text = item.text.trim();
           if (item.thinking || !text) continue;
+          if (event.status === "completed") runtime.lastReplyAt = now;
           try { this.deps.saveMessage?.({ fromPane: paneId, toPane: OPERATOR, content: text, type: answerType, parentId: runtime.turnParentId, workspace: pane?.workspacePath ?? pane?.cwd }); } catch { /* mailbox indisponível */ }
         }
         if (event.status === "failed" && !runtime.login) {

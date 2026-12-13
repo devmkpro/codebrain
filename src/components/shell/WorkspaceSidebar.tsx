@@ -24,7 +24,7 @@ import { ProjectPicker } from "../projects";
 import { useAgents, useAgentsUi } from "../agents/use-agents";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
 import { canMoveTeam, ProjectSectionMenu, TeamContextMenu } from "./TeamContextMenu";
-import { useStartupAgents } from "../agents/background-agents";
+import { stableAgentRows } from "./stable-agent-rows";
 import type { Agent } from "../../types/agents";
 import { useT } from "@/i18n";
 import { groupPanesForRail, modelShortName, paneDisplayName, roleLabel } from "../panes/pane-identity";
@@ -223,6 +223,7 @@ function SidebarAgentRow({
     <div
       className={`sidebar-agent-item${dragging ? " sidebar-agent-item-dragging" : ""}`}
       data-chat-id={pane.id}
+      data-unread={unread || undefined}
       data-depth={depth}
       data-urgent={urgent}
       data-status={kind}
@@ -244,13 +245,13 @@ function SidebarAgentRow({
         <span className="agent-row-avatar">
           <HeatedAgentAvatar paneId={pane.id} agentId={agentForPane(pane)?.id} seed={avatarFor(pane).seed} color={avatarFor(pane).color} size={40} mood={moodFor(kind)} motion="idle" />
           <SidebarAgentIndicator activity={activity} />
+          {unread && <span className="cb-sidebar-unread" aria-hidden />}
         </span>
         <span className="agent-row-copy">
           <span className="agent-row-heading">
             <span className="agent-row-title">
               <span className="agent-row-name">
                 <strong dir="auto">{name}</strong>
-                {unread && <span className="cb-sidebar-unread" aria-label={t("sidebar.menu.unreadLabel")} title={t("sidebar.menu.unreadLabel")} />}
               </span>
               {role && (
                 <span className="ui-badge agent-role-badge" title={role}>
@@ -279,11 +280,10 @@ function OfflineAgentRow({ agent, onContext, onContextKey, unread = false }: { a
   const t = useT();
   const opening = useChatViewStore((state) => state.openingAgent?.agentId === agent.id);
   const [error, setError] = React.useState<string | null>(null);
-  const phase = useStartupAgents(state => state[agent.id]);
-  const stateLabel = phase ? t(`agents.startup.${phase}`) : t("sidebar.row.offline");
-  const preview = error ?? (phase ? stateLabel : (agent.title || agent.description || stateLabel));
+  const stateLabel = t("sidebar.row.offline");
+  const preview = error ?? (agent.title || agent.description || stateLabel);
   return (
-    <div className="sidebar-agent-item" data-status={phase ?? "offline"} data-agent-id={agent.id} onContextMenu={onContext} onKeyDown={onContextKey}>
+    <div className="sidebar-agent-item" data-unread={unread || undefined} data-status="offline" data-agent-id={agent.id} onContextMenu={onContext} onKeyDown={onContextKey}>
       <button
         type="button"
         className={`ui-button ui-button-variant-ghost ui-button-size-default agent-row${opening ? " agent-row-active" : ""}`}
@@ -300,13 +300,13 @@ function OfflineAgentRow({ agent, onContext, onContextKey, unread = false }: { a
       >
         <span className="agent-row-avatar">
           <HeatedAgentAvatar agentId={agent.id} seed={agent.avatar.seed} color={agent.avatar.color} size={40} mood="asleep" motion="idle" />
+          {unread && <span className="cb-sidebar-unread" aria-hidden />}
         </span>
         <span className="agent-row-copy">
           <span className="agent-row-heading">
             <span className="agent-row-title">
               <span className="agent-row-name">
                 <strong dir="auto">{agent.name}</strong>
-                {unread && <span className="cb-sidebar-unread" aria-label={t("sidebar.menu.unreadLabel")} title={t("sidebar.menu.unreadLabel")} />}
               </span>
               <AgentHeatTagFor agentId={agent.id} />
             </span>
@@ -388,6 +388,8 @@ interface SectionModel {
 /** Liga sessões e agentes persistidos pelo ID, sem confiar no nome da pasta ou do squad. */
 export function partitionTeamMembers(panes: PaneLike[], agents: Agent[], layout: TeamLayout) {
   const byPane = new Map<string, string>();
+  const byId = new Map(panes.map(pane => [pane.id, pane]));
+  for (const agent of agents) for (const conversation of agent.conversations ?? []) byPane.set(conversation.paneId, agent.id);
   for (const agent of agents) for (const paneId of agent.paneIds ?? []) byPane.set(paneId, agent.id);
   const validSections = new Set(layout.sections.map((section) => section.id));
   const sectionFor = (agentId?: string) => {
@@ -398,12 +400,22 @@ export function partitionTeamMembers(panes: PaneLike[], agents: Agent[], layout:
   const agentGroups = new Map<string, Agent[]>();
   const unassignedPanes: PaneLike[] = [];
   const unassignedAgents: Agent[] = [];
+  const nearestOwner = (pane: PaneLike) => {
+    const seen = new Set<string>();
+    let current: PaneLike | undefined = pane;
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      const owner = current.agentId ?? byPane.get(current.id);
+      if (owner) return owner;
+      current = current.parentPaneId ? byId.get(current.parentPaneId) : undefined;
+    }
+  };
   for (const pane of panes) {
-    const id = sectionFor(pane.agentId ?? byPane.get(pane.id));
+    const id = sectionFor(nearestOwner(pane));
     if (id) paneGroups.set(id, [...(paneGroups.get(id) ?? []), pane]);
     else unassignedPanes.push(pane);
   }
-  for (const agent of agents.filter((item) => !panes.some((pane) => pane.agentId === item.id || (item.paneIds ?? []).includes(pane.id)))) {
+  for (const agent of agents.filter((item) => !panes.some((pane) => (pane.agentId ?? byPane.get(pane.id)) === item.id))) {
     const id = sectionFor(agent.id);
     if (id) agentGroups.set(id, [...(agentGroups.get(id) ?? []), agent]);
     else unassignedAgents.push(agent);
@@ -551,10 +563,11 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError }: { agent
   </div>, document.body);
 }
 
-function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
+function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, ChatAgentState>; unreadOnly: boolean; inbox: ReturnType<typeof useSidebarInbox> }) {
   const t = useT();
   usePaneRuntime();
-  const { agents } = useAgents();
+  const { agents, loaded } = inbox;
+  const teamsLoaded = useTeamsStore(state => state.loaded);
   const pinned = useSidebarAgentPreferences((state) => state.pinned);
   const hidden = useSidebarAgentPreferences((state) => state.hidden);
   const unread = useSidebarAgentPreferences((state) => state.unread);
@@ -564,7 +577,10 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
   const regularAgents = React.useMemo(() => agents.filter((agent) => !hidden.includes(agent.id) && !pinned.includes(agent.id)), [agents, hidden, pinned]);
   const offline = React.useMemo(() => regularAgents.filter((agent) => (agent.paneIds?.length ?? 0) === 0), [regularAgents]);
   const allPanes = usePanesStore((state: any) => state.panes) as PaneLike[];
-  const findAgent = (pane: PaneLike) => agents.find((agent) => agent.id === pane.agentId || agent.paneIds.includes(pane.id));
+  const findAgent = (pane: PaneLike) => inbox.owners.get(pane.id);
+  const expandedHelpers = useSidebarAgentPreferences(state => state.expandedHelpers);
+  const toggleHelpers = useSidebarAgentPreferences(state => state.toggleHelpers);
+  const isHelper = (pane: PaneLike) => !pane.agentId && !findAgent(pane) && (Boolean(pane.parentPaneId) || pane.role === "helper");
   const allAgentPanes = React.useMemo(() => allPanes.filter((pane) => !pane.ssh), [allPanes]);
   const panes = allAgentPanes.filter((pane) => { const agent = findAgent(pane); return !agent || (!hidden.includes(agent.id) && !pinned.includes(agent.id)); });
   const pinnedAgents = agents.filter((agent) => pinned.includes(agent.id) && !hidden.includes(agent.id));
@@ -602,9 +618,12 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
   const mutateTeams = useTeamsStore((state) => state.mutate);
   React.useEffect(() => { void loadTeams(); }, [loadTeams]);
   const teamMembers = React.useMemo(() => layout ? partitionTeamMembers(panes, regularAgents, layout) : null, [panes, regularAgents, layout]);
+  const loosePanes = teamMembers?.unassignedPanes ?? panes;
+  const helpers = loosePanes.filter(isHelper);
   const activeWorkspace = !onHome ? tabs[activeTabIndex]?.workspacePath ?? null : null;
   const sections = React.useMemo(() => {
-    const list = sectionsForSidebar(teamMembers ? teamMembers.unassignedPanes.map((pane) => ({ ...pane, squadId: undefined })) : panes, tabs.map((tab) => tab.workspacePath), activeWorkspace);
+    const ordinary = loosePanes.filter(pane => !isHelper(pane));
+    const list = sectionsForSidebar(teamMembers ? ordinary.map((pane) => ({ ...pane, squadId: undefined })) : ordinary, tabs.map((tab) => tab.workspacePath), activeWorkspace);
     // Agentes salvos sem sessão entram na seção do projeto deles.
     for (const agent of teamMembers ? teamMembers.unassignedAgents : offline) {
       const path = agent.workspacePath ?? null;
@@ -629,7 +648,8 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
     setDraggingPaneId(pane.id);
   };
 
-  if (panes.length === 0 && offline.length === 0 && !activeWorkspace && !layout?.sections.length && !hiddenAgents.length && !pinnedAgents.length) {
+  if (!teamsLoaded || !loaded) return null;
+  if (!unreadOnly && panes.length === 0 && offline.length === 0 && !activeWorkspace && !layout?.sections.length && !hiddenAgents.length && !pinnedAgents.length) {
     return (
       <div className="sidebar-first-agent-state">
         <NewAgentRow detail={t("sidebar.empty.noAgents")} />
@@ -662,8 +682,20 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
       },
     };
   };
+  const renderRow = (pane: PaneLike, depth = 0) => <SidebarAgentRow key={pane.id} pane={pane} state={states[pane.id]} depth={depth} active={pane.id === activePaneId} dragging={draggingPaneId === pane.id} onDragStart={(event) => startPaneDrag(event, pane)} onDragEnd={() => setDraggingPaneId(null)} onClose={() => closePane(pane.id)} unread={inbox.paneIds.has(pane.id)} {...handlers(findAgent(pane), pane)} />;
+  const renderMembers = (members: PaneLike[], saved: Agent[]) => stableAgentRows(members, saved, layout, agents).map(row =>
+    row.pane ? renderRow(row.pane, row.depth) : <OfflineAgentRow key={row.agent.id} agent={row.agent} unread={unread.includes(row.agent.id)} {...handlers(row.agent)} />
+  );
+  const renderHelpers = (id: string, members: PaneLike[]) => members.length > 0 && (
+    <SidebarAgentSection id={"helpers-" + id} name={t("sidebar.helpers")} count={members.length}
+      waiting={members.filter(pane => rowActivity(pane, states[pane.id]) === "waiting").length}
+      collapsed={!expandedHelpers.includes(id)} onToggle={() => toggleHelpers(id)}>
+      {groupPanesForRail(members).map(({ pane, depth }) => renderRow(pane, depth))}
+    </SidebarAgentSection>
+  );
   const renderTeam = (section: TeamSection): React.ReactNode => {
-    const teamPanes = teamMembers?.paneGroups.get(section.id) ?? [];
+    const members = teamMembers?.paneGroups.get(section.id) ?? [];
+    const teamPanes = members.filter(pane => !isHelper(pane));
     const teamAgents = teamMembers?.agentGroups.get(section.id) ?? [];
     const children = layout?.sections.filter((item) => item.parentId === section.id) ?? [];
     return (
@@ -679,26 +711,29 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
           onDragEnd: endDrag,
           ...destination(section.id),
         }}
-        count={teamPanes.length + teamAgents.length} waiting={teamPanes.filter((pane) => rowActivity(pane, states[pane.id]) === "waiting").length}
+        count={members.length + teamAgents.length} waiting={members.filter((pane) => rowActivity(pane, states[pane.id]) === "waiting").length}
         onContext={(event) => { event.preventDefault(); event.stopPropagation(); setTeamMenu({ section, x: event.clientX, y: event.clientY, trigger: event.currentTarget }); }}
         onContextKey={(event) => { if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return; event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setTeamMenu({ section, x: rect.left, y: rect.bottom, trigger: event.currentTarget }); }}
         collapsed={section.collapsed} onToggle={() => void mutateTeams({ type: "collapse", id: section.id, collapsed: !section.collapsed })}>
-        {groupPanesForRail(teamPanes).map(({ pane, depth }) => <SidebarAgentRow key={pane.id} pane={pane} state={states[pane.id]} depth={depth} active={pane.id === activePaneId} dragging={draggingPaneId === pane.id} onDragStart={(event) => startPaneDrag(event, pane)} onDragEnd={() => setDraggingPaneId(null)} onClose={() => closePane(pane.id)} unread={unread.includes(findAgent(pane)?.id ?? "")} {...handlers(findAgent(pane))} />)}
-        {teamAgents.map((agent) => <OfflineAgentRow key={agent.id} agent={agent} unread={unread.includes(agent.id)} {...handlers(agent)} />)}
+        {renderMembers(teamPanes, teamAgents)}
         {children.map(renderTeam)}
+        {renderHelpers(section.id, members.filter(isHelper))}
       </SidebarAgentSection>
     );
   };
 
   return (
     <>
+      {unreadOnly ? <>
+        {inbox.ids.length ? <button type="button" className="ui-button ui-button-variant-ghost cb-sidebar-mark-read" onClick={() => useSidebarAgentPreferences.getState().clearUnread(inbox.ids)}>{t("sidebar.unread.clear")}</button> : <p className="cb-sidebar-inbox-empty">{t("sidebar.unread.empty")}</p>}
+        {inbox.panes.map(pane => renderRow(pane))}
+        {inbox.offline.map(agent => <OfflineAgentRow key={agent.id} agent={agent} unread {...handlers(agent)} />)}
+      </> : <>
       {pinnedAgents.length > 0 && <SidebarAgentSection id="pinned" name={t("sidebar.menu.pinned")} count={pinnedAgents.length} waiting={0} collapsed={Boolean(collapsed.pinned)} onToggle={() => setCollapsed((state) => ({ ...state, pinned: !state.pinned }))}>
-        {pinnedPanes.map((pane) => <SidebarAgentRow key={pane.id} pane={pane} state={states[pane.id]} depth={0} active={pane.id === activePaneId} dragging={draggingPaneId === pane.id} onDragStart={(event) => startPaneDrag(event, pane)} onDragEnd={() => setDraggingPaneId(null)} onClose={() => closePane(pane.id)} unread={unread.includes(findAgent(pane)?.id ?? "")} {...handlers(findAgent(pane))} />)}
-        {pinnedAgents.filter((agent) => !pinnedPanes.some((pane) => findAgent(pane)?.id === agent.id)).map((agent) => <OfflineAgentRow key={agent.id} agent={agent} unread={unread.includes(agent.id)} {...handlers(agent)} />)}
+        {renderMembers(pinnedPanes, pinnedAgents.filter(agent => !pinnedPanes.some(pane => findAgent(pane)?.id === agent.id)))}
       </SidebarAgentSection>}
       {sections.map((section) => {
         const key = section.squadId ? section.id : section.path ?? section.id;
-        const rows = groupPanesForRail(section.panes);
         const waiting = section.panes.filter((pane) => rowActivity(pane, states[pane.id]) === "waiting").length;
         const projectAgentIds = agents.filter((agent) => !layout?.agentAssignments[agent.id] && ((section.path ? sameWorkspace(agent.workspacePath, section.path) : !agent.workspacePath) || section.panes.some((pane) => findAgent(pane)?.id === agent.id))).map((agent) => agent.id);
         const showProjectMenu = (trigger: HTMLElement, x: number, y: number) => setProjectMenu({ name: section.name || t("sidebar.section.noProject"), agentIds: projectAgentIds, x, y, trigger });
@@ -715,24 +750,7 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
             collapsed={Boolean(collapsed[key])}
             onToggle={() => setCollapsed((state) => ({ ...state, [key]: !state[key] }))}
           >
-            {rows.map(({ pane, depth }) => (
-              <SidebarAgentRow
-                key={pane.id}
-                pane={pane}
-                state={states[pane.id]}
-                depth={depth}
-                active={pane.id === activePaneId}
-                dragging={draggingPaneId === pane.id}
-                onDragStart={(event) => startPaneDrag(event, pane)}
-                onDragEnd={() => setDraggingPaneId(null)}
-                onClose={() => closePane(pane.id)}
-                unread={unread.includes(findAgent(pane)?.id ?? "")}
-                {...handlers(findAgent(pane), pane)}
-              />
-            ))}
-            {(((section as any).offline as Agent[] | undefined) ?? []).map((agent) => (
-              <OfflineAgentRow key={agent.id} agent={agent} unread={unread.includes(agent.id)} {...handlers(agent)} />
-            ))}
+            {renderMembers(section.panes, section.offline ?? [])}
             {section.panes.length === 0 && !((section as any).offline?.length) && <NewAgentRow detail={t("sidebar.empty.noAgentsInProject")} />}
           </SidebarAgentSection>
         );
@@ -740,7 +758,9 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
       {moveFailed && <p role="alert">{t("sidebar.team.failed")}</p>}
       {dragTeam?.parentId && <div className="cb-folder-root-drop" {...destination(null)}>{t("agents.moveRoot")}</div>}
       {layout?.sections.filter((section) => section.parentId === null).map(renderTeam)}
+      {renderHelpers("unassigned", helpers)}
       {hiddenAgents.length > 0 && <section className="sidebar-section"><button type="button" className="sidebar-section-toggle" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>{t("sidebar.menu.hidden", { count: hiddenAgents.length })}</button>{showHidden && hiddenAgents.map((agent) => <div className="cb-sidebar-hidden-row" key={agent.id}><span>{agent.name}</span><button type="button" onClick={() => setFlag("hidden", agent.id, false)} aria-label={t("sidebar.menu.showAgent", { name: agent.name })}>{t("sidebar.menu.show")}</button></div>)}</section>}
+      </>}
       {menuError && <p role="alert">{menuError}</p>}
       {teamMenu && <TeamContextMenu section={teamMenu.section} x={teamMenu.x} y={teamMenu.y} onClose={closeTeamMenu} />}
       {projectMenu && <ProjectSectionMenu name={projectMenu.name} agentIds={projectMenu.agentIds} x={projectMenu.x} y={projectMenu.y} onClose={closeProjectMenu} />}
@@ -874,19 +894,58 @@ function SidebarProjects() {
 
 // ── Abas (SidebarTabs) ───────────────────────────────────────────────────────
 
-type SidebarTab = "all" | "projects";
+function useSidebarInbox(states: Record<string, ChatAgentState>, onWorkspace: boolean) {
+  const { agents, loaded } = useAgents();
+  const all = usePanesStore((state: any) => state.panes) as PaneLike[];
+  const activeId = usePanesStore((state: any) => state.activePaneId) as string | null;
+  const hidden = useSidebarAgentPreferences(state => state.hidden);
+  const unread = useSidebarAgentPreferences(state => state.unread);
+  const owners = React.useMemo(() => {
+    const byId = new Map(agents.map(agent => [agent.id, agent]));
+    const result = new Map<string, Agent>();
+    for (const agent of agents) {
+      for (const conversation of agent.conversations ?? []) result.set(conversation.paneId, agent);
+      for (const id of agent.paneIds) result.set(id, agent);
+    }
+    for (const pane of all) {
+      const explicit = pane.agentId && byId.get(pane.agentId);
+      if (explicit) result.set(pane.id, explicit);
+    }
+    return result;
+  }, [agents, all]);
+  React.useEffect(() => {
+    if (!loaded) return;
+    for (const pane of all) {
+      const at = states[pane.id]?.lastReplyAt;
+      const prefs = useSidebarAgentPreferences.getState();
+      if (pane.ssh || !at || at <= (prefs.lastReplies[pane.id] ?? 0)) continue;
+      const id = owners.get(pane.id)?.id ?? "pane:" + pane.id;
+      prefs.trackReply(pane.id, id, at, onWorkspace && activeId === pane.id && document.hasFocus());
+    }
+  }, [states, all, loaded, owners, activeId, onWorkspace]);
+  const pending = new Set(unread.filter(id => !hidden.includes(id)));
+  const panes = all.filter(pane => !pane.ssh && pending.has(owners.get(pane.id)?.id ?? "pane:" + pane.id))
+    .sort((a, b) => (states[b.id]?.lastReplyAt ?? 0) - (states[a.id]?.lastReplyAt ?? 0))
+    .filter(pane => pending.delete(owners.get(pane.id)?.id ?? "pane:" + pane.id));
+  const offline = agents.filter(agent => pending.has(agent.id));
+  const ids = [...panes.map(pane => owners.get(pane.id)?.id ?? "pane:" + pane.id), ...offline.map(agent => agent.id)];
+  return { agents, loaded, owners, ids, panes, offline, paneIds: new Set(panes.map(pane => pane.id)) };
+}
 
-function SidebarTabs({ tab, onTab }: { tab: SidebarTab; onTab: (tab: SidebarTab) => void }) {
+type SidebarTab = "all" | "unread" | "projects";
+
+function SidebarTabs({ tab, onTab, count }: { tab: SidebarTab; onTab: (tab: SidebarTab) => void; count: number }) {
   const t = useT();
   const tabs: { id: SidebarTab; label: string }[] = [
     { id: "all", label: t("sidebar.tabs.all") },
+    { id: "unread", label: t("sidebar.tabs.unread") },
     { id: "projects", label: t("sidebar.tabs.projects") },
   ];
   return (
     <div className="sidebar-tabs">
       <div className="sidebar-tabs-root">
         <div className="ui-sliding-tabs sidebar-tabs-list" role="tablist" aria-label={t("sidebar.tabs.label")}>
-          {tabs.map((item) => (
+          {tabs.map((item, index) => (
             <button
               key={item.id}
               type="button"
@@ -898,8 +957,17 @@ function SidebarTabs({ tab, onTab }: { tab: SidebarTab; onTab: (tab: SidebarTab)
               tabIndex={tab === item.id ? 0 : -1}
               className="ui-sliding-tabs-trigger sidebar-tab"
               onClick={() => onTab(item.id)}
+              onKeyDown={event => {
+                const next = event.key === "ArrowLeft" ? index - 1 : event.key === "ArrowRight" ? index + 1 : event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : null;
+                if (next === null) return;
+                event.preventDefault();
+                const id = tabs[(next + tabs.length) % tabs.length].id;
+                onTab(id);
+                document.getElementById("sidebar-tab-" + id)?.focus();
+              }}
             >
               <span className="sidebar-tab-name">{item.label}</span>
+              {item.id === "unread" && count > 0 && <span className="sidebar-tab-count z-badge">{count}</span>}
             </button>
           ))}
         </div>
@@ -912,6 +980,7 @@ export function WorkspaceSidebar({ appVersion: _appVersion, compact = false }: {
   const t = useT();
   const { route } = useRouter();
   const states = useChatStates();
+  const inbox = useSidebarInbox(states, route === "/workspace");
   const [tab, setTab] = React.useState<SidebarTab>("all");
   React.useEffect(() => {
     if (route === "/workspaces") { setTab("projects"); useShellStore.getState().setRailCollapsed(false); }
@@ -921,9 +990,9 @@ export function WorkspaceSidebar({ appVersion: _appVersion, compact = false }: {
     <aside id="agent-sidebar" className={`sidebar panel-edge${compact ? " sidebar-compact" : ""}`} aria-label={t("sidebar.label")}>
       <SidebarTopbar />
       <SidebarSearch compact={compact} />
-      {!compact && <SidebarTabs tab={tab} onTab={setTab} />}
-      <nav className="agent-list" aria-label={tab === "all" ? t("sidebar.nav.agents") : t("sidebar.nav.projects")} id="sidebar-tab-panel" role="tabpanel" aria-labelledby={`sidebar-tab-${tab}`}>
-        <div className="agent-list-content">{tab === "all" ? <SidebarAgents states={states} /> : <SidebarProjects />}</div>
+      {!compact && <SidebarTabs tab={tab} onTab={setTab} count={inbox.ids.length} />}
+      <nav className="agent-list" aria-label={tab === "all" ? t("sidebar.nav.agents") : tab === "unread" ? t("sidebar.tabs.unread") : t("sidebar.nav.projects")} id="sidebar-tab-panel" role="tabpanel" aria-labelledby={`sidebar-tab-${tab}`}>
+        <div className="agent-list-content">{tab === "projects" ? <SidebarProjects /> : <SidebarAgents states={states} inbox={inbox} unreadOnly={tab === "unread"} />}</div>
       </nav>
     </aside>
   );

@@ -14,6 +14,8 @@
 
 .sidebar-tabs {
   display: flex;
+  overflow-x: auto;
+  scrollbar-width: none;
   flex: 0 0 auto;
   align-items: center;
   margin: 0 4px 4px;
@@ -93,6 +95,11 @@
 }
 
 .sidebar-tab-count.z-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 11px;
   min-width: 18px;
   height: 18px;
   padding: 0 var(--openbot-space-1);
@@ -113,4 +120,19 @@
 .sidebar-tabs-edit svg {
   width: var(--openbot-icon-md);
   height: var(--openbot-icon-md);
+}
+
+.cb-sidebar-mark-read {
+  width: 100%;
+  padding: 8px;
+  justify-content: flex-end;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-sidebar-inbox-empty {
+  margin: 22px 12px;
+  color: var(--openbot-text-secondary);
+  text-align: center;
+  font-size: var(--openbot-text-sm);
 }

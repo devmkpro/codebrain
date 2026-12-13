@@ -11,6 +11,7 @@ import { spawn as spawnChild, execFile } from "node:child_process";
 import log from "electron-log/main.js";
 import type { FolderAccessPolicy } from "../spawn/folder-access";
 import type { ExternalMcpServers } from "../external-mcp";
+import { importedTransportServers } from "../local-import-mcp";
 import type { SpawnConfig } from "../../pty-manager";
 import { childStreams } from "./transports/shared/json-rpc";
 import type { ProcessSpawner } from "./transports/shared/process";
@@ -97,11 +98,16 @@ function supportsStreamJson(binary: string, prefix: string[], env: Record<string
   return cached;
 }
 
+function importedServers(input: StructuredSpawnInput) {
+  return Object.values(importedTransportServers(input.agent, undefined, { ...process.env, ...input.env }, input.cwd)).filter(server =>
+    server.name !== "codebrain" && !Object.hasOwn(input.externalMcp ?? {}, server.name));
+}
+
 function mcpServers(input: StructuredSpawnInput): TransportMcpServer[] {
   const servers: TransportMcpServer[] = [];
   if (input.mcpUrl) servers.push({ name: "codebrain", url: input.mcpUrl });
   for (const [name, server] of Object.entries(input.externalMcp ?? {})) servers.push({ name, command: server.command, args: server.args, ...(server.env ? { env: server.env } : {}) });
-  return servers;
+  return servers.concat(importedServers(input));
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
@@ -151,6 +157,7 @@ export async function transportFactory(input: StructuredSpawnInput, deps: Pick<S
       paneId: input.config.paneId,
       agent: input.agent,
       cwd: input.cwd,
+      mcpServers: importedServers(input),
       env: { ...input.env, ...(input.freshEnv?.() ?? {}) },
       // Reabrir: a sessão já existe, então --session-id vira --resume.
       extraArgs: resume ? withoutSessionArgs(input.args) : input.args,

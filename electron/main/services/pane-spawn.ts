@@ -487,41 +487,6 @@ async function spawnPaneOnce(
         codebrain: { type: "streamable-http", url: ctx.mcpServerInfo.streamableHttpUrl },
       };
 
-      // ── Collect all MCPs installed in Claude Code and inject into .mcp.json ──
-      // This ensures OpenClaude/MIMO panes have access to the same MCPs as
-      // the native Claude CLI (Built-in MCPs + user MCPs from ~/.claude.json).
-      //
-      // NOTE: "claude-in-chrome" is RESERVED in Claude Code CLI — injecting it into
-      // .mcp.json causes a "[Warning] reserved MCP server name" error and it is NOT loaded.
-      // For agent="claude": use --claude-in-chrome-mcp flag (handled above).
-      // For agent="openclaude": inject into ~/.openclaude.json (handled below).
-
-      // 2. User MCPs from ~/.claude.json (global + current project)
-      const claudeJsonPath = path.join(os.homedir(), ".claude.json");
-      if (fs.existsSync(claudeJsonPath)) {
-        try {
-          const claudeJson = JSON.parse(fs.readFileSync(claudeJsonPath, "utf-8"));
-          // Global user-level MCPs
-          const globalMcps: Record<string, any> = claudeJson.mcpServers ?? {};
-          for (const [name, cfg] of Object.entries(globalMcps)) {
-            if (!mcpServers[name]) {
-              mcpServers[name] = cfg;
-              log.info(`[spawnPaneInternal] Injected global MCP from ~/.claude.json: ${name}`);
-            }
-          }
-          // Project-level MCPs (for the current cwd)
-          const projectMcps: Record<string, any> = claudeJson.projects?.[cwd]?.mcpServers ?? {};
-          for (const [name, cfg] of Object.entries(projectMcps)) {
-            if (!mcpServers[name]) {
-              mcpServers[name] = cfg;
-              log.info(`[spawnPaneInternal] Injected project MCP from ~/.claude.json: ${name}`);
-            }
-          }
-        } catch (e) {
-          log.warn("[spawnPaneInternal] Failed to read ~/.claude.json for MCP injection:", e);
-        }
-      }
-
       try {
         mergeMcpFile(mcpConfigPath, mcpServers);
         log.info(`[spawnPaneInternal] Wrote .mcp.json with ${Object.keys(mcpServers).length} MCPs to ${mcpConfigPath}`);

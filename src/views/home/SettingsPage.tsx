@@ -1,5 +1,6 @@
 import { AccessPage } from "../../pages/access/AccessPage";
 import { CustomAcpSettings } from "../../components/settings/CustomAcpSettings";
+import { LocalImportSettings } from "../../components/settings/LocalImports";
 import { useCustomAcpAgents } from "../../components/agents/use-custom-acp";
 import React, { useState, useEffect } from 'react';
 import {
@@ -9,7 +10,7 @@ import {
   Type, Monitor, Plus, X, Variable, Gamepad2, Bell,
   Cpu, Link, Copy, Check, ExternalLink,
   Globe, Lock, FolderGit2,
-  Store, SlidersHorizontal,
+  Store, SlidersHorizontal, Import,
 } from 'lucide-react';
 import { LanguageSelect, useT } from '../../i18n';
 import {
@@ -33,9 +34,9 @@ import { useInstallWithAdmin } from '../../components/settings/useInstallWithAdm
 import { PreferredCliSelect, PREFERRED_PROVIDER_KEY, savePreferred } from '../../components/settings/PreferredCliSelect';
 import { CustomProviderDialog } from '../../components/providers/CustomProviderDialog';
 import '../../views/layout/area-c.css';
-import { navigate } from '../../lib/router';
+import { getLocation, navigate } from '../../lib/router';
 
-type Section = 'git' | 'general' | 'terminal' | 'shell' | 'providers' | 'preferredAgent' | 'spawn' | 'envvars' | 'skill' | 'marketplace' | 'notifications' | 'discord';
+type Section = 'git' | 'general' | 'terminal' | 'shell' | 'providers' | 'preferredAgent' | 'spawn' | 'envvars' | 'skill' | 'marketplace' | 'notifications' | 'discord' | 'localImports';
 
 // ─── Stepper ──────────────────────────────────────────────────────────────────
 function Stepper({ value, onIncrease, onDecrease, onReset, unit = '' }: {
@@ -114,6 +115,7 @@ const NAV_GROUPS: { label: string; items: { id: Section; icon: React.ReactNode; 
   ] },
   { label: 'settings.group.agents', items: [
     { id: 'providers', icon: <Zap aria-hidden="true" />, label: 'settings.tab.providers' },
+    { id: 'localImports', icon: <Import aria-hidden="true" />, label: 'imports.title' },
     { id: 'preferredAgent', icon: <Cpu aria-hidden="true" />, label: 'settings.tab.preferredAgent' },
     { id: 'spawn', icon: <Monitor aria-hidden="true" />, label: 'settings.tab.spawn' },
     { id: 'envvars', icon: <Variable aria-hidden="true" />, label: 'settings.tab.envvars' },
@@ -272,6 +274,7 @@ function CliRow({
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export function SettingsPage() {
   const [activeSection, setActiveSection] = useState<Section>(() => {
+    if (getLocation().query.s === 'localImports' && window.codeBrainApp?.localImports) return 'localImports';
     try {
       const saved = localStorage.getItem('codebrain.settings.openSection');
       if (saved) {
@@ -557,7 +560,7 @@ export function SettingsPage() {
               {NAV_GROUPS.map((group) => (
                 <React.Fragment key={group.label}>
                   <div className="settings-modal-nav-heading" aria-hidden="true">{t(group.label)}</div>
-                  {group.items.map(({ id, icon, label }) => (
+                  {group.items.filter(({ id }) => id !== 'localImports' || window.codeBrainApp?.localImports).map(({ id, icon, label }) => (
                     <button
                       key={id}
                       type="button"
@@ -592,6 +595,9 @@ export function SettingsPage() {
             <div className="settings-modal-scroll-frame">
               <div ref={scrollRef} className="settings-modal-content">
                 <h2 id="settings-page-heading" className="settings-page-heading">{t(activeItem.label)}</h2>
+                <SectionCard id="localImports" title={t('imports.title')} active={activeSection === 'localImports'}>
+                  <LocalImportSettings />
+                </SectionCard>
 
           {/* ── Terminal ─────────────────────────────────────────────── */}
           <SectionCard id="general" title={t('settings.tab.general')} active={open.includes('general')}>

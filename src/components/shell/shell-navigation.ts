@@ -149,8 +149,8 @@ export function openAgentWorkspace(workspace: string): void {
 export function openPaneRoute(paneId: string): void {
   const panes = usePanesStore.getState() as any;
   const pane = panes.panes.find((item: any) => item.id === paneId);
-  const agentId = pane?.agentId ?? useAgentsStore.getState().agents.find((agent) => agent.paneIds.includes(paneId))?.id;
-  if (agentId) useSidebarAgentPreferences.getState().setFlag("unread", agentId, false);
+  const agentId = pane?.agentId ?? useAgentsStore.getState().agents.find((agent) => agent.paneIds.includes(paneId) || agent.conversations?.some(chat => chat.paneId === paneId))?.id;
+  useSidebarAgentPreferences.getState().clearUnread(agentId ? [agentId, "pane:" + paneId] : ["pane:" + paneId]);
   const workspace = pane?.workspacePath ?? pane?.cwd;
   if (!workspace) return;
   useChatViewStore.setState({ openingAgent: null });

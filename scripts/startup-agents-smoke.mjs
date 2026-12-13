@@ -8,8 +8,10 @@ for (const key of ["window","document","navigator","localStorage","HTMLElement",
 const { useAgentsStore } = await import("../src/stores/agents-store");
 const { usePanesStore } = await import("../src/stores/panes-store");
 const { useProvidersStore } = await import("../src/stores/providers-store");
-const { startBackgroundAgents, useStartupAgents } = await import("../src/components/agents/background-agents");
+const { startBackgroundAgents } = await import("../src/components/agents/background-agents");
 const { openAgent } = await import("../src/components/agents/agent-launch");
+const { ingestMissionPane } = await import("../src/components/missions/mission-association");
+const { stableAgentRows } = await import("../src/components/shell/stable-agent-rows");
 const workspacePath = "/workspace";
 const agents = Array.from({length:30}, (_,i) => ({
   id:"a"+i, name:"Agent "+i, title:i===29?"Orquestrador central":"Especialista",
@@ -25,7 +27,7 @@ let peak = 0;
 let pause = true;
 window.requestIdleCallback = fn => queue.push(fn);
 window.cancelIdleCallback = () => {};
-window.setTimeout = fn => queue.push(fn);
+window.setTimeout = (fn, delay) => { if (delay === 15000) checkPause = true; queue.push(fn); };
 window.codeBrainApp = {
   agents:{
     conversationSession: async () => ({agent:"codex",model:"gpt-6.2-astra",providerId:"codex-oauth"}),
@@ -37,6 +39,12 @@ window.codeBrainApp = {
     busy--;
     if (pause) {pause=false;return {ok:false,deferred:true};}
     calls.push(config);
+    ingestMissionPane({paneId:config.paneId,agent:"codex",cwd:workspacePath});
+    const panels = usePanesStore.getState().panes;
+    const order = agents.map(agent => agent.id);
+    const rows = stableAgentRows(panels,agents,{agentOrder:order},agents);
+    assert.deepEqual(rows.map(row=>row.pane?.agentId ?? row.agent.id), order);
+    assert.equal(panels.find(panel=>panel.id===config.paneId).agentId,config.backgroundAgentId);
     return {ok:true,paneId:config.paneId};
   } }
 };
@@ -47,10 +55,9 @@ const stop = startBackgroundAgents();
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 let checkPause=false;
 let duplicate;
-for(let count=0;count<250 && (queue.length||busy||Object.keys(useStartupAgents.getState()).length);count++) {
+for(let count=0;count<250 && (queue.length||busy);count++) {
   queue.shift()?.();
   await tick();
-  if(useStartupAgents.getState().a29==="memory") checkPause=true;
   if(busy && checkPause && !duplicate) duplicate=openAgent(agents[29],{background:true});
 }
 await duplicate;
@@ -68,7 +75,6 @@ writeFileSync("local/startup-agents.json",JSON.stringify(report));
 console.log(report);
 dom.window.close();
 
-const { ingestMissionPane } = await import("../src/components/missions/mission-association");
 ingestMissionPane({paneId:"external",agent:"codex",parentPaneId:"active",cwd:workspacePath});
 assert.equal(usePanesStore.getState().activePaneId,"active");
 const { CodexAppServerTransport } = await import("../electron/main/services/chat/transports/codex-app-server/codex-transport");

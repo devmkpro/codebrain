@@ -19,7 +19,7 @@ function validArgs(args: unknown, keys: string[]): asserts args is Record<string
   }
 }
 
-function trustedRendererUrl(value: string): boolean {
+export function trustedRendererUrl(value: string): boolean {
   try {
     const current = new URL(value);
     if (current.protocol === "file:") {

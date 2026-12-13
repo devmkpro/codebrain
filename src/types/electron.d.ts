@@ -501,6 +501,7 @@ export interface CodebrainApp {
     remove: (path: string) => Promise<{ ok: boolean; error?: string }>;
   };
   agents: AgentsBridge;
+  localImports?: import("./local-imports").LocalImportsBridge;
   teams: import("./teams").TeamsBridge;
   projects?: ProjectsBridge;
   pty: {

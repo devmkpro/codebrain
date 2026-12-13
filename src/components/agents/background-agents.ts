@@ -1,11 +1,7 @@
-import { create } from "zustand";
 import { useAgentsStore } from "../../stores/agents-store";
 import { usePanesStore } from "../../stores/panes-store";
 import type { Agent } from "../../types/agents";
 import { openAgent } from "./agent-launch";
-
-type Phase = "queued" | "opening" | "memory" | "failed";
-export const useStartupAgents = create<Record<string, Phase>>(() => ({}));
 
 function priority(agent: Agent) {
   if (/central/i.test(agent.title)) return 0;
@@ -25,7 +21,6 @@ export function startBackgroundAgents() {
   const queue = useAgentsStore.getState().agents.filter(available).sort((a, b) =>
     priority(a) - priority(b) || (a.workspacePath ?? "").localeCompare(b.workspacePath ?? ""));
   const ids = queue.map(agent => agent.id);
-  useStartupAgents.setState(Object.fromEntries(ids.map(id => [id, "queued" as const])), true);
   const schedule = (delay: number) => {
     if (stopped || !ids.length) return;
     timer = window.setTimeout(() => {
@@ -39,28 +34,22 @@ export function startBackgroundAgents() {
     if (!id) return;
     const agent = useAgentsStore.getState().agents.find(item => item.id === id);
     if (!agent || !available(agent)) {
-      useStartupAgents.setState(state => Object.fromEntries(Object.entries(state).filter(([key]) => key !== id)), true);
       schedule(0);
       return;
     }
-    useStartupAgents.setState({ [id]: "opening" });
     const result = await openAgent(agent, { background: true }).catch(() => ({ ok: false, reason: "failed" as const }));
     if (stopped) return;
     if (result.reason === "deferred") {
       ids.unshift(id);
-      useStartupAgents.setState({ [id]: "memory" });
       schedule(15000);
       return;
     }
-    if (!result.ok) useStartupAgents.setState({ [id]: "failed" });
-    else useStartupAgents.setState(state => Object.fromEntries(Object.entries(state).filter(([key]) => key !== id)), true);
-    schedule(450);
+    schedule(agent.cli === "codex" ? 0 : 450);
   };
   schedule(0);
   return () => {
     stopped = true;
     window.clearTimeout(timer);
     if (idle !== undefined) window.cancelIdleCallback(idle);
-    useStartupAgents.setState({}, true);
   };
 }

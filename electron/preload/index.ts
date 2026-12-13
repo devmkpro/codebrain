@@ -224,6 +224,10 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
   },
 
   // Agentes persistentes (C2): criar, editar, duplicar, excluir com desfazer.
+  localImports: {
+    scan: () => ipcRenderer.invoke("local-imports:scan"),
+    apply: (ids: string[]) => ipcRenderer.invoke("local-imports:apply", ids),
+  },
   teams: {
     get: () => ipcRenderer.invoke("teams:get"),
     export: (args: { sectionId: string }) => ipcRenderer.invoke("teams:export", args),

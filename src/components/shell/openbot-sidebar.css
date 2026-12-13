@@ -417,7 +417,9 @@
   padding-top: var(--cb-window-controls-height, 0px);
   background: var(--openbot-bg-surface);
 }
-.cb-sidebar-unread { display: inline-block; width: 8px; height: 8px; margin-inline-start: 6px; border-radius: 50%; background: var(--openbot-accent); flex: none; }
+.sidebar-agent-item[data-unread] .agent-row-preview { color: var(--openbot-text-primary); font-weight: var(--openbot-weight-medium); }
+.sidebar-agent-item[data-unread] .agent-row-avatar { position: relative; }
+.cb-sidebar-unread { position: absolute; inset-inline-start: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--openbot-accent); box-shadow: 0 0 0 2px var(--openbot-bg-sidebar); }
 .cb-sidebar-hidden-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px; }
 .cb-sidebar-hidden-row span { overflow-wrap: anywhere; }
 .cb-sidebar-hidden-row button { color: var(--openbot-text-primary); background: transparent; border: 0; cursor: pointer; }

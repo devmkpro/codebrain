@@ -14,6 +14,7 @@ import { extractUrl, useBrowserStore } from "../stores/browser-store";
 import { useTerminalSettings } from "../stores/terminal-settings-store";
 import { useSessionRestore } from "../hooks/useSessionRestore";
 import { UpdateNotificationBanner } from "../components/navigation/UpdateNotificationBanner";
+import { LocalImportNotice } from "../components/settings/LocalImports";
 import { AuthGate } from "../components/auth/AuthGate";
 import { useNotificationsStore } from "../stores/notifications-store";
 // WorkspaceTabs moved into AppShell/AppHeader
@@ -354,6 +355,7 @@ export function App() {
   return <React.Fragment>
       <AuthGate>
         <UpdateNotificationBanner />
+        <LocalImportNotice />
         <AppShell
           whatsNewOpen={whatsNewShown}
           closeWhatsNew={closeWhatsNew}

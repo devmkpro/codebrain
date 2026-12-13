@@ -195,6 +195,17 @@ export class ClaudeStreamTransport implements ChatTransport {
       throw new Error(message);
     }
     if (this.session) this.emit({ type: "session", sessionId: this.session, ...(this.options.resumeSessionId || flagValue(this.options.extraArgs ?? [], "--resume", "-r") ? { resumed: true } : {}) });
+    if (this.options.mcpServers?.length) {
+      const servers = Object.fromEntries(this.options.mcpServers.map(({ name, ...config }) =>
+        [name, { ...config, type: config.url ? "http" : "stdio" }]));
+      const warn = () => this.emit({ type: "warning", message: "O Claude não conseguiu ativar todos os MCPs importados." });
+      try {
+        const result = await this.control({ subtype: "mcp_set_servers", servers }, 10000);
+        if (isRecord(result.errors) && Object.keys(result.errors).length) warn();
+      } catch {
+        warn();
+      }
+    }
     if (this.deps.checkLogin?.(env) === "signed-out") {
       this.emit({ type: "login-required", reason: "not-logged-in", acceptsApiKey: true });
     }

@@ -27,6 +27,7 @@ import { registerAccessHandlers } from "./register-access";
 import { registerOfficeHandlers } from "./register-office";
 import { registerI18nHandlers } from "./register-i18n";
 import { registerAgentsHandlers } from "./register-agents";
+import { registerLocalImports } from "./register-local-imports";
 import { registerTeamsHandlers } from "./register-teams";
 import { registerProjectHandlers } from "./register-projects";
 import { getAccessVault } from "../services/access-vault-runtime";
@@ -42,6 +43,7 @@ export function registerAllIpcHandlers(ctx: AppContext): void {
     ["chat", registerChatHandlers],
     ["usage", registerUsageHandlers],
     ["agents", registerAgentsHandlers],
+    ["local-imports", registerLocalImports],
     ["teams", registerTeamsHandlers],
     ["projects", registerProjectHandlers],
     ["workspace", registerWorkspaceHandlers],

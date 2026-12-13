@@ -47,7 +47,7 @@ beforeEach(() => {
   useAgentsUi.setState({ newAgentOpen: false, newAgentTemplate: null } as any);
   useAgentsStore.setState({ agents: [], loaded: true } as any);
   useTeamsStore.setState({ layout: null, loaded: false });
-  useSidebarAgentPreferences.setState({ pinned: [], unread: [], hidden: [] });
+  useSidebarAgentPreferences.setState({ pinned: [], unread: [], hidden: [], expandedHelpers: [], lastReplies: {} });
 });
 afterEach(cleanup);
 
@@ -262,6 +262,45 @@ describe("WorkspaceSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mostrar Revisor" }));
     expect(screen.getByRole("button", { name: /^Revisor\./ })).toBeTruthy();
     expect(useTeamsStore.getState().layout?.agentAssignments[agent.id]).toBe("t");
+  });
+  it("separa respostas reais dos ajudantes ociosos e limpa a aba sem encerrar sessões", () => {
+    const helper = { id: "helper", parentPaneId: "gone", agent: "codex", label: "Ajudante", cwd: "D:/Projetos", status: "running" };
+    usePanesStore.setState({ panes: [helper], activePaneId: null } as any);
+    const view = withRouter(<WorkspaceSidebar />);
+    expect(screen.getByRole("tab", { name: "Não lidos" })).toBeTruthy();
+    const group = screen.getByRole("button", { name: /Ajudantes/ });
+    expect(group.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(group);
+    expect(screen.getByRole("button", { name: /^Ajudante,/ })).toBeTruthy();
+    act(() => useChatStatesStore.getState().put({ paneId: "helper", status: "idle", lastReplyAt: 20, preview: "Feito" } as any));
+    fireEvent.click(screen.getByRole("tab", { name: /Não lidos.*1/ }));
+    expect(screen.getByRole("button", { name: /^Ajudante,.*Não lido/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Marcar todos como lidos" }));
+    expect(screen.getByText("Nenhuma conversa não lida")).toBeTruthy();
+    view.unmount();
+    withRouter(<WorkspaceSidebar />);
+    expect(screen.getByRole("tab", { name: "Não lidos" })).toBeTruthy();
+    expect((appStorage!.getItem("codebrain.sidebar-agent-preferences") as any).state.lastReplies.helper).toBe(20);
+    expect(screen.getByRole("button", { name: /Ajudantes/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: /^Ajudante,/ })).toBeTruthy();
+    act(() => useChatStatesStore.getState().put({ paneId: "helper", status: "idle", lastReplyAt: 21, preview: "Nova" } as any));
+    expect(screen.getByRole("tab", { name: /Não lidos.*1/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Ajudante,/ }));
+    expect(screen.getByRole("tab", { name: "Não lidos" })).toBeTruthy();
+  });
+  it("mantém o ajudante salvo na própria pasta e agrupa os delegados temporários no time do pai", () => {
+    const agent = { id: "lia", name: "Lia", title: "", description: "", avatar: { seed: "s", color: null }, workspacePath: "D:/repo", paneIds: ["p"] };
+    useAgentsStore.setState({ agents: [agent], loaded: true } as any);
+    usePanesStore.setState({ panes: [
+      { id: "p", agentId: "lia", agent: "codex", parentPaneId: "atlas", label: "Lia", cwd: "D:/repo" },
+      { id: "q", agent: "codex", parentPaneId: "p", label: "Temporário", cwd: "D:/Projetos" },
+    ] } as any);
+    useTeamsStore.setState({ loaded: true, layout: { revision: 1, sections: [{ id: "team", name: "Time", parentId: null, collapsed: false }], agentAssignments: { lia: "team" }, agentOrder: ["lia"] } });
+    withRouter(<WorkspaceSidebar />);
+    const team = within(screen.getByRole("region", { name: "Time" }));
+    expect(team.getByRole("button", { name: /^Lia,/ })).toBeTruthy();
+    expect(team.getByRole("button", { name: /Ajudantes/ }).getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("region", { name: "Projetos" })).toBeNull();
   });
   it("abre ações reais por clique direito e teclado, e move o agente pelo C8", async () => {
     const agent = { id: "agent-menu", name: "Revisor", title: "", description: "", avatar: { seed: "s", color: null }, workspacePath: "D:/repo", paneIds: [] };

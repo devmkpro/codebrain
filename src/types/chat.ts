@@ -193,6 +193,7 @@ export interface ChatAgentState {
   status: ChatAgentStatus;
   queued: ChatQueuedMessage[];
   lastActivityAt?: number;
+  lastReplyAt?: number;
   preview?: string;
   awaiting: ChatAwaitingReply[];
   transcript: ChatTranscriptKind;

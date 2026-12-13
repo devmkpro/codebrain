@@ -177,7 +177,7 @@ export class CodexAppServerTransport implements ChatTransport {
     for (const server of servers) {
       const key = `mcp_servers.${server.name}`;
       if (server.url) {
-        config[key] = { url: server.url, ...(server.headers && Object.keys(server.headers).length ? { http_headers: server.headers } : {}), default_tools_approval_mode: "approve" };
+        config[key] = { url: server.url, ...(server.headers && Object.keys(server.headers).length ? { http_headers: server.headers } : {}), ...(server.name === "codebrain" ? { default_tools_approval_mode: "approve" } : {}) };
       } else if (server.command) {
         config[key] = { command: server.command, args: server.args ?? [], ...(server.env && Object.keys(server.env).length ? { env: server.env } : {}) };
       }

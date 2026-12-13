@@ -22,7 +22,7 @@ vi.mock("./spawn/prompt-builder", () => ({ buildSystemPrompt: vi.fn() }));
 vi.mock("./spawn/harness-spawn", () => ({ prepareGenericHarness: (_entry: unknown, input: any) => input.args }));
 vi.mock("./accounts", () => ({ getAccount: () => undefined, accountEnv: () => ({}) }));
 vi.mock("./catalog", () => ({ installedSkillNames: () => [] }));
-vi.mock("./external-mcp", () => ({ readExternalMcpServers: () => ({}), externalMcpOverrides: () => [], mergeMcpFile: vi.fn() }));
+vi.mock("./external-mcp", () => ({ readExternalMcpServers: () => ({}), readImportedMcpServers: () => ({}), externalMcpOverrides: () => [], mergeMcpFile: vi.fn() }));
 vi.mock("./spawn/codebrain-adapter", () => ({
   prepareCodebrainAdapterAsync: async () => ({ codebrainContext: "PRIVATE_GENERATED_CONTEXT", codebrainCatalogPath: "private-catalog.json", warnings: [] }),
   attachCodebrainContext: vi.fn(), writeSharedCodebrainGuide: vi.fn(),

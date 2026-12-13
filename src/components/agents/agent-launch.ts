@@ -147,10 +147,10 @@ export interface OpenAgentResult {
   error?: string;
 }
 
-const openingAgents = new Map<string, { paneId: string; workspace: string; result: Promise<OpenAgentResult> }>();
+const openingAgents = new Map<string, { agent: Agent; paneId: string; workspace: string; result: Promise<OpenAgentResult> }>();
 
-export function isOpeningSavedAgent(paneId: string): boolean {
-  return [...openingAgents.values()].some((entry) => entry.paneId === paneId);
+export function openingSavedAgent(paneId: string): Agent | undefined {
+  return [...openingAgents.values()].find((entry) => entry.paneId === paneId)?.agent;
 }
 
 function focusOpeningAgent(agentId: string, paneId: string, workspace: string): void {
@@ -192,7 +192,7 @@ export async function openAgent(agent: Agent, options: { newTopic?: boolean; pan
     if (useChatViewStore.getState().openingAgent?.paneId === paneId) useChatViewStore.setState({ openingAgent: null });
     openingAgents.delete(openingKey);
   });
-  openingAgents.set(openingKey, { paneId, workspace, result });
+  openingAgents.set(openingKey, { agent, paneId, workspace, result });
   return result;
 }
 
@@ -221,7 +221,7 @@ async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<No
   if (conversation) config.restoreAgentId = agent.id;
   const showPane = (id: string, runtime: Partial<PtyConfig>, offline: boolean) => {
     const panes = usePanesStore.getState() as { panes: PaneRecord[]; addPane: (config: object) => void; updatePane: (id: string, patch: object) => void };
-    panes.addPane({ id, cwd: workspace, workspacePath: workspace, ...runtime, externallySpawned: true, label: agent.name, background: Boolean(paneId) });
+    panes.addPane({ id, agentId: agent.id, avatarSeed: agent.avatar.seed, cwd: workspace, workspacePath: workspace, ...runtime, externallySpawned: true, label: agent.name, background: Boolean(paneId) });
     panes.updatePane(id, { agentId: agent.id, avatarSeed: agent.avatar.seed, avatarColor: agent.avatar.color, labelLocked: true,
       ...(offline ? { status: "exited" } : { ...runtime, ...(panes.panes.some((item) => item.id === id && item.status === "exited") ? { status: "running" } : {}) }),
     });

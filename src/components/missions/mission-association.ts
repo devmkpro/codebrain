@@ -1,7 +1,7 @@
 import type { PtyInfo } from "../../types/electron";
 import { useMissionsStore } from "../../stores/missions-store";
 import { usePanesStore } from "../../stores/panes-store";
-import { isOpeningSavedAgent } from "../agents/agent-launch";
+import { openingSavedAgent } from "../agents/agent-launch";
 
 export type MissionPaneInfo = Partial<PtyInfo> & {
   paneId: string;
@@ -58,8 +58,10 @@ export function ingestMissionPane(info: MissionPaneInfo): void {
     };
     if (Object.keys(patch).length) missions.updateMission(workspace, mission.id, patch);
   }
+  const opening = openingSavedAgent(info.paneId);
   const config = Object.fromEntries(Object.entries({
     ...info,
+    ...(opening ? { agentId: opening.id, label: opening.name, labelLocked: true, avatarSeed: opening.avatar.seed, avatarColor: opening.avatar.color } : {}),
     id: info.paneId,
     externallySpawned: true,
     workspacePath: workspace,
@@ -71,7 +73,7 @@ export function ingestMissionPane(info: MissionPaneInfo): void {
   // missionId no objeto; addPane sozinho retorna cedo e perde a reconciliação.
   const targetMission = mission?.id;
   delete config.missionId;
-  if (!existing) panes.addPane({ ...config, background: Boolean(panes.activePaneId || info.parentPaneId || isOpeningSavedAgent(info.paneId)), ...(targetMission ? { missionId: targetMission } : {}) });
+  if (!existing) panes.addPane({ ...config, background: Boolean(panes.activePaneId || info.parentPaneId || opening), ...(targetMission ? { missionId: targetMission } : {}) });
   panes.updatePane(info.paneId, config);
   if (targetMission && existing?.missionId !== targetMission) panes.updatePaneMission(info.paneId, targetMission);
 }
