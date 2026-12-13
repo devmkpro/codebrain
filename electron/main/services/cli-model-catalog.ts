@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { sortModelIds, type ModelReleaseInfo } from "../../../src/lib/model-catalog-order";
 import { readClaudeModelCatalog } from "./claude-model-catalog";
+import { createAcpTransport } from "./chat/transports/acp/acp-transport";
 
 // Read-only discovery references (every command is also gated by installed help):
 // Codex: https://learn.chatgpt.com/docs/cli/reference#codex-debug-models
@@ -11,7 +12,7 @@ import { readClaudeModelCatalog } from "./claude-model-catalog";
 // OpenCode: https://docs.opencode.ai/docs/cli/#models
 // Grok: https://docs.x.ai/build/cli/reference
 // Kiro: `kiro-cli chat --help` documents --list-models --format json.
-// Claude: SDK initialize metadata only (resolvedModel). Copilot: installed choices.
+// Claude: SDK initialize metadata only (resolvedModel). Copilot: ACP session catalog.
 
 export const MODEL_CATALOG_TTL_MS = 5 * 60_000;
 const FAILURE_BACKOFF_MS = 30_000;
@@ -118,6 +119,23 @@ export function parseModelCatalog(
   return { models: sortModelIds(ids, metadata), metadata };
 }
 
+async function readCopilotModels(binary: string): Promise<readonly string[]> {
+  const transport = createAcpTransport({
+    paneId: "copilot-model-catalog",
+    agent: "copilot",
+    executable: binary,
+    cwd: os.tmpdir(),
+    env: { COPILOT_AUTO_UPDATE: "false" },
+    permissionMode: "ask",
+  }, { startTimeoutMs: 12_000 });
+  try {
+    await transport.start();
+    return transport.modelIds;
+  } finally {
+    await transport.dispose();
+  }
+}
+
 export function createCliModelCatalog(
   options: {
     run?: ModelCommandRunner;
@@ -125,6 +143,7 @@ export function createCliModelCatalog(
     cacheFile?: string | null;
     codexHome?: () => string;
     claudeModels?: typeof readClaudeModelCatalog;
+    copilotModels?: (binary: string) => Promise<readonly string[]>;
   } = {}
 ) {
   const run = options.run ?? runModelCommand;
@@ -144,7 +163,7 @@ export function createCliModelCatalog(
         entry.models.every((id) => typeof id === "string") &&
         typeof entry.attemptedAt === "number"
       )
-        if (entry.source !== "claude-help-aliases") cache.set(key, entry);
+        if (entry.source !== "claude-help-aliases" && entry.source !== "copilot-help-choices") cache.set(key, entry);
     }
   } catch {
     /* First use or corrupt cache. */
@@ -164,6 +183,11 @@ export function createCliModelCatalog(
     cli: string,
     binary: string
   ): Promise<{ models: string[]; metadata?: ModelReleaseInfo[]; source: string; stale?: boolean }> {
+    if (cli === "copilot") {
+      const models = sortModelIds([...(await (options.copilotModels ?? readCopilotModels)(binary))]);
+      if (!models.length) throw new Error("a CLI não retornou IDs de modelos reconhecíveis");
+      return { models, source: "copilot-acp" };
+    }
     if (cli === "codex") {
       let help = "";
       try {
@@ -208,13 +232,6 @@ export function createCliModelCatalog(
     } else if (cli === "claude") {
       const models = await (options.claudeModels ?? readClaudeModelCatalog)(binary, help);
       if (models.length) return { models, source: "claude-sdk-resolved-models" };
-    } else if (cli === "copilot") {
-      const choices = help.match(/--model\b[\s\S]*?\(choices:\s*([^)]+)\)/)?.[1];
-      if (choices)
-        return {
-          models: sortModelIds([...choices.matchAll(/["']([^"']+)["']/g)].map((match) => match[1])),
-          source: "copilot-help-choices",
-        };
     }
     if (!args)
       throw new Error(

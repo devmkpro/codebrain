@@ -6,39 +6,17 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const PROVIDERS_UPDATED = "providers:updated";
 
-/**
- * Overrides de feature flag vindos do ambiente.
- *
- * O renderer não tem `process.env`, então lemos aqui e expomos como um objeto
- * simples. Convenção: `CODEBRAIN_FF_SHELLV2=1` liga a flag `shellV2`.
- * Só valores explícitos entram — flag ausente cai para a preferência salva.
- * Ver src/lib/flags.ts para a cadeia de precedência completa.
- */
-function readFlagOverrides(): Record<string, boolean> {
-  const overrides: Record<string, boolean> = {};
-  for (const [name, value] of Object.entries(process.env)) {
-    if (!name.startsWith("CODEBRAIN_FF_") || value === undefined) continue;
-    // CODEBRAIN_FF_SHELLV2 → shellV2 exige o casing exato da chave da flag,
-    // então casamos sem diferenciar caixa no consumidor; aqui só normalizamos.
-    // Nome de variável de ambiente é convencionalmente MAIÚSCULO, e a chave da
-    // flag é camelCase; o consumidor faz o casamento sem diferenciar caixa.
-    const key = name.slice("CODEBRAIN_FF_".length);
-    overrides[key] = value === "1" || value.toLowerCase() === "true";
-  }
-  return overrides;
-}
-
 // PTY output is high-frequency — use a shared listener + fanout to avoid
 // registering N separate ipcRenderer.on handlers.
-const ptyOutputCallbacks = new Set<(paneId: string, data: string, echo: boolean) => void>();
+const ptyOutputCallbacks = new Set<(paneId: string, data: string, echo: boolean, replayId?: string) => void>();
 let ptyOutputListenerInstalled = false;
 
 function ensurePtyOutputListener(): void {
   if (ptyOutputListenerInstalled) return;
   ptyOutputListenerInstalled = true;
-  ipcRenderer.on("pty:output", (_evt, paneId: string, data: string, echo: boolean) => {
+  ipcRenderer.on("pty:output", (_evt, paneId: string, data: string, echo: boolean, replayId?: string) => {
     for (const callback of ptyOutputCallbacks) {
-      try { callback(paneId, data, echo || false); } catch {}
+      try { callback(paneId, data, echo || false, replayId); } catch {}
     }
   });
 }
@@ -79,9 +57,6 @@ function installBrowserCommandBridge(): void {
 // Install the bridge immediately — it must be ready before any BrowserPane mounts
 installBrowserCommandBridge();
 
-// Overrides de flag: objeto simples, congelado, lido no boot do renderer.
-contextBridge.exposeInMainWorld("__CODEBRAIN_FLAGS__", readFlagOverrides());
-
 contextBridge.exposeInMainWorld("codeBrainApp", {
   app: {
     version: () => ipcRenderer.invoke("app:version"),
@@ -95,6 +70,12 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     reloadShell: () => ipcRenderer.invoke("app:reload-shell"),
     setZoomFactor: (factor: number) => ipcRenderer.invoke("app:set-zoom", factor),
     setWindowTheme: (theme: "dark" | "light") => ipcRenderer.invoke("app:set-window-theme", theme),
+  },
+
+  // Idioma da interface (C3): o renderer avisa o main para os textos dele saírem no mesmo idioma.
+  i18n: {
+    setLocale: (code: string): Promise<string> => ipcRenderer.invoke("i18n:setLocale", code),
+    getLocale: (): Promise<{ locale: string; available: string[] }> => ipcRenderer.invoke("i18n:getLocale"),
   },
 
   auth: {
@@ -135,6 +116,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     read: (paneId: string, lastN?: number) => ipcRenderer.invoke("pty:read", paneId, lastN),
     readRaw: (paneId: string, lastN?: number) => ipcRenderer.invoke("pty:readRaw", paneId, lastN),
     readRawText: (paneId: string) => ipcRenderer.invoke("pty:readRawText", paneId),
+    replaySshOutput: (paneId: string, requestId: string) => ipcRenderer.invoke("pty:replaySshOutput", paneId, requestId),
     kill: (paneId: string) => ipcRenderer.invoke("pty:kill", paneId),
     hibernate: (paneId: string) => ipcRenderer.invoke("pty:hibernate", paneId),
     wake: (paneId: string) => ipcRenderer.invoke("pty:wake", paneId),
@@ -142,10 +124,13 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     list: () => ipcRenderer.invoke("pty:list"),
     resize: (paneId: string, cols: number, rows: number) => ipcRenderer.invoke("pty:resize", paneId, cols, rows),
     getRole: (paneId: string) => ipcRenderer.invoke("pane:getRole", paneId),
-    onOutput: (callback: (paneId: string, data: string, echo?: boolean) => void) => {
+    onOutput: (callback: (paneId: string, data: string, echo?: boolean, replayId?: string) => void, expectedReplayId?: string) => {
       ensurePtyOutputListener();
-      ptyOutputCallbacks.add(callback);
-      return () => { ptyOutputCallbacks.delete(callback); };
+      const listener: typeof callback = (paneId, data, echo, replayId) => {
+        if (!replayId || replayId === expectedReplayId) callback(paneId, data, echo, replayId);
+      };
+      ptyOutputCallbacks.add(listener);
+      return () => { ptyOutputCallbacks.delete(listener); };
     },
     onExit: (callback: (paneId: string, exitCode: number) => void) => {
       const handler = (_evt: unknown, paneId: string, exitCode: number) => callback(paneId, exitCode);
@@ -233,6 +218,96 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     },
   },
 
+  // "Abrir projeto" (AUTO.md): recentes + repositórios git detectados, só leitura.
+  projects: {
+    detect: (args?: { refresh?: boolean }) => ipcRenderer.invoke("projects:detect", args),
+  },
+
+  // Agentes persistentes (C2): criar, editar, duplicar, excluir com desfazer.
+  teams: {
+    get: () => ipcRenderer.invoke("teams:get"),
+    export: (args: { sectionId: string }) => ipcRenderer.invoke("teams:export", args),
+    import: (args: { text: string; workspacePath: string }) => ipcRenderer.invoke("teams:import", args),
+    copy: (args: { sectionId: string; workspacePath: string }) => ipcRenderer.invoke("teams:copy", args),
+    mutate: (action: unknown) => ipcRenderer.invoke("teams:mutate", action),
+    onChanged: (callback: (layout: unknown) => void) => {
+      const handler = (_event: unknown, layout: unknown) => callback(layout);
+      ipcRenderer.on("teams:changed", handler);
+      return () => ipcRenderer.off("teams:changed", handler);
+    },
+  },
+  agents: {
+    list: () => ipcRenderer.invoke("agents:list"),
+    get: (args: { id: string }) => ipcRenderer.invoke("agents:get", args),
+    create: (input: Record<string, unknown>) => ipcRenderer.invoke("agents:create", input),
+    update: (args: { id: string; patch: Record<string, unknown> }) => ipcRenderer.invoke("agents:update", args),
+    duplicate: (args: { id: string }) => ipcRenderer.invoke("agents:duplicate", args),
+    remove: (args: { id: string }) => ipcRenderer.invoke("agents:remove", args),
+    restore: (args: { id: string }) => ipcRenderer.invoke("agents:restore", args),
+    attachPane: (args: { agentId: string; paneId: string }) => ipcRenderer.invoke("agents:attachPane", args),
+    detachPane: (args: { paneId: string }) => ipcRenderer.invoke("agents:detachPane", args),
+    skills: () => ipcRenderer.invoke("agents:skills"),
+    pickFolder: (args?: { title?: string }) => ipcRenderer.invoke("agents:pickFolder", args),
+    onChanged: (callback: (agents: unknown[]) => void) => {
+      const handler = (_evt: unknown, agents: unknown[]) => callback(agents);
+      ipcRenderer.on("agents:changed", handler);
+      return () => ipcRenderer.off("agents:changed", handler);
+    },
+  },
+  usage: {
+    report: (args: { days: number | null }) => ipcRenderer.invoke("usage:report", args),
+    heat: () => ipcRenderer.invoke("usage:heat"),
+  },
+  chat: {
+    listImportedHistory: () => ipcRenderer.invoke("chat:imported-list"),
+    readImportedHistory: (args: { id: string }) => ipcRenderer.invoke("chat:imported-read", args),
+    chooseClaudeHistory: (args: { provider: "claude" | "openclaude" | "codex" }) => ipcRenderer.invoke("chat:imported-choose", args),
+    history: (args: { paneId: string; limit?: number }) => ipcRenderer.invoke("chat:history", args),
+    send: (args: { paneId: string; text: string; replyTo?: string }) => ipcRenderer.invoke("chat:send", args),
+    attachmentPreview: (args: { paneId: string; path: string }) => ipcRenderer.invoke("chat:attachmentPreview", args),
+    attachmentAction: (args: { paneId: string; path: string; action: "open" | "reveal" }) => ipcRenderer.invoke("chat:attachmentAction", args),
+    cancelQueued: (args: { paneId: string; id: string }) => ipcRenderer.invoke("chat:cancelQueued", args),
+    sendQueuedNow: (args: { paneId: string; id: string; action: "steer" | "interrupt" }) => ipcRenderer.invoke("chat:sendQueuedNow", args),
+    interrupt: (args: { paneId: string }) => ipcRenderer.invoke("chat:interrupt", args),
+    loginAction: (args: { paneId: string; action: unknown }) => ipcRenderer.invoke("chat:loginAction", args),
+    promptAction: (args: { paneId: string; action: unknown }) => ipcRenderer.invoke("chat:promptAction", args),
+    requestRuntimeChange: (args: { paneId: string; agent: string; providerId: string; model: string }) => ipcRenderer.invoke("chat:request-runtime-change", args),
+    respondApproval: (args: { paneId: string; id: string; optionId: string }) => ipcRenderer.invoke("chat:respondApproval", args),
+    retryProtocol: (args: { paneId: string }) => ipcRenderer.invoke("chat:retryProtocol", args),
+    startLogin: (args: { agent: string }) => ipcRenderer.invoke("chat:startLogin", args),
+    loginSessionAction: (args: { id: string; action: unknown }) => ipcRenderer.invoke("chat:loginSessionAction", args),
+    stopLogin: (args: { id: string }) => ipcRenderer.invoke("chat:stopLogin", args),
+    onLoginSession: (callback: (session: unknown) => void) => {
+      const handler = (_evt: unknown, session: unknown) => callback(session);
+      ipcRenderer.on("chat:loginSession", handler);
+      return () => ipcRenderer.off("chat:loginSession", handler);
+    },
+    loginStatus: () => ipcRenderer.invoke("chat:loginStatus"),
+    onLoginStatus: (callback: (statuses: unknown) => void) => {
+      const handler = (_evt: unknown, statuses: unknown) => callback(statuses);
+      ipcRenderer.on("chat:loginStatus", handler);
+      return () => ipcRenderer.off("chat:loginStatus", handler);
+    },
+    openWindow: (args: { paneId: string }) => ipcRenderer.invoke("chat:openWindow", args),
+    windowInfo: (args: { paneId: string }) => ipcRenderer.invoke("chat:windowInfo", args),
+    state: (args: { paneId: string }) => ipcRenderer.invoke("chat:state", args),
+    states: () => ipcRenderer.invoke("chat:states"),
+    onUpdated: (callback: (paneId: string) => void) => {
+      const handler = (_evt: unknown, paneId: string) => callback(paneId);
+      ipcRenderer.on("chat:updated", handler);
+      return () => ipcRenderer.off("chat:updated", handler);
+    },
+    onState: (callback: (state: unknown) => void) => {
+      const handler = (_evt: unknown, state: unknown) => callback(state);
+      ipcRenderer.on("chat:state", handler);
+      return () => ipcRenderer.off("chat:state", handler);
+    },
+    onLoginRequired: (callback: (login: unknown) => void) => {
+      const handler = (_evt: unknown, login: unknown) => callback(login);
+      ipcRenderer.on("chat:loginRequired", handler);
+      return () => ipcRenderer.off("chat:loginRequired", handler);
+    },
+  },
   conversation: {
     list: (args: { paneId: string; workspace?: string; limit?: number }) => ipcRenderer.invoke("conversation:list", args),
     send: (args: { toPane: string; content: string; workspace?: string; parentId?: string }) => ipcRenderer.invoke("conversation:send", args),
@@ -253,10 +328,18 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     },
   },
 
-  spec: {
-    list: (args: { workspace: string }) => ipcRenderer.invoke("spec:list", args),
-    create: (args: { workspace: string; answers: Record<string, string> }) => ipcRenderer.invoke("spec:create", args),
-    open: (args: { workspace: string; id: string; file?: string }) => ipcRenderer.invoke("spec:open", args),
+
+  access: {
+    detect: (args?: { fresh?: boolean }) => ipcRenderer.invoke("access:detect", args),
+    test: (args: { id: string; connect?: boolean }) => ipcRenderer.invoke("access:test", args),
+    approvals: () => ipcRenderer.invoke("access:approvals"),
+    respondApproval: (args: { id: string; decision: "once" | "always" | "deny" }) => ipcRenderer.invoke("access:approval-respond", args),
+    audit: (args?: { hostId?: string; agentId?: string; limit?: number }) => ipcRenderer.invoke("access:audit", args),
+    onApproval: (cb: (request: unknown) => void) => {
+      const handler = (_evt: unknown, request: unknown) => cb(request);
+      ipcRenderer.on("access:approval", handler);
+      return () => ipcRenderer.off("access:approval", handler);
+    },
   },
 
   accessVault: {
@@ -311,6 +394,12 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
       ipcRenderer.invoke("files:saveDropped", name, bytes),
   },
 
+  customAcp: {
+    list: () => ipcRenderer.invoke("customAcp:list"),
+    models: (id: string, paneId: string) => ipcRenderer.invoke("customAcp:models", { id, paneId }),
+    save: (draft: unknown) => ipcRenderer.invoke("customAcp:save", draft),
+    delete: (id: string) => ipcRenderer.invoke("customAcp:delete", id),
+  },
   providers: {
     list: () => ipcRenderer.invoke("providers:list"),
     templates: () => ipcRenderer.invoke("providers:templates"),
@@ -365,6 +454,11 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
   appConfig: {
     get: () => ipcRenderer.invoke("appConfig:get"),
     set: (patch: unknown) => ipcRenderer.invoke("appConfig:set", patch),
+    onEnvironmentChanged: (callback: () => void) => {
+      const handler = () => callback();
+      ipcRenderer.on("appConfig:environmentChanged", handler);
+      return () => ipcRenderer.removeListener("appConfig:environmentChanged", handler);
+    },
   },
 
   shells: {
@@ -379,10 +473,11 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     uninstall: () => ipcRenderer.invoke("skill:uninstallCodebrain"),
     listInstalled: (args?: { type?: string }) => ipcRenderer.invoke("skill:listInstalled", args),
     get: (args: { id: string }) => ipcRenderer.invoke("skill:get", args),
-    installFromRegistry: (args: { id: string }) => ipcRenderer.invoke("skill:installFromRegistry", args),
+    installFromRegistry: (args: { id: string; targets?: Array<"codebrain" | "claude" | "agents"> }) => ipcRenderer.invoke("skill:installFromRegistry", args),
     uninstallSkill: (args: { id: string }) => ipcRenderer.invoke("skill:uninstall", args),
     sync: (args: { direction: "pull" | "push" }) => ipcRenderer.invoke("skill:sync", args),
-    registryIndex: () => ipcRenderer.invoke("skill:registryIndex"),
+    registryIndex: (args?: { query?: string; refresh?: boolean }) => ipcRenderer.invoke("skill:registryIndex", args),
+    details: (args: { id: string }) => ipcRenderer.invoke("skill:details", args),
     claudeConfigStatus: () => ipcRenderer.invoke("skill:claudeConfigStatus"),
     installClaudeConfig: () => ipcRenderer.invoke("skill:installClaudeConfig"),
     uninstallClaudeConfig: () => ipcRenderer.invoke("skill:uninstallClaudeConfig"),
@@ -416,7 +511,8 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     detect: () => ipcRenderer.invoke("cli:detect"),
     redetect: () => ipcRenderer.invoke("cli:redetect"),
     install: () => ipcRenderer.invoke("cli:install"),
-    installCli: (cli: string) => ipcRenderer.invoke("cli:install-cli", cli),
+    installCli: (cli: string, options?: { elevated?: boolean }) => ipcRenderer.invoke("cli:install-cli", cli, options),
+    installTool: (tool: "gh" | "glab" | "gcloud" | "aws", options?: { elevated?: boolean }) => ipcRenderer.invoke("cli:install-tool", tool, options),
     registry: () => ipcRenderer.invoke("cli:registry"),
     ping9Router: (baseUrl?: string) => ipcRenderer.invoke("cli:ping-9router", baseUrl),
   },
@@ -445,6 +541,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
   },
 
   tasks: {
+    start: (args: import("../../src/types/local-task").StartLocalTask) => ipcRenderer.invoke("tasks:start", args),
     list: (opts: { workspace: string; mission_id?: string }) => ipcRenderer.invoke("tasks:list", opts),
     clear: (args: { workspace: string; scope: "done" | "all"; ids: string[] }) => ipcRenderer.invoke("tasks:clear", args),
     onUpdated: (cb: (state: { workspace?: string | null; at: number }) => void) => {

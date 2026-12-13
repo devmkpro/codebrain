@@ -5,6 +5,12 @@ import React from "react";
  *
  * É o que cumpre a promessa do ADR 0001: a paleta da UI *é* a paleta ANSI. O
  * vermelho de um stderr aqui é, literalmente, o valor de `--cb-ansi-red`.
+ *
+ * Com a ponte para os tokens do OpenBot, `bg-inset`, `fg-0` e `bg-3` passaram
+ * a vir de lá: o poço do terminal é a folha recuada do OpenBot e o texto é o
+ * texto primário dele. As 16 cores ANSI continuam sendo as do Codebrain, que
+ * são calibradas para contraste nesse poço. O cursor e a seleção usam o
+ * accent, que agora é o azul do OpenBot.
  */
 export function terminalThemeFromTokens(fallback?: Record<string, string>, root: HTMLElement = document.documentElement) {
   const styles = getComputedStyle(root);

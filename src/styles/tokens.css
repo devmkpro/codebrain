@@ -1,30 +1,35 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   CODEBRAIN — DESIGN TOKENS
+   CODEBRAIN — DESIGN TOKENS (ponte para a paleta do OpenBot)
    ═══════════════════════════════════════════════════════════════════════════
 
-   Terminal-first design language.
+   Os nomes `--cb-*` continuam sendo o vocabulário do Codebrain: componentes
+   e `theme.css` não mudam. O que mudou é a *fonte* do valor — cada token
+   estrutural agora aponta para o `--openbot-*` equivalente, definido em
+   `styles/openbot/tokens.css` (e redefinido em `:root.light` por
+   `styles/openbot/tokens-light.css`). Assim as telas ainda não migradas já
+   aparecem com a paleta nova, sem tocar em nenhum componente.
 
-   PRINCÍPIO CENTRAL: a paleta da UI *é* a paleta ANSI do terminal. Não existe
-   uma cor de UI e uma cor de terminal — existe uma paleta só. Um badge de erro
-   e um `stderr` vermelho no xterm usam o mesmo token. Isso faz o app inteiro
-   parecer uma extensão do terminal em vez de um wrapper em volta dele.
+   O que NÃO é ponte:
+   1. A paleta ANSI 16. Ela é do terminal, calibrada para contraste no poço
+      escuro, e continua definida aqui — tema claro incluído.
+   2. `--cb-brand`, o índigo do ícone do app.
+   3. A escala de z-index, que é do layout do Codebrain.
 
-   REGRAS DE USO:
+   REGRAS DE USO (inalteradas):
    1. Componentes NUNCA hardcodam hex. Use `bg-cb-bg-1`, `text-cb-fg-1`, etc.
-   2. Trocar tema = redefinir tokens em `:root.light`. Nunca `!important`,
-      nunca seletor de atributo caçando hex. Se um componente usa tokens,
-      ele já funciona nos dois temas de graça.
-   3. Todo token é `--cb-*`. O mapeamento para utilitários Tailwind vive em
-      `@theme inline` (ver theme.css) — `inline` porque o valor é ele mesmo
-      uma var que muda em runtime.
+   2. Trocar tema = redefinir tokens. Nunca `!important`, nunca seletor de
+      atributo caçando hex.
+   3. O mapeamento para utilitários Tailwind vive em `@theme inline`
+      (ver theme.css) — `inline` porque o valor é ele mesmo uma var que muda
+      em runtime. Ver ADR em docs/adr/0001-design-tokens.md.
 
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
   /* ── ANSI 16 ────────────────────────────────────────────────────────────
-     A base de tudo. Estas cores são passadas ao xterm.js *e* usadas pela UI,
-     então o terminal e o app nunca divergem. Calibradas para contraste AA
-     sobre --cb-bg-1.                                                        */
+     A base do terminal. Passadas ao xterm.js e disponíveis para a UI que
+     precisa da cor exata de um log. Calibradas para contraste AA sobre o
+     poço escuro (--cb-bg-inset).                                            */
   --cb-ansi-black:            #16161d;
   --cb-ansi-red:              #ff5f6a;
   --cb-ansi-green:            #5ef2a0;
@@ -44,47 +49,43 @@
   --cb-ansi-bright-white:     #f0f0f8;
 
   /* ── Superfícies ───────────────────────────────────────────────────────
-     Escada de elevação. bg-0 é o vazio (canvas do app), bg-3 é o topo
-     (hover, item ativo). Passos pequenos e deliberados — terminal-first
-     não usa sombra pra criar profundidade, usa 1px de borda e um degrau
-     sutil de luminância.                                                    */
-  --cb-bg-0:                  #07070a;  /* void / canvas atrás dos painéis  */
-  --cb-bg-1:                  #0b0b10;  /* painel, superfície padrão        */
-  --cb-bg-2:                  #101018;  /* elevado: linhas, inputs, cards   */
-  --cb-bg-3:                  #17171f;  /* hover / selecionado              */
-  --cb-bg-inset:              #050508;  /* recuado: poço do terminal, code  */
+     Escada de elevação do OpenBot: moldura → canvas → superfície → controle
+     ativo. bg-inset continua sendo o poço (terminal, blocos de código).     */
+  --cb-bg-0:                  var(--openbot-bg-frame);
+  --cb-bg-1:                  var(--openbot-bg-canvas);
+  --cb-bg-2:                  var(--openbot-bg-surface);
+  --cb-bg-3:                  var(--openbot-bg-control-active);
+  --cb-bg-inset:              var(--openbot-bg-sheet-inset);
 
-  /* Overlays — para modais e menus flutuantes sobre qualquer superfície */
-  --cb-bg-overlay:            #0d0d14;
-  --cb-bg-scrim:              rgb(3 3 6 / 0.72);
+  /* Overlays — modais e menus flutuantes sobre qualquer superfície. */
+  --cb-bg-overlay:            var(--openbot-bg-surface-raised);
+  --cb-bg-scrim:              var(--openbot-shadow-dialog);
 
   /* ── Texto ─────────────────────────────────────────────────────────────
-     4 níveis. fg-0 é conteúdo, fg-3 é decoração. Se você precisa de um
-     quinto nível, o layout está errado, não a paleta.                       */
-  --cb-fg-0:                  #e6e6f0;  /* primário — títulos, valores      */
-  --cb-fg-1:                  #a8a8bd;  /* secundário — corpo, labels       */
-  --cb-fg-2:                  #7f7f9a;  /* mudo — metadados; AA em bg-0..3  */
-  --cb-fg-3:                  #5e5e75;  /* fraco — separadores, disabled;
-                                           3:1, nunca para texto de leitura */
-  --cb-fg-on-accent:          #0a0a0f;  /* texto sobre preenchimento accent */
+     Os 4 níveis do Codebrain sobre os 4 do OpenBot.                        */
+  --cb-fg-0:                  var(--openbot-text-primary);
+  --cb-fg-1:                  var(--openbot-text-secondary);
+  --cb-fg-2:                  var(--openbot-text-muted);
+  --cb-fg-3:                  var(--openbot-text-dim);
+  --cb-fg-on-accent:          var(--openbot-text-on-accent);
 
   /* ── Linhas ────────────────────────────────────────────────────────────
-     Terminal-first: bordas de 1px são o principal recurso estrutural.
-     Nunca abaixo de line-0 — foi assim que o tema antigo virou uma sopa de
-     `border-white/[0.04]` invisível.                                        */
-  --cb-line-0:                #1c1c26;  /* divisor sutil                    */
-  --cb-line-1:                #2a2a38;  /* borda padrão                     */
-  --cb-line-2:                #3d3d50;  /* borda enfática / hover           */
-  --cb-line-focus:            var(--cb-accent);
+     O OpenBot separa por superfície, não por borda: as bordas dele são
+     deliberadamente discretas. line-2 usa o contorno de imagem, que é o
+     traço mais forte do conjunto.                                          */
+  --cb-line-0:                var(--openbot-border);
+  --cb-line-1:                var(--openbot-border-strong);
+  --cb-line-2:                var(--openbot-image-outline);
+  --cb-line-focus:            var(--openbot-border-focus);
 
   /* ── Accent ────────────────────────────────────────────────────────────
-     Magenta ANSI é a cor da marca. Um accent só, usado com parcimônia:
-     estado ativo, foco, e o cursor. Se tudo é accent, nada é.               */
-  --cb-accent:                var(--cb-ansi-magenta);
-  --cb-accent-bright:         var(--cb-ansi-bright-magenta);
-  --cb-accent-dim:            #4a3a6b;
-  --cb-accent-wash:           rgb(183 140 255 / 0.10);
-  --cb-accent-wash-strong:    rgb(183 140 255 / 0.18);
+     O azul do OpenBot substitui o magenta como cor de estado ativo, foco e
+     cursor. Um accent só, usado com parcimônia.                            */
+  --cb-accent:                var(--openbot-accent);
+  --cb-accent-bright:         var(--openbot-accent-hover);
+  --cb-accent-dim:            var(--openbot-accent-strong);
+  --cb-accent-wash:           var(--openbot-accent-soft);
+  --cb-accent-wash-strong:    var(--openbot-accent-strong);
 
   /* ── Marca ─────────────────────────────────────────────────────────────
      O índigo do ícone do app. Exclusivo do logotipo: nunca em botão, link
@@ -92,127 +93,121 @@
   --cb-brand:                 #5855e5;
 
   /* ── Semântica de estado ───────────────────────────────────────────────
-     Apontam para ANSI de propósito — um agente com falha e um stderr
-     vermelho devem ser o mesmo vermelho.                                    */
-  --cb-success:               var(--cb-ansi-green);
-  --cb-success-wash:          rgb(94 242 160 / 0.10);
-  --cb-warn:                  var(--cb-ansi-yellow);
-  --cb-warn-wash:             rgb(255 204 102 / 0.10);
-  --cb-danger:                var(--cb-ansi-red);
-  --cb-danger-wash:           rgb(255 95 106 / 0.10);
-  --cb-info:                  var(--cb-ansi-blue);
-  --cb-info-wash:             rgb(106 169 255 / 0.10);
+     Variantes de texto do OpenBot, que já são as legíveis sobre superfície
+     escura; o wash é o preenchimento suave correspondente.                 */
+  --cb-success:               var(--openbot-success-text);
+  --cb-success-wash:          var(--openbot-success-soft);
+  --cb-warn:                  var(--openbot-warning-text);
+  --cb-warn-wash:             var(--openbot-warning-soft);
+  --cb-danger:                var(--openbot-danger-text);
+  --cb-danger-wash:           var(--openbot-danger-soft);
+  --cb-info:                  var(--openbot-accent-text);
+  --cb-info-wash:             var(--openbot-accent-soft);
 
   /* ── Estados de agente ─────────────────────────────────────────────────
-     Vocabulário de cor dedicado ao ciclo de vida dos panes. Separado da
-     semântica genérica porque "idle" não é "sucesso" e "thinking" não é
-     "info" — são conceitos do domínio e merecem tokens próprios.            */
-  --cb-agent-idle:            var(--cb-fg-2);
-  --cb-agent-thinking:        var(--cb-ansi-magenta);
-  --cb-agent-running:         var(--cb-ansi-cyan);
-  --cb-agent-blocked:         var(--cb-ansi-yellow);
-  --cb-agent-failed:          var(--cb-ansi-red);
-  --cb-agent-done:            var(--cb-ansi-green);
+     Vocabulário de cor dedicado ao ciclo de vida dos panes. "idle" não é
+     "sucesso" e "thinking" não é "info" — são conceitos do domínio e têm
+     tokens próprios. O lilás de "thinking" é o do logotipo do OpenBot.      */
+  --cb-agent-idle:            var(--openbot-text-muted);
+  --cb-agent-thinking:        var(--openbot-logo-production);
+  --cb-agent-running:         var(--openbot-file-teal);
+  --cb-agent-blocked:         var(--openbot-warning-text);
+  --cb-agent-failed:          var(--openbot-danger-text);
+  --cb-agent-done:            var(--openbot-success-text);
 
   /* ── Tipografia ────────────────────────────────────────────────────────
-     Mono em toda parte. Não há fonte de UI — essa é a decisão que mais faz
-     o app "parecer outro programa".                                         */
+     Texto de UI em Inter (a sans do OpenBot); terminal e código seguem em
+     JetBrains Mono. --cb-font-ui é o que o shell usa.                       */
   --cb-font-mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas,
                   "Cascadia Code", "DejaVu Sans Mono", monospace;
-  --cb-font-ui: var(--cb-font-mono);
+  --cb-font-ui: var(--openbot-font-sans);
 
-  /* Escala tipográfica — passos apertados, densidade alta. */
+  /* Escala tipográfica do OpenBot, um pouco mais folgada que a antiga. */
   --cb-text-2xs:              10px;
-  --cb-text-xs:               11px;
-  --cb-text-sm:               12px;
-  --cb-text-base:             13px;
-  --cb-text-md:               14px;
-  --cb-text-lg:               16px;
+  --cb-text-xs:               var(--openbot-text-xs);
+  --cb-text-sm:               var(--openbot-text-sm);
+  --cb-text-base:             var(--openbot-text-sm);
+  --cb-text-md:               var(--openbot-text-md);
+  --cb-text-lg:               var(--openbot-text-xl);
   --cb-text-xl:               20px;
-  --cb-text-2xl:              26px;
+  --cb-text-2xl:              var(--openbot-text-3xl);
 
   --cb-leading-tight:         1.25;
   --cb-leading-normal:        1.5;
-  --cb-leading-relaxed:       1.6;      /* parágrafos de ajuda em mono      */
+  --cb-leading-relaxed:       1.6;
 
   --cb-tracking-label:        0.08em;   /* micro-labels em caixa alta       */
-  --cb-tracking-normal:       0;
+  --cb-tracking-normal:       var(--openbot-tracking-normal);
 
-  --cb-weight-normal:         400;
-  --cb-weight-medium:         500;
-  --cb-weight-bold:           700;
+  --cb-weight-normal:         var(--openbot-weight-regular);
+  --cb-weight-medium:         var(--openbot-weight-medium);
+  --cb-weight-bold:           var(--openbot-weight-bold);
 
   /* ── Grade de caracteres ───────────────────────────────────────────────
-     O layout se alinha a uma grade de células, não a uma escala de espaço
-     arbitrária. --cb-cell é a altura de uma linha de terminal; toda linha
-     de lista, item de menu e campo é múltiplo dela. É isso que dá ao app a
-     sensação de "isso é um terminal", não "isso é um site".                 */
+     A grade de linha continua sendo a do Codebrain: é dela que dependem o
+     alinhamento das listas e a altura das linhas de terminal. As alturas de
+     controle seguem a escala do OpenBot.                                    */
   --cb-cell:                  22px;     /* altura de uma linha              */
   --cb-cell-sm:               18px;     /* linha densa                      */
-  --cb-cell-lg:               28px;     /* linha confortável / botão        */
-  --cb-ch:                    7.8px;    /* largura aprox. de 1 char @13px    */
-  --cb-cell-xl:               calc(var(--cb-cell) * 1.5); /* botão primário */
-  --cb-bar-h:                 32px;     /* CommandBar                       */
+  --cb-cell-lg:               var(--openbot-control-sm);  /* 28px           */
+  --cb-ch:                    7.8px;    /* largura aprox. de 1 char @13px   */
+  --cb-cell-xl:               var(--openbot-control-md);  /* 32px           */
+  --cb-bar-h:                 var(--openbot-control-md);  /* CommandBar     */
 
-  /* Espaçamento — passos de 4px alinhados à grade. */
+  /* Espaçamento — passos alinhados à escala do OpenBot. */
   --cb-space-0:               0px;
-  --cb-space-1:               2px;
-  --cb-space-2:               4px;
-  --cb-space-3:               6px;
-  --cb-space-4:               8px;
-  --cb-space-5:               12px;
-  --cb-space-6:               16px;
-  --cb-space-7:               24px;
-  --cb-space-8:               32px;
+  --cb-space-1:               var(--openbot-space-0-5);
+  --cb-space-2:               var(--openbot-space-1);
+  --cb-space-3:               var(--openbot-space-1-5);
+  --cb-space-4:               var(--openbot-space-2);
+  --cb-space-5:               var(--openbot-space-3);
+  --cb-space-6:               var(--openbot-space-4);
+  --cb-space-7:               var(--openbot-space-6);
+  --cb-space-8:               var(--openbot-space-8);
 
   /* ── Raios ─────────────────────────────────────────────────────────────
-     Quase zero. Cantos arredondados são a marca registrada de UI web; a
-     ausência deles é metade do que faz isso parecer um terminal.            */
+     O OpenBot arredonda: 4px em controles, 8px em painéis e modais.        */
   --cb-radius-0:              0px;
-  --cb-radius-1:              2px;      /* padrão — botões, inputs, linhas  */
-  --cb-radius-2:              3px;      /* painéis, modais                  */
-  --cb-radius-full:           9999px;   /* só para pontos de status         */
+  --cb-radius-1:              var(--openbot-radius-xs);
+  --cb-radius-2:              var(--openbot-radius-md);
+  --cb-radius-full:           var(--openbot-radius-pill);
 
   /* ── Elevação ──────────────────────────────────────────────────────────
-     Terminal-first evita sombra difusa. Elevação = borda + degrau de fundo.
-     Sombra existe só para o que realmente flutua (menus, modais), e é dura
-     em vez de suave.                                                        */
+     Sombra só no que flutua, como no OpenBot.                              */
   --cb-shadow-none:           none;
-  --cb-shadow-pop:            0 4px 16px rgb(0 0 0 / 0.55);
-  --cb-shadow-modal:          0 12px 48px rgb(0 0 0 / 0.65);
-  --cb-glow-accent:           0 0 0 1px var(--cb-accent-dim),
-                              0 0 12px rgb(183 140 255 / 0.15);
+  --cb-shadow-pop:            var(--openbot-shadow-raised);
+  --cb-shadow-modal:          var(--openbot-shadow-overlay);
+  --cb-glow-accent:           0 0 0 1px var(--openbot-accent-strong),
+                              0 0 12px var(--openbot-accent-soft);
 
   /* Anel de foco — um só, consistente, sempre visível no teclado. */
   --cb-focus-ring:            0 0 0 1px var(--cb-bg-1), 0 0 0 3px var(--cb-accent);
 
   /* ── Movimento ─────────────────────────────────────────────────────────
-     Rápido e reto. Sem bounce, sem spring — coisas de terminal aparecem,
-     não deslizam. `.reduced-motion` zera tudo isso globalmente.             */
+     Durações e curva do OpenBot. `.reduced-motion` zera tudo globalmente.   */
   --cb-duration-instant:      60ms;
-  --cb-duration-fast:         110ms;
-  --cb-duration-normal:       180ms;
-  --cb-ease:                  cubic-bezier(0.2, 0, 0.2, 1);
+  --cb-duration-fast:         var(--openbot-duration-fast);
+  --cb-duration-normal:       var(--openbot-duration-normal);
+  --cb-ease:                  var(--openbot-ease-out);
 
   /* ── Glass / Vibrancy ─────────────────────────────────────────────────
-     Glassmorphism usado na nav rail e em painéis flutuantes. bg-glass é
-     uma superfície semi-transparente com blur — cria profundidade sem
-     precisar de sombra sólida. Nav-strip-width controla a tira de ícones. */
-  --cb-glass-bg:              rgb(11 11 16 / 0.82);
-  --cb-glass-bg-hover:        rgb(23 23 31 / 0.92);
-  --cb-glass-border:          rgb(255 255 255 / 0.06);
+     Usado na nav rail e em painéis flutuantes.                             */
+  --cb-glass-bg:              var(--openbot-bg-glass);
+  --cb-glass-bg-hover:        var(--openbot-glass-surface-hover);
+  --cb-glass-border:          var(--openbot-glass-border);
   --cb-glass-blur:            12px;
 
   --cb-nav-strip-width:       48px;
   --cb-nav-panel-width:       196px;
 
   /* Badge de notificação sobre ícones da nav. */
-  --cb-badge-bg:              var(--cb-accent);
-  --cb-badge-text:            var(--cb-fg-on-accent);
+  --cb-badge-bg:              var(--openbot-accent);
+  --cb-badge-text:            var(--openbot-text-on-accent);
 
   /* ── Camadas ───────────────────────────────────────────────────────────
-     Escala de z-index nomeada. Antes, os valores viviam espalhados pelos
-     componentes (z-[9999], z-[10000], zIndex: 200) e brigavam entre si.     */
+     Escala de z-index nomeada, própria do Codebrain. Antes os valores
+     viviam espalhados pelos componentes (z-[9999], zIndex: 200) e brigavam
+     entre si.                                                              */
   --cb-z-base:                0;
   --cb-z-raised:              10;
   --cb-z-sticky:              100;
@@ -228,14 +223,15 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   TEMA CLARO — "paper terminal"
+   TEMA CLARO
    ═══════════════════════════════════════════════════════════════════════════
-   Não é uma inversão do escuro. É um esquema de terminal claro por direito
-   próprio: fundo papel quente, ANSI dessaturado e escurecido para manter
-   AA sobre branco.
+   Superfícies, texto, linhas e sombras do modo claro vêm de
+   `styles/openbot/tokens-light.css`, que redefine os `--openbot-*` em
+   `:root.light` — a ponte acima propaga tudo sozinha.
 
-   Repare que este bloco só redefine tokens. Nenhum `!important`, nenhum
-   seletor caçando hex, nenhum conhecimento sobre componente nenhum.
+   O que sobra aqui é só o que não é ponte: a paleta ANSI clara. Não é uma
+   inversão do escuro, é um esquema de terminal claro por direito próprio,
+   dessaturado e escurecido para manter AA sobre papel.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root.light {
@@ -257,62 +253,32 @@
   --cb-ansi-bright-cyan:      #0b555d;
   --cb-ansi-bright-white:     #1a1a26;
 
-  --cb-bg-0:                  #ececef;
-  --cb-bg-1:                  #f7f7fa;
-  --cb-bg-2:                  #ffffff;
-  --cb-bg-3:                  #e9e9f0;
-  --cb-bg-inset:              #f0f0f4;
-
-  --cb-bg-overlay:            #ffffff;
+  /* O scrim do OpenBot claro é mais leve que a sombra de diálogo. */
   --cb-bg-scrim:              rgb(20 20 30 / 0.32);
-
-  --cb-fg-0:                  #14141f;
-  --cb-fg-1:                  #3d3d52;
-  --cb-fg-2:                  #62627a;
-  --cb-fg-3:                  #7f7f96;
-  --cb-fg-on-accent:          #ffffff;
-
-  --cb-line-0:                #e2e2ea;
-  --cb-line-1:                #d0d0dc;
-  --cb-line-2:                #b0b0c2;
-
-  --cb-accent-dim:            #c9b3ec;
-  --cb-accent-wash:           rgb(122 63 208 / 0.08);
-  --cb-accent-wash-strong:    rgb(122 63 208 / 0.14);
-
-  --cb-success-wash:          rgb(31 122 77 / 0.10);
-  --cb-warn-wash:             rgb(150 101 10 / 0.10);
-  --cb-danger-wash:           rgb(194 49 75 / 0.10);
-  --cb-info-wash:             rgb(44 95 208 / 0.10);
-
-  --cb-shadow-pop:            0 4px 16px rgb(20 20 40 / 0.12);
-  --cb-shadow-modal:          0 12px 48px rgb(20 20 40 / 0.18);
-  --cb-glow-accent:           0 0 0 1px var(--cb-accent-dim),
-                              0 0 12px rgb(122 63 208 / 0.12);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ACESSIBILIDADE
    ═══════════════════════════════════════════════════════════════════════════ */
 
-/* Alto contraste — engrossa linhas e reforça texto mudo. Ainda é só
+/* Alto contraste — reforça texto mudo e engrossa linhas. Ainda é só
    redefinição de token. */
 @media (prefers-contrast: more) {
   :root {
-    --cb-fg-1:     #c4c4d6;
-    --cb-fg-2:     #9494ac;
-    --cb-fg-3:     #70708a;
-    --cb-line-0:   #2e2e3c;
-    --cb-line-1:   #454558;
-    --cb-line-2:   #5c5c74;
+    --cb-fg-1:     #f0f0f0;
+    --cb-fg-2:     #c4c4c4;
+    --cb-fg-3:     #9a9a9a;
+    --cb-line-0:   rgb(255 255 255 / 0.12);
+    --cb-line-1:   rgb(255 255 255 / 0.18);
+    --cb-line-2:   rgb(255 255 255 / 0.28);
   }
   :root.light {
-    --cb-fg-1:     #24243a;
-    --cb-fg-2:     #45455c;
-    --cb-fg-3:     #6c6c84;
-    --cb-line-0:   #cdcdd8;
-    --cb-line-1:   #b4b4c4;
-    --cb-line-2:   #8e8ea4;
+    --cb-fg-1:     #141414;
+    --cb-fg-2:     #3d3d3d;
+    --cb-fg-3:     #5c5c5c;
+    --cb-line-0:   rgb(20 20 20 / 0.16);
+    --cb-line-1:   rgb(20 20 20 / 0.24);
+    --cb-line-2:   rgb(20 20 20 / 0.34);
   }
 }
 

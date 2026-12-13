@@ -42,7 +42,7 @@ export interface AccessVaultOptions {
   /** Trusted main-process callback. Execute argv directly, never via a shell string. */
   openSshPane?: (plan: SshLaunchPlan) => Promise<{ paneId: string; reused?: boolean }>;
   /** Trusted authorization policy, re-evaluated for EVERY agent connection. */
-  approveAgentConnection?: (host: AccessHost, credential: AccessCredential | null) => Promise<boolean>;
+  approveAgentConnection?: (host: AccessHost, credential: AccessCredential | null, meta?: { ownerPaneId?: string; tunnel?: boolean }) => Promise<boolean>;
 }
 
 export class AccessVaultError extends Error {
@@ -456,7 +456,7 @@ export function createAccessVault(options: AccessVaultOptions) {
       if (source === "agent") {
         if (!options.approveAgentConnection) fail("APPROVAL_REQUIRED", "A conexão do agente exige aprovação do usuário no aplicativo.");
         let approved = false;
-        try { approved = await options.approveAgentConnection(initial.host, initial.credential) === true; }
+        try { approved = await options.approveAgentConnection(initial.host, initial.credential, { ownerPaneId, tunnel: Boolean(forward) }) === true; }
         catch { fail("APPROVAL_REQUIRED", "Não foi possível obter aprovação do usuário para a conexão."); }
         if (!approved) fail("APPROVAL_DENIED", "O usuário não autorizou esta conexão SSH.");
       }
@@ -483,7 +483,23 @@ export function createAccessVault(options: AccessVaultOptions) {
     } finally { connectionPending = false; }
   }
 
-  return { status, list, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh };
+  /** Main-process only: validated non-interactive SSH plan, no secret values returned. */
+  async function secretTransferConnection(hostId: string) {
+    id(hostId);
+    const current = await connection(hostId, "agent");
+    if (current.interactive || current.plan.ssmTunnel) fail("UNSUPPORTED", "Use um host SSH direto com autenticação não interativa.");
+    return { host: current.host, plan: current.plan, revision: current.revision };
+  }
+
+  /** C6.1: valores de senha e chave de API, só para mascarar saída no processo principal. Nunca sai do main. */
+  async function secretsForMasking(): Promise<string[]> {
+    return locked(async () => {
+      const doc = await read();
+      return doc.credentials.filter(item => item.kind !== "ssh-key-path" && typeof item.secret === "string").map(item => item.secret);
+    });
+  }
+
+  return { status, list, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, secretTransferConnection, secretsForMasking };
 }
 
 export type AccessVault = ReturnType<typeof createAccessVault>;

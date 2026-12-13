@@ -24,6 +24,8 @@ interface ResolveOpts {
   preferredAgent?: string | null;
   /** Per-provider default models from localStorage. */
   providerDefaultModels?: Record<string, string>;
+  /** Provider próprio escolhido em Configurações › CLI padrão (codebrain.preferredProvider). */
+  preferredProviderId?: string | null;
 }
 
 /** Provider type → prefix mapping for fallback resolution. */
@@ -68,10 +70,17 @@ export function resolveSpawnTarget(opts: ResolveOpts & {
     providerDefaultModels,
     explicit = true,
     favoriteAgent,
+    preferredProviderId,
   } = opts;
 
   let nextProviderId = explicitPid;
   let nextModel = explicitModel;
+
+  // Sem provider nem modelo vindos do chamador ou do favorito, vale o provider
+  // próprio escolhido como CLI padrão, se ele ainda existir.
+  if (!explicit && !nextProviderId && !nextModel && preferredProviderId && providers.some((p: any) => p.id === preferredProviderId)) {
+    nextProviderId = preferredProviderId;
+  }
 
   // ── Step 1: If model given but provider not, resolve provider from model name. ──
   if (nextModel && !nextProviderId) {

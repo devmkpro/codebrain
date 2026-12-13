@@ -1,0 +1,38 @@
+/* Botões nativos da janela (minimizar, maximizar, fechar) no Windows e Linux.
+   A janela usa titleBarOverlay: o Electron desenha os botões POR CIMA da página,
+   no canto superior direito. A regra é do shell, não de cada página: nada pode
+   ficar embaixo deles. No macOS (botões à esquerda) e fora do Electron os dois
+   valores são 0 e nada muda. Nome de arquivo único no grafo do Tailwind. */
+:root {
+  --cb-window-controls-inset: max(
+    0px,
+    calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw))
+  );
+  --cb-window-controls-height: env(titlebar-area-height, 0px);
+}
+
+/* 1. Páginas (Configurações, Tarefas, Uso, Squads…): faixa reservada no topo.
+      Vale para qualquer página, nova ou antiga, sem ela precisar saber disso. */
+.cb-shell-main > .cb-shell-layer > .cb-window-page {
+  padding-top: var(--cb-window-controls-height);
+}
+
+/* 2. Barras do topo da conversa: os botões da direita andam para a esquerda. */
+html body :is(.conversation-header, .first-agent-setup-header, .page-header-host, .cb-wco-safe) {
+  padding-inline-end: calc(var(--cb-window-controls-inset) + var(--openbot-space-2, 8px));
+}
+
+/* 3. Painéis encostados na borda direita (Terminal, Arquivos, Tarefas, Memória…)
+      começam abaixo dos botões. */
+.cb-shell-main > :not(.cb-shell-layer) {
+  top: var(--cb-window-controls-height) !important;
+}
+
+.cb-shell-main .side-panel-docked > :is(.browser-panel, .settings-panel) {
+  top: max(var(--left-header-height, 38px), var(--cb-window-controls-height));
+}
+
+/* Páginas antigas que marcam o próprio topo (compatibilidade). */
+.cb-legacy-page-safe {
+  padding-top: var(--cb-window-controls-height);
+}

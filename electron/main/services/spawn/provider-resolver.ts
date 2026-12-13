@@ -43,14 +43,10 @@ export function resolveProvider(
   let model = config.model;
   let provider: any = null;
 
-  if (providerId === "gemini-cli") {
-    return {
-      agent,
-      provider: null,
-      providerId: null,
-      model,
-      error: `Provider "gemini-cli" was removed. Configure Google Gemini API or use Antigravity CLI.`,
-    };
+  // Legacy Gemini CLI IDs identify the native Gemini harness, not an API
+  // provider. Keep the explicitly selected CLI and its model on re-open.
+  if (providerId === "gemini-cli" && (!config.agent || config.agent === "gemini" || config.agent === "gemini-cli")) {
+    return { agent: "gemini", provider: null, providerId: null, model };
   }
 
   // ── Read preferredAgent from configStore (set by user in Settings/Header) ──
@@ -64,6 +60,8 @@ export function resolveProvider(
   if (agent === "shell") {
     return { agent, provider: null, providerId: null, model: undefined };
   }
+  // Um ACP personalizado é um harness independente, não um provider de API.
+  if (agent.startsWith("custom-acp:")) return { agent, provider: null, providerId: null, model };
 
   // Infer agent from providerId if agent was not explicitly provided
   if (!config.agent && providerId) {

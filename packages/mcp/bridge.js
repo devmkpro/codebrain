@@ -855,6 +855,14 @@ function createMCPBridge(ptyManager, opts = {}) {
   };
 
   return {
+    configurationCatalog: opts.configurationCatalog,
+    configureAgentAccess: opts.configureAgentAccess,
+    savedAgentsList: opts.savedAgentsList,
+    savedAgentSkillsList: opts.savedAgentSkillsList,
+    savedAgentCreate: opts.savedAgentCreate,
+    savedAgentUpdate: opts.savedAgentUpdate,
+    teamLayoutGet: opts.teamLayoutGet,
+    teamLayoutMutate: opts.teamLayoutMutate,
     ...paneHandlers,
     ...harnessHandlers,
     ...mediaHandlers,

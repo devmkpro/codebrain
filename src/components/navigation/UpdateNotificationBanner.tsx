@@ -1,8 +1,10 @@
 ﻿import React from "react";
 import { RELEASES } from "./releases-data";
+import { useT } from "@/i18n";
 
 // UpdateNotificationBanner
 export function UpdateNotificationBanner() {
+  const t = useT();
   const [state, setState] = React.useState<{
     kind: "idle" | "checking" | "up_to_date" | "downloading" | "downloaded" | "installing" | "error";
     version?: string;
@@ -13,6 +15,10 @@ export function UpdateNotificationBanner() {
   });
   const [version, setVersion] = React.useState("");
   React.useEffect(() => {
+    // Fora do Electron (página aberta direto no navegador, ou preload ainda
+    // carregando) não existe ponte: o banner só não escuta atualizações.
+    const bridge = (window as any).codeBrainApp;
+    if (!bridge?.app || !bridge?.update) return;
     window.codeBrainApp.app.version().then(setVersion).catch(() => { });
     const off1 = window.codeBrainApp.update.onChecking(() => setState({
       kind: "checking"
@@ -66,7 +72,6 @@ export function UpdateNotificationBanner() {
       off7();
     };
   }, []);
-  const baseClasses = "flex items-center justify-between pl-20 pr-[140px] bg-cb-bg-1 border-b border-cb-line-0 text-xs select-none";
   // removed unused variables
   const versionLabel = version ? `v${version}` : "";
   const renderStatus = () => {
@@ -80,12 +85,12 @@ export function UpdateNotificationBanner() {
       case "checking":
         return <div className="flex items-center gap-2 text-cb-fg-1">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-fg-3 animate-pulse" />
-          <span>Verificando…</span>
+          <span>{t("common.loading")}</span>
         </div>;
       case "up_to_date":
         return <div className="flex items-center gap-2 text-cb-success">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-success" />
-          <span>Atualizado</span>
+          <span>{t("update.upToDate")}</span>
         </div>;
       case "available":
       case "downloading":
@@ -93,7 +98,7 @@ export function UpdateNotificationBanner() {
           const percent = state.kind === "downloading" ? state.percent : 0;
           return <div className="flex items-center gap-2 text-cb-warn">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-warn animate-pulse" />
-            <span>Baixando v{state.version}</span>
+            <span>{t("update.downloading", { version: state.version ?? "" })}</span>
             {percent > 0 && <React.Fragment>
               <div className="h-1 w-20 bg-cb-bg-3 rounded-cb-1 overflow-hidden">
                 <div className="h-full bg-cb-warn transition-all duration-300" style={{
@@ -108,7 +113,7 @@ export function UpdateNotificationBanner() {
         return <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 text-cb-success">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-success" />
-            <span>v{state.version} pronta</span>
+            <span>{t("update.ready", { version: state.version ?? "" })}</span>
           </div>
           <button onClick={() => {
             setState({ kind: "installing", version: state.version });
@@ -116,41 +121,36 @@ export function UpdateNotificationBanner() {
               if (!result.ok) {
                 setState({
                   kind: "error",
-                  message: result.error ?? "falha ao iniciar update"
+                  message: result.error ?? t("update.startFailed")
                 });
               }
             });
           }} className="cb-btn" style={{ WebkitAppRegion: 'no-drag' } as any}>
-            Reiniciar agora
+            {t("update.restart")}
           </button>
         </div>;
       case "installing":
         return <div className="flex items-center gap-2 text-cb-info">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-info animate-pulse" />
-          <span>Instalando v{state.version}…</span>
+          <span>{t("update.installing", { version: state.version ?? "" })}</span>
         </div>;
       case "error":
         return <div className="flex items-center gap-2">
           <div className="flex items-center gap-2 text-cb-danger">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-danger" />
-            <span>Erro: {state.message.slice(0, 60)}</span>
+            <span>{t("update.error", { message: (state.message ?? "").slice(0, 60) })}</span>
           </div>
           <button onClick={() => window.codeBrainApp.update.check()} className="px-2 py-0.5 text-cb-fg-1 hover:text-cb-fg-0 transition-colors">
-            Tentar de novo
+            {t("update.retry")}
           </button>
         </div>;
     }
   };
-  return <div className={`${baseClasses} h-[38px] shrink-0 relative`}>
-    {/* Background drag region */}
-    <div className="absolute inset-0" style={{ WebkitAppRegion: 'drag' } as any} />
-
-    {/* Content wrapper */}
-    <div className="relative z-10 flex items-center justify-between w-full h-full pointer-events-none">
-      <div className="flex items-center gap-2 text-cb-fg-2 tabular-nums">{versionLabel}</div>
-      <div className="pointer-events-auto flex items-center mr-4" style={{ WebkitAppRegion: 'no-drag' } as any}>
-        {renderStatus()}
-      </div>
-    </div>
+  // O OpenBot não tem faixa de título: o topo da barra lateral é a área de
+  // arrastar e a versão fica no rodapé dela. O aviso só aparece quando há uma
+  // atualização em andamento, como um selo flutuante sobre o shell.
+  if (state.kind === "idle" || state.kind === "checking" || state.kind === "up_to_date") return null;
+  return <div className="cb-update-pill" role="status" aria-live="polite" title={versionLabel ? t("update.current", { version: versionLabel }) : undefined}>
+    {renderStatus()}
   </div>;
 }

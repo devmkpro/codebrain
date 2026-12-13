@@ -15,9 +15,17 @@ interface WhatsNewStore {
   shouldShow: (currentVersion: string) => boolean;
 }
 
+function storedVersion(): string {
+  try {
+    return localStorage.getItem(STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export const useWhatsNewStore = create<WhatsNewStore>((set, get) => ({
   shown: false,
-  lastSeenVersion: localStorage.getItem(STORAGE_KEY) ?? "",
+  lastSeenVersion: storedVersion(),
 
   show: () => set({ shown: true }),
 

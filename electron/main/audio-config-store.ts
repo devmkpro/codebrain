@@ -2,16 +2,13 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 export const AUDIO_DEFAULTS = {
-  provider: "groq" as "groq" | "local",
-  baseUrl: "https://api.groq.com/openai/v1",
-  apiKey: "",
-  model: "whisper-large-v3",
+  provider: "local" as const,
   localBinaryPath: "",
   localModelPath: "",
   localInstallDir: "",
   language: "pt",
   prompt:
-    "Codebrain, Claude, Codex, Groq, MCP, Supabase, pnpm, TypeScript, React, Electron, workspace, pane.",
+    "Codebrain, Claude, Codex, MCP, Supabase, pnpm, TypeScript, React, Electron, workspace, pane.",
   chunkMs: 2800,
   outputMode: "english" as "english" | "original",
   captureMode: "hold" as "hold" | "toggle",
@@ -36,8 +33,12 @@ function isConversationMode(mode: string): boolean {
 }
 
 export function normalizeAudioConfig(cfg: AudioConfig): AudioConfig {
+  const { baseUrl: _url, apiKey: _key, model: _model, ...local } = cfg as AudioConfig & {
+    baseUrl?: unknown; apiKey?: unknown; model?: unknown;
+  };
   return {
-    ...cfg,
+    ...local,
+    provider: "local",
     outputMode: isConversationMode(cfg.interactionMode) ? "original" : "english",
   };
 }

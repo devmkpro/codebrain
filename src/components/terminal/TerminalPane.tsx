@@ -1,4 +1,5 @@
 ﻿import React from "react";
+import { nanoid } from "nanoid";
 import { X$1 } from "../../stores/providers-store";
 import { usePushToTalk, spawnedPaneIds, openWebLink } from "../../stores/voice-store";
 import { xtermExports, addonFitExports, L } from "../../lib/xterm-exports";
@@ -17,6 +18,7 @@ import { SavedContextPanel } from "../panes/SavedContextPanel";
 import { paneDisplayName } from "../panes/pane-identity";
 import { notePaneInput } from "../panes/pane-runtime";
 import { paneActivityPresentation } from "../shell/pane-status";
+import { useChatViewStore } from "../chat/chat-view-store";
 import { observeTokenTheme, terminalThemeFromTokens, useBrandTerminalFont } from "./xterm-theme";
 
 /** Wait for xterm cols/rows to stabilize across animation frames before syncing to PTY. */
@@ -144,7 +146,7 @@ export function TerminalPane({
     try {
       const cfg = await (window as any).codeBrainApp?.appConfig?.get?.();
       const prev = (cfg?.globalEnv ?? {}) as Record<string, string>;
-      await (window as any).codeBrainApp?.appConfig?.set?.({ globalEnv: { ...prev, [k]: envValue } });
+      await (window as any).codeBrainApp?.appConfig?.set?.({ globalEnv: { ...prev, [k]: envValue }, globalEnvRevision: cfg?.globalEnvRevision });
     } catch {}
     // Also write to current terminal session for immediate use
     window.codeBrainApp?.pty.write(pane.id, `export ${k}=${envValue}\r`);
@@ -395,8 +397,22 @@ export function TerminalPane({
     if (termRef.current) termRef.current.options.cursorBlink = cursorBlink;
   }, [cursorBlink]);
   React.useEffect(() => {
-    const unsub = window.codeBrainApp?.pty.onOutput((paneId, data) => {
+    const pty = window.codeBrainApp?.pty;
+    const requestId = pane.ssh && pty?.replaySshOutput ? nanoid() : undefined;
+    let pending: string[] | undefined = requestId ? [] : undefined;
+    const unsub = pty?.onOutput((paneId, data, _echo, replayId) => {
       if (paneId === pane.id && termRef.current) {
+        if (replayId) {
+          if (replayId === requestId && pending) {
+            pending = undefined;
+            termRef.current.write(data);
+          }
+          return;
+        }
+        if (pending) {
+          pending.push(data);
+          return;
+        }
         // All output belongs to the TUI's ANSI state, including prompt redraws
         // previously marked as "echo" by older main-process bundles.
         // xterm follows output only when its viewport is already at the end.
@@ -404,14 +420,23 @@ export function TerminalPane({
         // and pulls readers out of history on every streamed chunk.
         termRef.current.write(data);
       }
-    });
-    const unsubExit = window.codeBrainApp?.pty.onExit((paneId) => {
+    }, requestId);
+    const resumeLive = () => {
+      if (!pending) return;
+      const data = pending.join("");
+      pending = undefined;
+      if (data) termRef.current?.write(data);
+    };
+    if (requestId) pty?.replaySshOutput(pane.id, requestId).then((replayed) => {
+      if (!replayed) resumeLive();
+    }, resumeLive);
+    const unsubExit = pty?.onExit((paneId) => {
       if (paneId === pane.id) {
         spawnedPaneIds.delete(pane.id);
       }
     });
-    return () => { unsub?.(); unsubExit?.(); };
-  }, [pane.id]);
+    return () => { pending = undefined; unsub?.(); unsubExit?.(); };
+  }, [pane.id, pane.ssh]);
   React.useEffect(() => {
     initTerminal();
     return () => {
@@ -505,21 +530,27 @@ export function TerminalPane({
   const presentation = paneActivityPresentation(pane);
   const { name: paneName } = paneDisplayName(pane);
 
+  const removePane = () => {
+    const panel = useChatViewStore.getState();
+    if (pane.ssh && panel.sidePanel === "ssh" && panel.sshPaneId === pane.id) panel.setSidePanel(null);
+    usePanesStore.getState().removePane(pane.id);
+  };
+
   const detachPane = () => {
     window.codeBrainApp?.pty?.detach(pane.id).then((result: any) => {
       // O pane passa a viver na própria janela; sai da grade desta.
-      if (result?.ok) usePanesStore.getState().removePane(pane.id);
+      if (result?.ok) removePane();
     });
   };
 
   const killPane = () => {
     window.codeBrainApp?.pty.kill(pane.id);
     spawnedPaneIds.delete(pane.id);
-    usePanesStore.getState().removePane(pane.id);
+    removePane();
   };
 
   return <div
-    className="cb-pane group"
+    className="cb-pane agent-terminal-pane group"
     role="group"
     aria-label={`Terminal ${paneName}, ${presentation.label}`}
     data-active={isActive}
@@ -588,8 +619,10 @@ export function TerminalPane({
 
         <div className="cb-pane-foot" data-pane-control>
           <span className="cb-pane-foot-prompt" aria-hidden>❯</span>
-          <PaneIdBadge paneId={pane.id} />
-          <MissionBadge missionId={pane.missionId} workspacePath={pane.workspacePath ?? pane.cwd} />
+          <span className="cb-pane-foot-ids">
+            <PaneIdBadge paneId={pane.id} />
+            <MissionBadge missionId={pane.missionId} workspacePath={pane.workspacePath ?? pane.cwd} />
+          </span>
           <PaneTokenBadge paneId={pane.id} isRunning={presentation.ticking} />
           <span className="cb-pane-foot-spacer" />
 

@@ -38,6 +38,8 @@ describe("bounded PTY executable discovery", () => {
     const { resolveCommand } = await import("./pty-manager");
     const result = resolveCommand("kiro");
     expect(result.binary).toBe(kiro);
+    expect(result.args).toEqual(["chat"]);
+    expect(resolveCommand("kiro", ["login"], "command").args).toEqual(["login"]);
     expect(result.unavailable).toBe(false);
     expect(fake.execSync).not.toHaveBeenCalled();
     expect(fake.execFileSync).not.toHaveBeenCalled();

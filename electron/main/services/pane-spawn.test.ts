@@ -1,9 +1,18 @@
+import * as structuredSpawn from "./chat/structured-spawn";
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureClaudeSettings, paneMissionMetadata, paneSpawnBrief, spawnPaneInternal } from "./pane-spawn";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { ensureClaudeSettings, paneMissionMetadata, paneSpawnBrief, prepareRuntimeChange, spawnPaneInternal } from "./pane-spawn";
+import { maskAccessSecrets } from "./access-vault-runtime";
 import { ensureClaudeWorkspaceSettings } from "./claude-metadata";
 import { nativeResumeArgs } from "./spawn/session-resume";
+import { buildSystemPrompt } from "./spawn/prompt-builder";
+import { attachCodebrainContext } from "./spawn/codebrain-adapter";
 vi.mock("./claude-metadata", () => ({ ensureClaudeWorkspaceSettings: vi.fn() }));
+vi.mock("./access-vault-runtime", () => ({ maskAccessSecrets: vi.fn() }));
+vi.mock("./custom-acp-store", () => ({ getCustomAcpAgent: (_dir: string, id: string) => id === "custom-acp:present" ? { id, name: "Example", command: "agent", args: ["arg with spaces"] } : undefined }));
 
 vi.mock("../context", () => ({ safeSend: vi.fn() }));
 vi.mock("electron-log/main.js", () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
@@ -33,6 +42,89 @@ beforeEach(() => {
 });
 
 describe("spawn orchestration offline", () => {
+  it.each([false, true])("sets output guidance in Codex system instructions only when enabled (%s)", async (enabled) => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "codebrain-output-saver-"));
+    const promptPath = path.join(workspace, "system.md");
+    fs.writeFileSync(promptPath, "Project instructions.");
+    vi.mocked(buildSystemPrompt).mockReturnValueOnce(promptPath);
+    vi.mocked(attachCodebrainContext).mockImplementationOnce((prompt) => prompt);
+    ctx.configStore.get = () => ({ outputSaver: enabled });
+    try {
+      const result = await spawnPaneInternal(ctx, { paneId: "fixture", agent: "codex", cwd: workspace });
+      expect(result.ok).toBe(true);
+      const saved = fs.readFileSync(promptPath, "utf8");
+      expect(saved.includes("Keep replies under 80 words")).toBe(enabled);
+      expect(saved).toContain("Project instructions.");
+      expect(ctx.ptyManager.submitWhenReady).not.toHaveBeenCalled();
+    } finally {
+      fs.unlinkSync(promptPath);
+      fs.rmdirSync(workspace);
+    }
+  });
+  it("recusa ACP personalizado ausente ou sem transporte sem abrir PTY", async () => {
+    for (const agent of ["custom-acp:missing", "custom-acp:present"]) {
+      const result = await spawnPaneInternal(ctx, { agent, cwd: process.cwd() });
+      expect(result.ok).toBe(false);
+      expect(result.error).toMatch(/ACP personalizado/);
+    }
+    expect(ctx.ptyManager.spawn).not.toHaveBeenCalled();
+  });
+  it("sends secret-handling guidance and no protected value to a structured transport", async () => {
+    ctx.configStore.get = () => ({ globalEnv: { TESTE_VAR: "fixture-secret" } });
+    ctx.ptyManager.attachStructured = vi.fn();
+    const spy = vi.spyOn(structuredSpawn, "openStructuredPane").mockResolvedValueOnce({ paneId: "fixture", pane: { kind: "acp" }, flush: () => {} } as any);
+    try {
+      const result = await spawnPaneInternal(ctx, { paneId: "fixture", agent: "kiro", cwd: process.cwd() });
+      expect(result.ok).toBe(true);
+      const input = spy.mock.calls[0][0];
+      expect(input.instructions).toContain("access_secret_copy_env");
+      expect(input.instructions).toContain("Never try to read");
+      expect(JSON.stringify(input)).not.toContain("fixture-secret");
+    } finally { spy.mockRestore(); }
+  });
+  it("does not deliver protected global values to an agent or its tools", async () => {
+    ctx.configStore.get = () => ({ globalEnv: { TESTE_VAR: "fixture-secret" } });
+    const result = await spawnPaneInternal(ctx, { paneId: "fixture", agent: "kiro", cwd: process.cwd(), env: { TESTE_VAR: "fixture-secret", SAFE: "allowed" } });
+    expect(result.ok).toBe(true);
+    const env = ctx.ptyManager.spawn.mock.calls[0][0].env;
+    expect(env.TESTE_VAR).toBe("");
+    expect(env.SAFE).toBe("allowed");
+    expect(JSON.stringify(env)).not.toContain("fixture-secret");
+  });
+  it("opens Antigravity when a legacy protected vault cannot be read, without inheriting its possible secrets", async () => {
+    ctx.configStore.getGlobalEnvironment = vi.fn(() => { throw new Error("Unable to access protected environment variables."); });
+    ctx.configStore.getProtectedEnvironmentNames = () => null;
+    vi.stubEnv("CODEBRAIN_TEST_UNKNOWN_SECRET", "fixture-inherited");
+    try {
+      const result = await spawnPaneInternal(ctx, { paneId: "fixture", agent: "antigravity", cwd: process.cwd(), env: { OPENAI_API_KEY: "fixture-explicit" } });
+      expect(result.ok).toBe(true);
+      expect(ctx.configStore.getGlobalEnvironment).not.toHaveBeenCalled();
+      const env = ctx.ptyManager.spawn.mock.calls[0][0].env;
+      expect(env.CODEBRAIN_TEST_UNKNOWN_SECRET).toBe("");
+      expect(JSON.stringify(env)).not.toMatch(/fixture-inherited|fixture-explicit/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it.each([false, true])("prepares the exact Antigravity model with masking available=%s", async (available) => {
+    ctx.paneConfigs.set("fixture", { cwd: process.cwd(), agent: "codex" });
+    const model = "gemini-4-hydrogen-high";
+    const text = "fixture-secret e histórico anterior";
+    const mask = vi.mocked(maskAccessSecrets);
+    if (available) mask.mockResolvedValueOnce("[•••] e histórico anterior");
+    else mask.mockRejectedValueOnce(new Error("Unable to access protected environment variables."));
+    const factory = vi.spyOn(structuredSpawn, "transportFactory").mockResolvedValueOnce(vi.fn());
+    try {
+      const result = await prepareRuntimeChange(ctx, "fixture", { agent: "antigravity", providerId: "antigravity-cli", model }, [
+        { id: "m", paneId: "fixture", text, createdAt: 1, role: "user", source: "native" },
+      ]);
+      expect(result.identity).toMatchObject({ agent: "antigravity", model });
+      expect(factory).toHaveBeenCalledWith(expect.objectContaining({ model }), expect.anything(), { requireModel: true });
+      const instructions = factory.mock.calls[0][0].instructions ?? "";
+      expect(instructions.includes("histórico anterior")).toBe(available);
+      expect(instructions).not.toContain("fixture-secret");
+    } finally { factory.mockRestore(); }
+  });
   it("does not open a PTY if native conversation metadata cannot be persisted", async () => {
     ctx.nativeSessions.save.mockImplementation(() => { throw new Error("disk unavailable"); });
     const result = await spawnPaneInternal(ctx, { agent: "kiro", cwd: process.cwd(), session: { provider: "kiro", id: "native-id", capturedAt: 1, confidence: "high", source: "fixture" } });

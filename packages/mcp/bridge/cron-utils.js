@@ -90,13 +90,13 @@ function nextCronAfter(cronExpr, after) {
 }
 
 // Determine if a cron job should fire right now.
-// Criteria: status=active, nextFireAt in the past, NOT stale (>5min overdue).
+// Criteria: active and due no more than five minutes ago.
 function shouldFireJob(job, now) {
   if (job.status !== "active") return false;
-  if (job.nextFireAt == null) return false;
-  if (job.nextFireAt > now) return false;
+  if (job.next_fire_at == null) return false;
+  if (job.next_fire_at > now) return false;
   // Stale check: if overdue by more than 5min, skip (don't fire a catch-up storm)
-  const overdueMs = now - job.nextFireAt;
+  const overdueMs = now - job.next_fire_at;
   if (overdueMs > CRON_STALE_MS) return false;
   return true;
 }
@@ -104,8 +104,8 @@ function shouldFireJob(job, now) {
 // Check if a job is stale (overdue by > CRON_STALE_MS).
 function isStaleJob(job, now) {
   if (job.status !== "active") return false;
-  if (job.nextFireAt == null) return false;
-  const overdueMs = now - job.nextFireAt;
+  if (job.next_fire_at == null) return false;
+  const overdueMs = now - job.next_fire_at;
   return overdueMs > CRON_STALE_MS;
 }
 

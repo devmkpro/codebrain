@@ -14,20 +14,18 @@ describe("WhatsNewModal", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("sells the cost reduction with the measured numbers", () => {
-    render(<WhatsNewModal open onClose={() => {}} currentVersion="1.21.0" />);
-
-    expect(screen.getByText(/mais barato que o Claude Code/)).toBeTruthy();
-    // The three bars of the comparison, straight from the measurement.
-    expect(screen.getByText("188.631")).toBeTruthy();
-    expect(screen.getByText("51.408")).toBeTruthy();
-    expect(screen.getByText("15.757")).toBeTruthy();
-    expect(screen.getByText("Codebrain 1.21")).toBeTruthy();
+  it("apresenta a versão 2 sem a comparação antiga de custo", () => {
+    render(<WhatsNewModal open onClose={() => {}} currentVersion="2.0.16" />);
+    expect(screen.getByRole("heading", { name: "Conheça o Codebrain 2" })).toBeTruthy();
+    expect(screen.getByText(/times prontos/i)).toBeTruthy();
+    expect(screen.getByText(/Economize tokens de sa.da/i)).toBeTruthy();
+    expect(screen.queryByText(/mais barato/i)).toBeNull();
+    expect(screen.queryByText("188.631")).toBeNull();
   });
 
   it("reports the version it is announcing", () => {
-    render(<WhatsNewModal open onClose={() => {}} currentVersion="1.21.0" />);
-    expect(screen.getByText("Codebrain v1.21.0")).toBeTruthy();
+    render(<WhatsNewModal open onClose={() => {}} currentVersion="2.0.16" />);
+    expect(screen.getByText("Codebrain v2.0.16")).toBeTruthy();
   });
 
   it("keeps LATEST_RELEASE_VERSION in sync with the generated notes", () => {

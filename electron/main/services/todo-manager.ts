@@ -1,5 +1,6 @@
 import type { AppContext } from "../context";
 import { isRegisteredOrActiveWorkspace, workspacePathKey } from "./workspace-list";
+import { FAILED_LOCAL_TASK_RESULT, RESTARTED_LOCAL_TASK_RESULT } from "./local-task";
 
 type Row = {
   id: string;
@@ -20,6 +21,17 @@ function emit(ctx: AppContext, workspace?: string | null) {
 /** The MCP bridge retains the same store object. Observe its task mutations once. */
 const observers = new WeakMap<object, Set<AppContext>>();
 const bulkMutation = new WeakSet<object>();
+
+function processHasExited(pid: number): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
 export function watchTaskMutations(ctx: AppContext): void {
   const store = ctx.memoryStore;
   if (!store) return;
@@ -27,6 +39,14 @@ export function watchTaskMutations(ctx: AppContext): void {
   if (existing) {
     existing.add(ctx);
     return;
+  }
+  try {
+    for (const pid of store.listUnfinishedLocalTaskOwners?.() ?? []) {
+      // Another instance can share the database, so only settle work whose owner is gone.
+      if (processHasExited(pid)) store.interruptUnfinishedLocalTasks(pid, RESTARTED_LOCAL_TASK_RESULT);
+    }
+  } catch (error) {
+    console.warn("[tasks] Could not recover interrupted local tasks:", error);
   }
   const listeners = new Set([ctx]);
   observers.set(store, listeners);
@@ -77,26 +97,31 @@ export function listTasks(ctx: AppContext, opts?: { workspace?: string; mission_
   if (!workspace || !isRegisteredOrActiveWorkspace(ctx, workspace))
     return { ok: true, workspace, tasks: [], activeTaskId: null };
   try {
-    const tasks = scopedRows(ctx, workspace, opts?.mission_id).map((task) => ({
-      id: task.id,
-      name: task.title,
-      label: task.title,
-      workspacePath: task.workspace,
-      status:
-        task.column_name === "done"
-          ? "done"
-          : task.column_name === "in_progress"
-            ? "running"
-            : "pending",
-      column: task.column_name,
-      priority: task.priority,
-      assigned_to: task.assigned_to,
-      description: task.description,
-      mission_id: task.mission_id,
-      result: task.result,
-      createdAt: task.created_at,
-      updatedAt: task.updated_at,
-    }));
+    const tasks = scopedRows(ctx, workspace, opts?.mission_id).map((task) => {
+      const interruptedByRestart = task.result === RESTARTED_LOCAL_TASK_RESULT;
+      const failed = interruptedByRestart || task.result === FAILED_LOCAL_TASK_RESULT;
+      return {
+        id: task.id,
+        name: task.title,
+        label: task.title,
+        workspacePath: task.workspace,
+        status:
+          task.column_name === "done"
+            ? failed ? "error" : "done"
+            : task.column_name === "in_progress"
+              ? "running"
+              : "pending",
+        column: task.column_name,
+        priority: task.priority,
+        assigned_to: task.assigned_to,
+        description: task.description,
+        mission_id: task.mission_id,
+        result: failed ? undefined : task.result,
+        ...(interruptedByRestart ? { interruptedByRestart } : {}),
+        createdAt: task.created_at,
+        updatedAt: task.updated_at,
+      };
+    });
     return {
       ok: true,
       workspace,

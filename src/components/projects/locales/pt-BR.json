@@ -1,0 +1,14 @@
+{
+  "projects.picker.title": "Abrir projeto",
+  "projects.picker.search": "Buscar por nome ou pasta",
+  "projects.picker.recent": "Recentes",
+  "projects.picker.detected": "Encontrados neste computador",
+  "projects.picker.missing": "Esta pasta não existe mais",
+  "projects.picker.searching": "Procurando projetos…",
+  "projects.picker.noMatch": "Nenhum projeto com \"{query}\".",
+  "projects.picker.none": "Nenhum projeto git em Documentos, Área de trabalho, source ou projects. Escolha a pasta do projeto.",
+  "projects.picker.truncated": "Mostrando os primeiros projetos encontrados. Busque pelo nome para achar outro.",
+  "projects.picker.browse": "Procurar outra pasta…",
+  "projects.picker.browseTitle": "Escolha a pasta do projeto",
+  "projects.picker.refresh": "Procurar de novo"
+}

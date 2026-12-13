@@ -413,7 +413,7 @@ div.cbc-tile-media { display: flex; }
   background: var(--cb-bg-overlay);
   border: 1px solid var(--cb-line-1);
   border-radius: var(--cb-radius-2);
-  box-shadow: var(--cb-shadow-modal);
+  /* Sem sombra: diálogo do OpenBot tem só o anel (MASTER/LAYOUT). */
   font-size: var(--cb-text-sm);
   color: var(--cb-fg-1);
 }

@@ -1,0 +1,146 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+.awaiting-replies {
+  --awaiting-composer-overlap: 14px;
+
+  position: relative;
+  z-index: 9;
+  width: auto;
+  margin: 0 12px calc(-1 * var(--awaiting-composer-overlap));
+  border-color: var(--openbot-queue-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-queue-surface);
+  padding-bottom: var(--awaiting-composer-overlap);
+  animation: queue-panel-in var(--openbot-duration-normal) cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+.awaiting-replies.task-list .task-list-header {
+  min-width: 0;
+  flex: 1;
+  border-radius: var(--openbot-radius-lg);
+}
+
+.awaiting-replies-bar {
+  display: flex;
+  align-items: center;
+}
+
+.awaiting-replies-dismiss {
+  margin-inline-end: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+}
+
+.awaiting-replies-item {
+  align-items: center;
+}
+
+.awaiting-replies-avatar {
+  --agent-avatar-optical-offset: calc(var(--openbot-icon-md) * -0.14);
+
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  flex: 0 0 auto;
+}
+
+.awaiting-replies-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--openbot-space-2);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+
+.awaiting-replies-name {
+  flex: 0 0 auto;
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.awaiting-replies-preview {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--openbot-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.awaiting-replies-state {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-md);
+}
+
+.awaiting-replies-detail {
+  color: var(--openbot-text-dim);
+}
+
+.awaiting-replies-item[data-state="failed"] .awaiting-replies-state-label {
+  color: var(--openbot-danger-text);
+}
+
+.awaiting-replies-item[data-wait] .awaiting-replies-state-label {
+  color: var(--openbot-warning-text);
+}
+
+.awaiting-replies-item[data-stopped] :is(.awaiting-replies-name, .awaiting-replies-state-label) {
+  color: var(--openbot-text-muted);
+}
+
+.awaiting-replies-item[data-stopped] .task-list-mark-fill {
+  fill: var(--openbot-text-dim);
+}
+
+.awaiting-replies-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.awaiting-replies-stop-icon {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  transition: opacity var(--openbot-duration-fast) ease;
+}
+
+.awaiting-replies-item:is(:hover, :focus-within) .awaiting-replies-stop-icon {
+  opacity: 1;
+}
+
+.awaiting-replies-item:is(:hover, :focus-within)
+  .awaiting-replies-mark:has(.awaiting-replies-stop-icon)
+  .task-list-item-mark {
+  opacity: 0;
+}
+
+.awaiting-replies-open,
+.awaiting-replies-steer,
+.awaiting-replies-stop {
+  flex: 0 0 auto;
+}
+
+.awaiting-replies-item[data-state="active"] .awaiting-replies-state-label {
+  animation: task-list-pulse 1.6s ease-in-out infinite;
+  animation-play-state: var(--task-list-play-state, running);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .awaiting-replies {
+    animation: none;
+  }
+
+  .awaiting-replies-stop-icon {
+    transition: none;
+  }
+
+  .awaiting-replies-item[data-state="active"] .awaiting-replies-state-label {
+    animation: none;
+  }
+}

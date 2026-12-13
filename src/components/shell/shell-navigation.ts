@@ -9,6 +9,12 @@ import { useMemoryStore } from "../../stores/memory-store";
 import { useSessionHistoryStore } from "../../stores/session-history-store";
 import { useCostStore } from "../../stores/cost-store";
 import { usePanesStore } from "../../stores/panes-store";
+import { useChatViewStore } from "../chat/chat-view-store";
+import { useRecipeStore } from "../../stores/recipe-store";
+import { useRemoteBridgeStore } from "../../stores/remote-bridge-store";
+import { useSidebarAgentPreferences } from "../../stores/sidebar-agent-preferences";
+import { useAgentsStore } from "../../stores/agents-store";
+import { useAgentsUi } from "../agents/use-agents";
 
 export interface ShellNavState {
   tabs: Array<{ workspacePath: string; view: { kind: string; activityId?: string } }>;
@@ -21,7 +27,14 @@ export interface ShellNavState {
 
 export const shellNavState = (): ShellNavState => useNavStore.getState() as ShellNavState;
 
+/** Painéis laterais globais (Recipes, Remote): só ficam abertos enquanto o usuário não troca de lugar. */
+export function closeGlobalPanels(): void {
+  if (useRecipeStore.getState().visible) useRecipeStore.setState({ visible: false });
+  if (useRemoteBridgeStore.getState().visible) useRemoteBridgeStore.setState({ visible: false });
+}
+
 function dismissShellOverlays(): void {
+  closeGlobalPanels();
   usePaneLauncherStore.getState().close();
   useTasksStore.setState({ visible: false });
   useCronStore.setState({ visible: false });
@@ -40,6 +53,10 @@ export function connectShellNavigation(): () => void {
 
   const applyRoute = () => {
     const location = getLocation();
+    const opening = useChatViewStore.getState().openingAgent;
+    if (opening && (location.path !== "/workspace" || location.query.path !== opening.workspace)) {
+      useChatViewStore.setState({ openingAgent: null });
+    }
     applyingRoute = true;
     try {
       dismissShellOverlays();
@@ -107,19 +124,36 @@ export function useShellNavigation(): void {
 /** Home is a destination, even when a workspace or spawn selector is visible. */
 export function navigateHome(): void {
   dismissShellOverlays();
+  useAgentsUi.getState().closeNewAgent();
+  useChatViewStore.getState().setSidePanel(null);
   shellNavState().goHome();
   navigate("/");
 }
 
-/** Open the selected live terminal in its workspace, leaving landing/overlays. */
+/** Abre a conversa e fecha o painel de SSH ou de arquivos. */
 export function navigateToPane(paneId: string): void {
-  const panes = usePanesStore.getState() as any;
-  const pane = panes.panes.find((item: any) => item.id === paneId);
-  const workspace = pane?.workspacePath ?? pane?.cwd;
-  if (!workspace) return;
+  useAgentsUi.getState().closeNewAgent();
+  const chatView = useChatViewStore.getState();
+  if (chatView.sidePanel === "ssh" || chatView.sidePanel === "files") chatView.setSidePanel(null);
+  openPaneRoute(paneId);
+}
+
+export function openAgentWorkspace(workspace: string): void {
   dismissShellOverlays();
-  panes.revealPane(paneId);
   shellNavState().openWorkspace(workspace);
   shellNavState().navigateInActiveTab({ kind: "workspace" });
   navigate("/workspace", { query: { path: workspace } });
+}
+
+/** Leva à aba do workspace do pane sem mexer no painel lateral (usado por openWorkspacePanel). */
+export function openPaneRoute(paneId: string): void {
+  const panes = usePanesStore.getState() as any;
+  const pane = panes.panes.find((item: any) => item.id === paneId);
+  const agentId = pane?.agentId ?? useAgentsStore.getState().agents.find((agent) => agent.paneIds.includes(paneId))?.id;
+  if (agentId) useSidebarAgentPreferences.getState().setFlag("unread", agentId, false);
+  const workspace = pane?.workspacePath ?? pane?.cwd;
+  if (!workspace) return;
+  useChatViewStore.setState({ openingAgent: null });
+  panes.revealPane(paneId);
+  openAgentWorkspace(workspace);
 }

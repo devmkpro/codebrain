@@ -1,13 +1,17 @@
+import { AccessPage } from "../../pages/access/AccessPage";
+import { CustomAcpSettings } from "../../components/settings/CustomAcpSettings";
+import { useCustomAcpAgents } from "../../components/agents/use-custom-acp";
 import React, { useState, useEffect } from 'react';
 import {
   Terminal, Zap, ChevronDown, ChevronRight,
   AlertTriangle, CheckCircle2, Info, Save,
-  RotateCcw, Download, Trash2, RefreshCw, Shield,
+  Download, Trash2, RefreshCw,
   Type, Monitor, Plus, X, Variable, Gamepad2, Bell,
-  Mic, Cloud, Cpu, Link, Copy, Check, ExternalLink,
-  Globe, Lock, GitPullRequest, FolderGit2,
-  Store, FlaskConical,
+  Cpu, Link, Copy, Check, ExternalLink,
+  Globe, Lock, FolderGit2,
+  Store, SlidersHorizontal,
 } from 'lucide-react';
+import { LanguageSelect, useT } from '../../i18n';
 import {
   useTerminalSettings,
   FONT_OPTIONS,
@@ -17,60 +21,77 @@ import {
   MAX_SIZE,
 } from '../../stores/terminal-settings-store';
 import { useProvidersStore } from '../../stores/providers-store';
-import { LabSection } from '../../components/settings/LabSection';
 import { CommandApprovalSetting } from '../../components/settings/CommandApprovalSetting';
 import { MarketplaceSection, type MarketplaceSummary } from '../../components/settings/MarketplaceSection';
-import { normalizedVoiceMode, outputModeForInteractionMode } from '../../stores/tasks-store';
 import { HOST_LABELS } from '../../lib/resolve-spawn-target';
-import { Badge, Prompt, Section as SectionBlock, SectionRule, SettingRow, Toggle } from '../../components/ui/primitives';
-import { useSectionNavigation } from '../../components/shell/section-navigation';
+import { Select, Switch } from '../../components/ui/ob';
+import { Eye, EyeOff } from 'lucide-react';
+import { DetectedClis } from '../../components/settings/DetectedClis';
+import { ProviderLogo } from '../../components/cli-login/ProviderLogo';
+import { ProviderModelPicker, type PickerProvider } from '../../components/providers/ProviderModelPicker';
+import { useInstallWithAdmin } from '../../components/settings/useInstallWithAdmin';
+import { PreferredCliSelect, PREFERRED_PROVIDER_KEY, savePreferred } from '../../components/settings/PreferredCliSelect';
+import { CustomProviderDialog } from '../../components/providers/CustomProviderDialog';
+import '../../views/layout/area-c.css';
 import { navigate } from '../../lib/router';
 
-type Section = 'terminal' | 'shell' | 'providers' | 'preferredAgent' | 'spawn' | 'envvars' | 'skill' | 'marketplace' | 'voice' | 'notifications' | 'discord' | 'gitlab' | 'lab' | 'advanced';
+type Section = 'git' | 'general' | 'terminal' | 'shell' | 'providers' | 'preferredAgent' | 'spawn' | 'envvars' | 'skill' | 'marketplace' | 'notifications' | 'discord';
 
 // ─── Stepper ──────────────────────────────────────────────────────────────────
 function Stepper({ value, onIncrease, onDecrease, onReset, unit = '' }: {
   value: number | string; onIncrease?: () => void; onDecrease?: () => void; onReset?: () => void; unit?: string;
 }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-1">
-      {onDecrease && <button type="button" onClick={onDecrease} aria-label="Diminuir" className="cb-btn cb-btn--sm cb-btn--icon">−</button>}
+      {onDecrease && <button type="button" onClick={onDecrease} aria-label={t('settings.stepper.decrease')} className="ui-button ui-button-variant-outline ui-button-size-icon-sm">−</button>}
       <span className="text-sm text-cb-fg-0 w-12 text-center tabular-nums">{value}{unit}</span>
-      {onIncrease && <button type="button" onClick={onIncrease} aria-label="Aumentar" className="cb-btn cb-btn--sm cb-btn--icon">+</button>}
-      {onReset && <button type="button" onClick={onReset} className="cb-btn cb-btn--ghost cb-btn--sm">padrão</button>}
+      {onIncrease && <button type="button" onClick={onIncrease} aria-label={t('settings.stepper.increase')} className="ui-button ui-button-variant-outline ui-button-size-icon-sm">+</button>}
+      {onReset && <button type="button" onClick={onReset} className="ui-button ui-button-variant-ghost ui-button-size-xs">{t('settings.stepper.reset')}</button>}
     </div>
   );
 }
 
-// ─── Seção ────────────────────────────────────────────────────────────────────
-function SectionCard({ id, icon, title, badge, children, active, onToggle }: {
-  id: Section; icon: React.ReactNode; title: string; badge?: string;
-  children: React.ReactNode; active: boolean; onToggle: (s: Section) => void;
+// ─── Seção: uma aba do SettingsModal do OpenBot ─────────────────────────────
+function SectionCard({ id, title, badge, children, active, lead }: {
+  id: Section; icon?: React.ReactNode; title: string; badge?: string; lead?: React.ReactNode;
+  children: React.ReactNode; active: boolean; onToggle?: (s: Section) => void;
 }) {
+  if (!active) return null;
   return (
-    <SectionBlock
-      id={`settings-${id}`}
-      icon={icon}
-      title={title}
-      badge={badge ? <Badge>{badge}</Badge> : undefined}
-      open={active}
-      onToggle={() => onToggle(id)}
-    >
-      {children}
-    </SectionBlock>
+    <div id={`settings-${id}`} role="tabpanel" aria-labelledby={`settings-tab-${id}`} className="settings-modal-tab-panel" data-selected="" data-tab={id}>
+      {lead}
+      <section className="ui-settings-section" aria-label={title}>
+        <div className="ui-item-group settings-modal-card" data-surface="default">{children}</div>
+      </section>
+    </div>
   );
 }
 
-/** Rotula o interruptor com o próprio texto da linha, para leitores de tela. */
-function Row({ label, description, children }: { label: string; description?: string; children: React.ReactNode }) {
+/** Interruptor do OpenBot com a mesma API do Toggle antigo. */
+function Toggle({ enabled, onChange, ...props }: { enabled: boolean; onChange: (value: boolean) => void; 'aria-label'?: string; disabled?: boolean }) {
+  return <Switch checked={enabled} onCheckedChange={onChange} {...props} />;
+}
+
+/** Linha `.ui-item.settings-modal-row`; o interruptor recebe o texto da linha como rótulo. */
+function Row({ label, description, children, wrap }: { label: string; description?: string; children: React.ReactNode; wrap?: boolean }) {
   const control = React.isValidElement(children) && children.type === Toggle
     ? React.cloneElement(children as React.ReactElement<{ 'aria-label'?: string }>, { 'aria-label': label })
     : children;
-  return <SettingRow label={label} description={description}>{control}</SettingRow>;
+  return (
+    <div className={wrap ? "ui-item settings-modal-row cb-row-wrap" : "ui-item settings-modal-row"} data-size="default">
+      <div className="ui-item-content">
+        <strong className="ui-item-title">{label}</strong>
+        {description && <span className="ui-item-description">{description}</span>}
+      </div>
+      <div className="ui-item-actions">{control}</div>
+    </div>
+  );
 }
 
+/** As linhas do cartão já são separadas pelo CSS do OpenBot. */
 function Divider() {
-  return <div className="border-t border-cb-line-0" />;
+  return null;
 }
 
 function RangeLimits({ min, max }: { min: string; max: string }) {
@@ -81,30 +102,33 @@ function StatusValue({ state, children }: { state: 'ok' | 'off' | 'unknown'; chi
   return <span className={state === 'ok' ? 'text-cb-success' : 'text-cb-fg-2'}>{children}</span>;
 }
 
+const PROVIDER_KIND_LABELS: Record<string, string> = {
+  oauth: 'Conta', codex: 'Conta', cli: 'CLI', apikey: 'Chave de API', 'api-key': 'Chave de API',
+  'openai-compat': 'Compatível com OpenAI', 'anthropic-compat': 'Compatível com Anthropic', 'gemini-compat': 'Compatível com Gemini', local: 'Local', ollama: 'Local',
+};
+
 const NAV_GROUPS: { label: string; items: { id: Section; icon: React.ReactNode; label: string }[] }[] = [
-  { label: 'ambiente', items: [
-    { id: 'terminal', icon: <Type size={13} />, label: 'Terminal' },
-    { id: 'shell', icon: <Terminal size={13} />, label: 'Shell' },
+  { label: 'settings.group.general', items: [
+    { id: 'general', icon: <SlidersHorizontal aria-hidden="true" />, label: 'settings.tab.general' },
+    { id: 'notifications', icon: <Bell aria-hidden="true" />, label: 'settings.tab.notifications' },
   ] },
-  { label: 'agentes', items: [
-    { id: 'providers', icon: <Zap size={13} />, label: 'Providers' },
-    { id: 'preferredAgent', icon: <Cpu size={13} />, label: 'CLI preferido' },
-    { id: 'spawn', icon: <Monitor size={13} />, label: 'Spawn padrão' },
-    { id: 'envvars', icon: <Variable size={13} />, label: 'Env vars' },
+  { label: 'settings.group.agents', items: [
+    { id: 'providers', icon: <Zap aria-hidden="true" />, label: 'settings.tab.providers' },
+    { id: 'preferredAgent', icon: <Cpu aria-hidden="true" />, label: 'settings.tab.preferredAgent' },
+    { id: 'spawn', icon: <Monitor aria-hidden="true" />, label: 'settings.tab.spawn' },
+    { id: 'envvars', icon: <Variable aria-hidden="true" />, label: 'settings.tab.envvars' },
   ] },
-  { label: 'extensões', items: [
-    { id: 'skill', icon: <Download size={13} />, label: 'Skill & CLI' },
-    { id: 'marketplace', icon: <Store size={13} />, label: 'Marketplace' },
+  { label: 'settings.group.terminal', items: [
+    { id: 'terminal', icon: <Type aria-hidden="true" />, label: 'settings.tab.terminal' },
+    { id: 'shell', icon: <Terminal aria-hidden="true" />, label: 'settings.tab.shell' },
   ] },
-  { label: 'integrações', items: [
-    { id: 'notifications', icon: <Bell size={13} />, label: 'Notificações' },
-    { id: 'voice', icon: <Mic size={13} />, label: 'Voz' },
-    { id: 'discord', icon: <Gamepad2 size={13} />, label: 'Discord' },
-    { id: 'gitlab', icon: <GitPullRequest size={13} />, label: 'GitLab · Diário' },
+  { label: 'settings.group.skills', items: [
+    { id: 'skill', icon: <Download aria-hidden="true" />, label: 'settings.tab.skill' },
+    { id: 'marketplace', icon: <Store aria-hidden="true" />, label: 'settings.tab.marketplace' },
   ] },
-  { label: 'sistema', items: [
-    { id: 'lab', icon: <FlaskConical size={13} />, label: 'Laboratório' },
-    { id: 'advanced', icon: <Shield size={13} />, label: 'Avançado' },
+  { label: 'settings.group.integrations', items: [
+    { id: 'git', icon: <FolderGit2 aria-hidden="true" />, label: 'settings.tab.git' },
+    { id: 'discord', icon: <Gamepad2 aria-hidden="true" />, label: 'settings.tab.discord' },
   ] },
 ];
 
@@ -118,30 +142,59 @@ function AddEnvVarRow({ onAdd }: { onAdd: (key: string, value: string) => void }
     setKey('');
     setValue('');
   };
+  const t = useT();
+  const [shown, setShown] = useState(false);
   return (
-    <div className="flex items-center gap-2 mt-2">
+    <div className="cb-env-row mt-2">
       <input
         type="text"
         value={key}
         onChange={e => setKey(e.target.value)}
-        placeholder="KEY"
-        className="cb-field flex-1"
+        placeholder={t('settings.env.keyPlaceholder')}
+        aria-label={t('settings.env.keyLabel')}
+        spellCheck={false}
+        className="ui-input"
         onKeyDown={e => e.key === 'Enter' && handleAdd()}
       />
       <input
-        type="text"
+        type={shown ? 'text' : 'password'}
         value={value}
         onChange={e => setValue(e.target.value)}
-        placeholder="value"
-        className="cb-field flex-1"
+        placeholder={t('settings.env.valuePlaceholder')}
+        aria-label={t('settings.env.valueLabel')}
+        autoComplete="off"
+        spellCheck={false}
+        className="ui-input"
         onKeyDown={e => e.key === 'Enter' && handleAdd()}
       />
+      <button type="button" onClick={() => setShown(v => !v)} aria-label={t(shown ? 'settings.env.hide' : 'settings.env.show')} title={t(shown ? 'settings.env.hide' : 'settings.env.show')} className="ui-button ui-button-variant-ghost ui-button-size-icon-sm">
+        {shown ? <EyeOff aria-hidden="true" width="14" height="14" /> : <Eye aria-hidden="true" width="14" height="14" />}
+      </button>
       <button
+        type="button"
         onClick={handleAdd}
         disabled={!key.trim()}
-        className="cb-btn cb-btn--accent justify-center"
+        className="ui-button ui-button-variant-default ui-button-size-sm"
       >
-        <Plus size={11} />
+        <Plus aria-hidden="true" width="14" height="14" /> {t('settings.env.add')}
+      </button>
+    </div>
+  );
+}
+
+/** Variável salva: valor mascarado, com mostrar/ocultar; nunca exibido por padrão. */
+function EnvVarRow({ name, value, onChange, onRemove }: { name: string; value: string; onChange: (value: string) => void; onRemove: () => void }) {
+  const t = useT();
+  const [shown, setShown] = useState(false);
+  return (
+    <div className="cb-env-row">
+      <input type="text" value={name} readOnly aria-label={t('settings.env.keyLabel')} className="ui-input" />
+      <input type={shown ? 'text' : 'password'} value={value} onChange={e => onChange(e.target.value)} aria-label={t('settings.env.valueOf', { name })} autoComplete="off" spellCheck={false} className="ui-input" />
+      <button type="button" onClick={() => setShown(v => !v)} aria-label={t(shown ? 'settings.env.hide' : 'settings.env.show')} title={t(shown ? 'settings.env.hide' : 'settings.env.show')} className="ui-button ui-button-variant-ghost ui-button-size-icon-sm">
+        {shown ? <EyeOff aria-hidden="true" width="14" height="14" /> : <Eye aria-hidden="true" width="14" height="14" />}
+      </button>
+      <button type="button" onClick={onRemove} aria-label={t('settings.env.remove', { name })} title={t('settings.env.remove', { name })} className="ui-button ui-button-variant-ghost ui-button-size-icon-sm">
+        <X aria-hidden="true" width="14" height="14" />
       </button>
     </div>
   );
@@ -160,26 +213,15 @@ function CliRow({
   onInstalled: ((key: string) => void) | null;
   setCliBusy: (v: boolean) => void;
 }) {
-  const [installing, setInstalling] = useState(false);
-  const [installErr, setInstallErr] = useState<string | null>(null);
+  const t = useT();
+  // Por usuário primeiro; se o Windows exigir administrador, o hook confirma antes do UAC.
+  const installer = useInstallWithAdmin(() => { if (installKey) onInstalled?.(installKey); onDetect(); });
+  const installing = installer.busy;
+  const installErr = installer.error;
 
   const handleInstall = async () => {
     if (!installKey) return;
-    setInstalling(true);
-    setInstallErr(null);
-    try {
-      const r = await (window as any).codeBrainApp?.cli?.installCli?.(installKey);
-      if (r?.ok) {
-        onInstalled?.(installKey);
-        onDetect();
-      } else {
-        setInstallErr(r?.error || 'Erro ao instalar.');
-      }
-    } catch (e) {
-      setInstallErr(String(e));
-    } finally {
-      setInstalling(false);
-    }
+    await installer.install(label, (options) => window.codeBrainApp?.cli?.installCli?.(installKey, options));
   };
 
   const isInstalling = installing || (cliBusy && installing);
@@ -188,43 +230,39 @@ function CliRow({
     <div className="flex items-start justify-between gap-4">
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
-          <p className="cb-setting__label">{label}</p>
+          <p className="ui-item-title" title={status?.found ? [status.path, status.version].filter(Boolean).join(' · ') || undefined : undefined}>{label}</p>
           {status && (
             <span className={`cb-badge ${status.found ? 'cb-badge--success' : 'cb-badge--warn'}`}>
-              {status.found ? '✓ instalado' : '✗ não encontrado'}
+              {status.found ? t('settings.cli.installed') : t('settings.cli.missing')}
             </span>
           )}
         </div>
-        <p className="cb-setting__help">{description}</p>
-        {status?.path && status.found && (
-          <p className="text-xs font-mono text-cb-fg-2 mt-0.5 truncate">{status.path}</p>
-        )}
-        {status?.version && (
-          <p className="text-xs font-mono text-cb-fg-2 mt-0.5">{status.version}</p>
-        )}
+        <p className="ui-item-description">{description}</p>
         {installErr && (
-          <p className="text-xs font-mono text-cb-danger mt-1 leading-relaxed">{installErr}</p>
+          <p role="alert" className="text-xs text-cb-danger mt-1 leading-relaxed">{installErr}</p>
         )}
+        {installer.notice && <p role="status" className="cb-settings-note mt-1">{installer.notice}</p>}
+        {installer.dialog}
       </div>
       <div className="flex gap-2 shrink-0">
         {installKey && !status?.found && (
           <button
             onClick={handleInstall}
             disabled={isInstalling || cliBusy}
-            className="cb-btn cb-btn--accent"
+            className="ui-button ui-button-variant-default ui-button-size-sm"
           >
             {isInstalling
               ? <RefreshCw size={11} className="animate-spin" />
               : <Download size={11} />}
-            {isInstalling ? 'Instalando…' : 'Instalar'}
+            {isInstalling ? t('settings.cli.installing') : t('settings.cli.install')}
           </button>
         )}
         <button
           onClick={onDetect}
           disabled={cliBusy}
-          className="cb-btn"
+          className="ui-button ui-button-variant-outline ui-button-size-sm"
         >
-          <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> Detectar
+          <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> {t('settings.cli.detect')}
         </button>
       </div>
     </div>
@@ -233,17 +271,24 @@ function CliRow({
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 export function SettingsPage() {
-  const [open,      setOpen]   = useState<Section[]>(() => {
+  const [activeSection, setActiveSection] = useState<Section>(() => {
     try {
       const saved = localStorage.getItem('codebrain.settings.openSection');
-      if (saved && saved !== 'terminal') {
+      if (saved) {
         localStorage.removeItem('codebrain.settings.openSection');
-        return [saved as Section];
+        if (NAV_GROUPS.some((group) => group.items.some((item) => item.id === saved))) return saved as Section;
       }
     } catch {}
-    return ['terminal'];
+    return 'general';
   });
-  const { scrollRef, selectSection } = useSectionNavigation(setOpen);
+  const t = useT();
+  const open = [activeSection];
+  const [customDialog, setCustomDialog] = useState<{ provider?: any } | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const selectSection = (id: Section) => {
+    setActiveSection(id);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  };
   const [saved,     setSaved]  = useState(false);
   const [shells,    setShells] = useState<string[]>([]);
   const [skillStatus, setSkillStatus] = useState<{ installed: boolean } | null>(null);
@@ -264,24 +309,25 @@ export function SettingsPage() {
   // Marketplace
   const [marketplaceSummary, setMarketplaceSummary] = useState<MarketplaceSummary | null>(null);
   const [cliBusy,     setCliBusy]     = useState(false);
-  // Voice / BrainVoice
-  const [audioConfig, setAudioConfig] = useState<any>(null);
-  const [audioKey, setAudioKey] = useState('');
-  const [audioBusy, setAudioBusy] = useState(false);
-  const [audioMsg, setAudioMsg] = useState<string | null>(null);
-  // Whisper local: hardware detection + 1-click install
-  const [audioHw, setAudioHw] = useState<any>(null);
-  const [installModel, setInstallModel] = useState<string>('small');
-  const [installDir, setInstallDir] = useState<string>('');
-  const [installBusy, setInstallBusy] = useState(false);
-  const [installLog, setInstallLog] = useState<string | null>(null);
   // Discord RPC
   const [discordClientId, setDiscordClientId] = useState('');
   const [discordConnected, setDiscordConnected] = useState(false);
   const [discordMsg, setDiscordMsg] = useState<string | null>(null);
   // Global env vars
   const [globalEnv, setGlobalEnv] = useState<Record<string, string>>({});
+  const envRevision = React.useRef<string | undefined>();
+  const envDirty = React.useRef(false);
+  const [envStale, setEnvStale] = useState(false);
+  const reloadEnvironment = async () => {
+    const cfg = await (window as any).codeBrainApp?.appConfig?.get?.();
+    setGlobalEnv(cfg?.globalEnv ?? {});
+    envRevision.current = cfg?.globalEnvRevision;
+    envDirty.current = false;
+    setEnvStale(false);
+  };
   const [envMsg, setEnvMsg] = useState<string | null>(null);
+  const [outputSaver, setOutputSaver] = useState(true);
+  const [outputSaverError, setOutputSaverError] = useState(false);
   // Notification settings
   const [notifOnTaskComplete, setNotifOnTaskComplete] = useState(true);
   const [notifOnMessage, setNotifOnMessage] = useState(true);
@@ -294,6 +340,7 @@ export function SettingsPage() {
   const [spawnMsg, setSpawnMsg] = useState<string | null>(null);
   const [providerDefaultModels, setProviderDefaultModels] = useState<Record<string, string>>({});
   const [preferredAgent, setPreferredAgent] = useState<string | null>(null);
+  const [preferredProvider, setPreferredProvider] = useState<string | null>(() => { try { return localStorage.getItem(PREFERRED_PROVIDER_KEY); } catch { return null; } });
 
   // Terminal settings
   const fontSize         = useTerminalSettings(s => s.fontSize);
@@ -326,16 +373,14 @@ export function SettingsPage() {
 
   // Providers
   const providers    = useProvidersStore(s => s.providers) as any[];
+  const hasCustomKiro = useCustomAcpAgents().some(agent => agent.kind === 'kiro');
+  const visibleProviders = hasCustomKiro ? providers.filter(provider => provider.host !== 'kiro') : providers;
   const loadProviders = useProvidersStore(s => s.load);
 
   useEffect(() => {
     // Load shells
     (window as any).codeBrainApp?.shells?.list?.()
       .then((s: string[]) => setShells(s ?? []))
-      .catch(() => {});
-    // Load audio/voice config
-    (window as any).codeBrainApp?.audio?.getConfig?.()
-      .then((cfg: any) => { if (cfg) setAudioConfig(cfg); })
       .catch(() => {});
     // Load skill status
     (window as any).codeBrainApp?.skill?.status?.()
@@ -381,8 +426,11 @@ export function SettingsPage() {
     (window as any).codeBrainApp?.appConfig?.get?.()
       .then((cfg: any) => {
         if (cfg && typeof cfg.globalEnv === 'object' && cfg.globalEnv) setGlobalEnv(cfg.globalEnv as Record<string, string>);
+        envRevision.current = cfg?.globalEnvRevision;
+        setOutputSaver(cfg?.outputSaver !== false);
         if (cfg?.discordClientId) setDiscordClientId(cfg.discordClientId);
         if (cfg?.preferredAgent) setPreferredAgent(cfg.preferredAgent);
+        if (typeof cfg?.preferredProvider === 'string') setPreferredProvider(cfg.preferredProvider);
         if (cfg?.notifications) {
           if (cfg.notifications.onTaskComplete !== undefined) setNotifOnTaskComplete(cfg.notifications.onTaskComplete);
           if (cfg.notifications.onMessage !== undefined) setNotifOnMessage(cfg.notifications.onMessage);
@@ -398,8 +446,14 @@ export function SettingsPage() {
       })
       .catch(() => {});
   }, []);
+  useEffect(() => {
+    return (window as any).codeBrainApp?.appConfig?.onEnvironmentChanged?.(() => {
+      if (envDirty.current) setEnvStale(true);
+      else void reloadEnvironment();
+    });
+  }, []);
 
-  const toggleSection = (s: Section) => setOpen(prev => prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s]);
+  const toggleSection = (s: Section) => selectSection(s);
 
   const handleSave = () => { setSaved(true); setTimeout(() => setSaved(false), 2500); };
 
@@ -469,7 +523,7 @@ export function SettingsPage() {
         setNineRouterCliStatus({ found: true });
         handleRedetectCli();
       } else {
-        setNineRouterInstallErr(r?.error || 'Erro ao instalar.');
+        setNineRouterInstallErr(r?.error || t('settings.cli.installFailed'));
       }
     } catch (e) {
       setNineRouterInstallErr(String(e));
@@ -491,65 +545,115 @@ export function SettingsPage() {
     }
   };
 
+  const activeItem = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === activeSection) ?? NAV_GROUPS[0].items[0];
+
   return (
-    <div className="flex-1 flex overflow-hidden">
-      {/* Navegação das seções */}
-      <aside className="w-48 shrink-0 border-r border-cb-line-0 bg-cb-bg-1 hidden lg:flex flex-col cb-scroll p-3 gap-4">
-        {NAV_GROUPS.map((group) => (
-          <nav key={group.label} aria-label={group.label}>
-            <h2 className="cb-label px-2 mb-1">{group.label}</h2>
-            {group.items.map(({ id, icon, label }) => (
-              <button key={id} type="button" onClick={() => selectSection(id)} data-active={open.includes(id)} className="cb-row w-full text-left text-sm min-h-cell-lg">
-                <span className={open.includes(id) ? 'text-cb-accent' : 'text-cb-fg-2'} aria-hidden>{icon}</span>
-                {label}
-              </button>
-            ))}
-          </nav>
-        ))}
-
-        <dl className="mt-auto pt-3 border-t border-cb-line-0 text-xs space-y-1 px-2">
-          <div className="flex justify-between gap-2"><dt className="text-cb-fg-2">marketplace</dt><dd className="text-cb-fg-1 tabular-nums">{marketplaceSummary?.loading ? '…' : marketplaceSummary ? `${marketplaceSummary.online} online` : 'online'}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-cb-fg-2">skill</dt><dd><StatusValue state={skillStatus?.installed ? 'ok' : 'off'}>{skillStatus === null ? '—' : skillStatus.installed ? 'instalada' : 'ausente'}</StatusValue></dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-cb-fg-2">cli</dt><dd><StatusValue state={cliStatus?.found ? 'ok' : 'off'}>{cliStatus === null ? '—' : cliStatus.found ? 'encontrada' : 'ausente'}</StatusValue></dd></div>
-        </dl>
-      </aside>
-
-      {/* Center */}
-      <section ref={scrollRef} className="flex-1 min-w-0 cb-scroll bg-cb-bg-0">
-        <div className="max-w-[760px] mx-auto px-5 py-5">
-
-          <header className="flex flex-wrap items-start justify-between gap-3 mb-5">
-            <div className="min-w-0">
-              <h1 className="text-xl font-bold text-cb-fg-0 leading-snug"><Prompt>configurações</Prompt></h1>
-              <p className="mt-1 text-sm text-cb-fg-2">Aplicadas em tempo real.</p>
+    <div className="settings-page cb-settings-page">
+      <div className="settings-page-nav">
+        <h1 className="settings-page-title" tabIndex={-1}>{t('settings.title')}</h1>
+        <div className="settings-page-sections">
+          <div className="settings-page-nav-group">
+            <div className="settings-modal-nav" role="tablist" aria-orientation="vertical" aria-label={t('settings.sections')}>
+              {NAV_GROUPS.map((group) => (
+                <React.Fragment key={group.label}>
+                  <div className="settings-modal-nav-heading" aria-hidden="true">{t(group.label)}</div>
+                  {group.items.map(({ id, icon, label }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      id={`settings-tab-${id}`}
+                      aria-selected={activeSection === id}
+                      aria-controls={`settings-${id}`}
+                      aria-current={activeSection === id ? "page" : undefined}
+                      data-selected={activeSection === id ? "" : undefined}
+                      onClick={() => selectSection(id)}
+                      className="settings-modal-nav-item"
+                    >
+                      {icon}
+                      <span>{t(label)}</span>
+                    </button>
+                  ))}
+                </React.Fragment>
+              ))}
             </div>
-            <button type="button" onClick={handleSave} className={`cb-btn cb-btn--lg ${saved ? 'cb-btn--success' : 'cb-btn--primary'}`}>
-              {saved ? <><CheckCircle2 size={14} />salvo</> : <><Save size={14} />salvar</>}
-            </button>
-          </header>
+          </div>
+        </div>
+        <div className="settings-page-footer" />
+      </div>
+      <div className="settings-page-path-row" />
+      <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-icon-sm settings-page-close" aria-label={t('settings.close')} onClick={() => navigate('/')}>
+        <X aria-hidden="true" />
+      </button>
+      <div className="settings-page-content">
+        <section className="settings-modal settings-modal-page app-settings-modal-shell" aria-labelledby="settings-page-heading" aria-describedby="settings-page-description">
+          <div className="settings-modal-main">
+            <p id="settings-page-description" className="settings-page-description">{t('settings.description')}</p>
+            <div className="settings-modal-scroll-frame">
+              <div ref={scrollRef} className="settings-modal-content">
+                <h2 id="settings-page-heading" className="settings-page-heading">{t(activeItem.label)}</h2>
 
-          <SectionRule label="ambiente" className="mt-2" />
           {/* ── Terminal ─────────────────────────────────────────────── */}
-          <SectionCard id="terminal" icon={<Type size={13} />} title="Terminal" badge="Ativo" active={open.includes('terminal')} onToggle={toggleSection}>
-            <Row label="Tamanho da Fonte" description={`Tamanho atual: ${fontSize}px`}>
+          <SectionCard id="general" title={t('settings.tab.general')} active={open.includes('general')}>
+            <Row label={t('settings.outputSaver.title')} description={t(outputSaverError ? 'settings.outputSaver.error' : 'settings.outputSaver.description')}>
+              <Toggle aria-label={t('settings.outputSaver.title')} enabled={outputSaver} onChange={async (value) => {
+                try {
+                  await (window as any).codeBrainApp.appConfig.set({ outputSaver: value });
+                  setOutputSaver(value);
+                  setOutputSaverError(false);
+                } catch { setOutputSaverError(true); }
+              }} />
+            </Row>
+            <Row label={t('settings.language.title')} description={t('settings.language.description')}>
+              <LanguageSelect />
+            </Row>
+            <Row label={t('settings.general.lightTheme')} description={t('settings.general.lightThemeHint')}>
+              <Toggle enabled={theme === 'light'} onChange={v => setTheme(v ? 'light' : 'dark')} />
+            </Row>
+            <Divider />
+
+            <Row label={t('settings.general.zoom')} description={t('settings.general.zoomNow', { zoom: (appZoom * 100).toFixed(0) })}>
+              <Stepper value={`${(appZoom * 100).toFixed(0)}%`} onIncrease={increaseAppZoom} onDecrease={decreaseAppZoom} onReset={resetAppZoom} />
+            </Row>
+            <div>
+              <input type="range" min={50} max={200} step={10} value={Math.round(appZoom * 100)} onChange={e => useTerminalSettings.setState({ appZoom: Math.max(0.5, Math.min(3, Number(e.target.value) / 100)) })} className="w-full" />
+              <div className="mt-3"><RangeLimits min="50%" max="200%" /></div>
+            </div>
+            <Divider />
+
+            <Row label={t('settings.general.lowGpu')} description={t('settings.general.lowGpuHint')}>
+              <Toggle enabled={lowGpuMode} onChange={setLowGpuMode} />
+            </Row>
+            <Divider />
+
+            <Row label={t('settings.general.reduceMotion')} description={t('settings.general.reduceMotionHint')}>
+              <Toggle enabled={reducedAnimations} onChange={setReducedAnimations} />
+            </Row>
+            <Divider />
+
+            <Row label={t('settings.general.noBlur')} description={t('settings.general.noBlurHint')}>
+              <Toggle enabled={disableBackdropBlur} onChange={setDisableBackdropBlur} />
+            </Row>
+            <Divider />
+
+          </SectionCard>
+
+          <SectionCard id="terminal" icon={<Type size={13} />} title={t('settings.tab.terminal')} active={open.includes('terminal')} onToggle={toggleSection}>
+            <Row label={t('settings.terminal.fontSize')} description={t('settings.terminal.fontSizeNow', { size: fontSize })}>
               <Stepper value={fontSize} unit="px" onIncrease={increaseFontSize} onDecrease={decreaseFontSize} onReset={resetFontSize} />
             </Row>
             <div>
-              <input type="range" min={MIN_SIZE} max={MAX_SIZE} value={fontSize} onChange={e => setFontSize(Number(e.target.value))} className="cb-range w-full" />
+              <input type="range" min={MIN_SIZE} max={MAX_SIZE} value={fontSize} onChange={e => setFontSize(Number(e.target.value))} className="w-full" />
               <div className="mt-3"><RangeLimits min={`${MIN_SIZE}px`} max={`${MAX_SIZE}px`} /></div>
             </div>
             <Divider />
 
-            <Row label="Família de Fonte">
-              <select value={fontFamily} onChange={e => setFontFamily(e.target.value)}
-                className="cb-select"
-              >
-                {FONT_OPTIONS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
-              </select>
+            <Row label={t('settings.terminal.fontFamily')}>
+              <Select size="sm" aria-label={t('settings.terminal.fontFamily')} value={fontFamily} onChange={(v) => setFontFamily(v)} options={FONT_OPTIONS.map(f => ({ value: f.id, label: f.label, textValue: f.label }))} />
             </Row>
             <Divider />
 
-            <Row label="Altura de Linha" description="Espaçamento entre linhas no terminal">
+            <Row label={t('settings.terminal.lineHeight')} description={t('settings.terminal.lineHeightHint')}>
               <Stepper
                 value={lineHeight.toFixed(1)}
                 onIncrease={() => setLineHeight(Math.min(2, +(lineHeight + 0.1).toFixed(1)))}
@@ -559,198 +663,132 @@ export function SettingsPage() {
             </Row>
             <Divider />
 
-            <Row label="Zoom da Interface" description={`Zoom atual: ${(appZoom * 100).toFixed(0)}%`}>
-              <Stepper value={`${(appZoom * 100).toFixed(0)}%`} onIncrease={increaseAppZoom} onDecrease={decreaseAppZoom} onReset={resetAppZoom} />
-            </Row>
-            <div>
-              <input type="range" min={50} max={200} step={10} value={Math.round(appZoom * 100)} onChange={e => useTerminalSettings.setState({ appZoom: Math.max(0.5, Math.min(3, Number(e.target.value) / 100)) })} className="cb-range w-full" />
-              <div className="mt-3"><RangeLimits min="50%" max="200%" /></div>
-            </div>
-            <Divider />
-
-            <Row label="Tema Claro" description="Alterna entre modo escuro e claro">
-              <Toggle enabled={theme === 'light'} onChange={v => setTheme(v ? 'light' : 'dark')} />
-            </Row>
-            <Divider />
-
-            <Row label="Cursor piscando" description="Mantém o cursor animado dentro dos panes">
+            <Row label={t('settings.terminal.cursorBlink')} description={t('settings.terminal.cursorBlinkHint')}>
               <Toggle enabled={cursorBlink} onChange={setCursorBlink} />
             </Row>
             <Divider />
 
-            <Row label="Baixo uso de GPU" description="Remove fundo animado, blur, glows e animações sem mudar para tema claro">
-              <Toggle enabled={lowGpuMode} onChange={setLowGpuMode} />
-            </Row>
-            <Divider />
-
-            <Row label="Animações reduzidas" description="Desativa animações Framer Motion (motion/react) — menos CPU em PCs fracos">
-              <Toggle enabled={reducedAnimations} onChange={setReducedAnimations} />
-            </Row>
-            <Divider />
-
-            <Row label="Sem Backdrop Blur" description="Desativa backdrop-blur nos panes — GPU-intensivo em muitos terminais abertos">
-              <Toggle enabled={disableBackdropBlur} onChange={setDisableBackdropBlur} />
-            </Row>
-            <Divider />
-
-            <Row label="Buffer de rolagem" description="Linhas mantidas em memória por pane — reduza para PCs com pouca RAM">
-              <select
-                value={scrollbackSize}
-                onChange={e => setScrollbackSize(Number(e.target.value))}
-                className="cb-select"
-              >
-                {SCROLLBACK_OPTIONS.map(o => (
-                  <option key={o.id} value={o.value}>{o.label}</option>
-                ))}
-              </select>
+            <Row label={t('settings.terminal.scrollback')} description={t('settings.terminal.scrollbackHint')}>
+              <Select size="sm" aria-label={t('settings.terminal.scrollback')} value={scrollbackSize} onChange={(v) => setScrollbackSize(Number(v))} options={SCROLLBACK_OPTIONS.map(o => ({ value: o.value, label: o.label, textValue: String(o.label) }))} />
             </Row>
           </SectionCard>
 
           {/* ── Shell ────────────────────────────────────────────────── */}
-          <SectionCard id="shell" icon={<Terminal size={13} />} title="Shell" active={open.includes('shell')} onToggle={toggleSection}>
+          <SectionCard id="shell" icon={<Terminal size={13} />} title={t('settings.tab.shell')} active={open.includes('shell')} onToggle={toggleSection}>
             {shells.length > 0 ? (
-              <Row label="Shell padrão" description="Shell usado ao abrir um terminal novo">
-                <select
-                  value={defaultShellPath ?? ''}
-                  onChange={e => setDefaultShell(e.target.value || null)}
-                  className="cb-select max-w-[200px] truncate"
-                >
-                  <option value="">Sistema padrão</option>
-                  {shells.map(s => <option key={s} value={s}>{s}</option>)}
-                </select>
+              <Row label={t('settings.shell.title')} description={t('settings.shell.hint')}>
+                <Select size="sm" aria-label={t('settings.shell.title')} value={defaultShellPath ?? ''} onChange={(v) => setDefaultShell(v || null)} options={[{ value: '', label: t('settings.shell.system'), textValue: t('settings.shell.system') }, ...shells.map(sh => ({ value: sh, label: sh.split(/[\\/]/).pop() ?? sh, textValue: sh }))]} />
               </Row>
             ) : (
-              <p className="text-xs text-cb-fg-2 font-mono">Nenhum shell detectado além do padrão do sistema.</p>
+              <p className="cb-settings-note">{t('settings.shell.none')}</p>
             )}
             {defaultShellPath && (
-              <p className="text-xs font-mono text-cb-fg-2 truncate">Atual: {defaultShellPath}</p>
+              <p className="cb-settings-note truncate" title={defaultShellPath}>{t('settings.shell.current', { path: defaultShellPath })}</p>
             )}
           </SectionCard>
 
-          <SectionRule label="agentes" className="mt-5" />
           {/* ── Providers ────────────────────────────────────────────── */}
-          <SectionCard id="providers" icon={<Zap size={13} />} title="Providers" active={open.includes('providers')} onToggle={toggleSection}>
-            <Row label="Modelos e APIs" description="Cada pane pode usar um endpoint ou modelo LLM próprio. Configure aqui — depois escolhe no + PANE">
+          <SectionCard id="providers" icon={<Zap size={13} />} title={t('settings.tab.providers')} lead={<DetectedClis />} active={open.includes('providers')} onToggle={toggleSection}>
+            <Row wrap label={t('settings.providers.models')} description={t('settings.providers.modelsHint')}>
               <button
-                onClick={() => { document.dispatchEvent(new CustomEvent('open-providers-modal')); }}
-                className="cb-btn cb-btn--accent"
+                type="button"
+                onClick={() => setCustomDialog({})}
+                className="ui-button ui-button-variant-default ui-button-size-sm"
               >
-                Configurar Providers
+                <Plus aria-hidden="true" width="14" height="14" /> {t('settings.providers.add')}
+              </button>
+              <button type="button" onClick={() => loadProviders()} className="ui-button ui-button-variant-ghost ui-button-size-icon-sm" aria-label={t('settings.providers.reload')}>
+                <RefreshCw aria-hidden="true" width="14" height="14" />
               </button>
             </Row>
-            {providers.length > 0 && <Divider />}
-            {providers.length === 0 ? (
-              <div className="py-2 text-center">
-                <p className="text-sm text-cb-fg-2">Nenhum provider configurado</p>
-                <p className="text-xs text-cb-fg-2 mt-1">Clique acima para adicionar</p>
+            {visibleProviders.length === 0 ? (
+              <div className="ui-item settings-modal-row" data-size="default">
+                <div className="ui-item-content">
+                  <strong className="ui-item-title">{t('settings.providers.emptyTitle')}</strong>
+                  <span className="ui-item-description">{t('settings.providers.emptyHint')}</span>
+                </div>
               </div>
             ) : (
-              <div className="space-y-3">
-                {providers.map((p: any) => (
-                  <div key={p.id} className="cb-rail" style={{ '--cb-rail-color': 'var(--cb-line-2)' } as React.CSSProperties}>
-                    <div className="flex items-start justify-between mb-2">
-                      <div>
-                        <p className="text-sm font-bold text-cb-fg-0">{p.label}</p>
-                        <p className="text-xs font-mono text-cb-fg-2 mt-0.5">{p.id}</p>
-                      </div>
-                      <span className="text-xs font-mono px-2 py-0.5 rounded-full bg-cb-accent-wash text-cb-accent border border-cb-accent-dim uppercase">{p.type ?? 'custom'}</span>
+              visibleProviders.map((p: any) => {
+                const models: string[] = p.models ?? [];
+                return (
+                  <div key={p.id} className="ui-item settings-modal-row" data-size="default">
+                    <div className="ui-item-media">
+                      <span className="cb-ob-mark cb-provider-mark"><ProviderLogo agent={p.host === 'claude' && p.type !== 'oauth' && p.type !== 'cli' ? 'claude' : p.host} /></span>
                     </div>
-                    {(p.models ?? []).length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {(p.models as string[]).map((m: string) => (
-                          <span key={m} className="text-xs font-mono px-1.5 py-0.5 rounded-cb-1 bg-cb-bg-2 text-cb-fg-2 border border-cb-line-0 truncate max-w-[160px]">{m}</span>
-                        ))}
-                      </div>
-                    )}
-                    {p.host && <p className="text-xs font-mono text-cb-fg-2 mt-1.5">host: {p.host}</p>}
+                    <div className="ui-item-content">
+                      <strong className="ui-item-title">{p.label ?? p.id}</strong>
+                      <span className="ui-item-description" title={models.join(", ")}>
+                        {[p.host ? (HOST_LABELS[p.host] ?? p.host) : null, models.length ? `${models.length} ${models.length === 1 ? "modelo" : "modelos"}: ${models.slice(0, 3).join(", ")}${models.length > 3 ? "…" : ""}` : "Sem modelos listados"].filter(Boolean).join(" · ")}
+                      </span>
+                    </div>
+                    <div className="ui-item-actions">
+                      {(p.type === 'openai-compat' || p.type === 'anthropic-compat') && (
+                        <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-xs" aria-label={t('settings.providers.editLabel', { name: p.label ?? p.id })} onClick={() => setCustomDialog({ provider: p })}>
+                          {t('settings.providers.edit')}
+                        </button>
+                      )}
+                      <span className="cb-ob-tag">{PROVIDER_KIND_LABELS[String(p.type ?? "").toLowerCase()] ?? "Personalizado"}</span>
+                    </div>
                   </div>
-                ))}
-              </div>
+                );
+              })
             )}
-            <button onClick={() => loadProviders()}
-              className="cb-btn w-full justify-center"
-            ><RefreshCw size={11} /> Recarregar Providers</button>
+            <CustomAcpSettings />
           </SectionCard>
 
           {/* ── Agent/CLI Preferido ──────────────────────────────────── */}
-          <SectionCard id="preferredAgent" icon={<Cpu size={13} />} title="Agent/CLI Preferido" active={open.includes('preferredAgent')} onToggle={toggleSection}>
-            <p className="cb-help">
-              Desempata qual CLI usar quando um modelo existe em múltiplos providers.
-              Ex: <span className="font-mono text-cb-fg-1">mimo-v2.5-pro</span> está no OpenClaude e no Claude Code CLI — a preferência decide.
+          <SectionCard id="preferredAgent" icon={<Cpu size={13} />} title={t('settings.tab.preferredAgent')} active={open.includes('preferredAgent')} onToggle={toggleSection}>
+            <p className="cb-settings-note">
+              {t('settings.preferred.hint')}
             </p>
             <div className="mt-3 space-y-3">
               <div>
-                <label className="cb-label block mb-1.5">CLI Preferido</label>
-                <select
-                  value={preferredAgent ?? ''}
-                  onChange={e => {
-                    const val = e.target.value || null;
-                    setPreferredAgent(val);
-                    if (val) localStorage.setItem('codebrain.preferredAgent', val);
-                    else localStorage.removeItem('codebrain.preferredAgent');
-                    window.dispatchEvent(new CustomEvent('preferred-agent-changed', { detail: { preferredAgent: val } }));
-                    // Persist to appConfig
-                    (window as any).codeBrainApp?.appConfig?.get?.().then((cfg: any) => {
-                      (window as any).codeBrainApp?.appConfig?.set?.({ ...cfg, preferredAgent: val ?? undefined });
-                    }).catch(() => {});
+                <label className="cb-settings-label block mb-1.5">{t('settings.preferred.label')}</label>
+                <PreferredCliSelect
+                  providers={providers}
+                  agent={preferredAgent}
+                  providerId={preferredProvider}
+                  onChange={(next) => {
+                    setPreferredAgent(next.agent);
+                    setPreferredProvider(next.providerId);
+                    savePreferred(next);
                   }}
-                  className="cb-select w-full"
-                >
-                  <option value="">Automático (nenhum)</option>
-                  <option value="claude">Claude Code CLI</option>
-                  <option value="openclaude">OpenClaude</option>
-                  <option value="antigravity">Antigravity CLI</option>
-                  <option value="codex">Codex</option>
-                </select>
+                />
               </div>
-              <p className="text-xs text-cb-fg-2 font-mono">
-                {preferredAgent
-                  ? `Ativo: ${HOST_LABELS[preferredAgent] ?? preferredAgent}`
-                  : 'Nenhum — usa o primeiro provider que casar com o modelo.'}
+              <p className="cb-settings-note">
+                {preferredProvider
+                  ? t('settings.preferred.active', { name: providers.find((p: any) => p.id === preferredProvider)?.label ?? preferredProvider })
+                  : preferredAgent
+                  ? t('settings.preferred.active', { name: HOST_LABELS[preferredAgent] ?? preferredAgent })
+                  : t('settings.preferred.none')}
               </p>
             </div>
           </SectionCard>
 
           {/* ── Spawn Padrão ─────────────────────────────────────────── */}
-          <SectionCard id="spawn" icon={<Monitor size={13} />} title="Spawn Padrão" badge="Por Workspace" active={open.includes('spawn')} onToggle={toggleSection}>
-            <p className="cb-help">
-              Modelo aberto ao clicar em <span className="text-cb-fg-1 font-mono">+Pane</span> ou ao abrir um workspace.
-              {activeWorkspace && <span className="ml-1 font-mono text-cb-accent text-xs">{activeWorkspace.split(/[\\/]/).pop()}</span>}
+          <SectionCard id="spawn" icon={<Monitor size={13} />} title={t('settings.tab.spawn')} active={open.includes('spawn')} onToggle={toggleSection}>
+            <CommandApprovalSetting />
+            <p className="cb-settings-note">
+              {activeWorkspace ? t('settings.spawn.hintProject', { project: activeWorkspace.split(/[\\/]/).pop() ?? activeWorkspace }) : t('settings.spawn.hint')}
             </p>
             <div className="space-y-3 mt-2">
               <div>
-                <label className="cb-label block mb-1.5">Provider padrão</label>
-                <select
-                  value={defaultProviderId}
-                  onChange={e => {
-                    setDefaultProviderId(e.target.value);
-                    const p = providers.find((p: any) => p.id === e.target.value);
-                    setDefaultModel(providerDefaultModels[e.target.value] ?? p?.models?.[0] ?? '');
-                  }}
-                  className="cb-select w-full"
-                >
-                  <option value="">— Sem preferência —</option>
-                  {providers.map((p: any) => (
-                    <option key={p.id} value={p.id}>{p.label ?? p.id}</option>
-                  ))}
-                </select>
+                <ProviderModelPicker
+                  variant="field"
+                  label={t('settings.spawn.model')}
+                  ariaLabel={t('settings.spawn.model')}
+                  providers={providers as PickerProvider[]}
+                  value={defaultProviderId ? { providerId: defaultProviderId, model: defaultModel } : null}
+                  onChange={({ providerId, model }) => { setDefaultProviderId(providerId); setDefaultModel(model); }}
+                  onAddProvider={() => setCustomDialog({})}
+                />
+                {defaultProviderId && (
+                  <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-xs mt-1" onClick={() => { setDefaultProviderId(''); setDefaultModel(''); }}>
+                    {t('settings.spawn.none')}
+                  </button>
+                )}
               </div>
-              {defaultProviderId && (() => {
-                const p = providers.find((p: any) => p.id === defaultProviderId);
-                const models: string[] = p?.models ?? [];
-                return models.length > 0 ? (
-                  <div>
-                    <label className="cb-label block mb-1.5">Modelo padrão</label>
-                    <select
-                      value={defaultModel}
-                      onChange={e => setDefaultModel(e.target.value)}
-                      className="cb-select w-full"
-                    >
-                      {models.map(m => <option key={m} value={m}>{m}</option>)}
-                    </select>
-                  </div>
-                ) : null;
-              })()}
               <div className="flex items-center gap-3">
                 <button
                   onClick={async () => {
@@ -769,22 +807,22 @@ export function SettingsPage() {
                         setProviderDefaultModels(next);
                         localStorage.setItem('codebrain.providerDefaultModels', JSON.stringify(next));
                       }
-                      setSpawnMsg('Salvo!');
+                      setSpawnMsg(t('settings.saved'));
                       setTimeout(() => setSpawnMsg(null), 2500);
                     } catch {
-                      setSpawnMsg('Erro ao salvar');
+                      setSpawnMsg(t('settings.saveFailed'));
                       setTimeout(() => setSpawnMsg(null), 2500);
                     }
                   }}
-                  className="cb-btn cb-btn--primary"
-                >Salvar Padrão</button>
-                {spawnMsg && <span className={`text-xs ${spawnMsg.startsWith('Erro') ? 'text-cb-danger' : 'text-cb-success'}`}>{spawnMsg}</span>}
+                  className="ui-button ui-button-variant-default ui-button-size-sm"
+                >{t('settings.spawn.save')}</button>
+                {spawnMsg && <span className={`text-xs ${spawnMsg === t('settings.saveFailed') ? 'text-cb-danger' : 'text-cb-success'}`}>{spawnMsg}</span>}
               </div>
             </div>
             {providers.length > 0 && (
               <>
                 <Divider />
-                <p className="cb-label block mb-2">Padrão por provider</p>
+                <p className="cb-settings-label block mb-2">{t('settings.spawn.perProvider')}</p>
                 <div className="space-y-2">
                   {providers.map((p: any) => {
                     const models: string[] = p.models ?? [];
@@ -792,28 +830,30 @@ export function SettingsPage() {
                       <div key={p.id} className="flex items-center gap-2">
                         <span className="text-xs text-cb-fg-1 w-28 truncate shrink-0">{p.label ?? p.id}</span>
                         {models.length > 0 ? (
-                          <select
-                            value={providerDefaultModels[p.id] ?? models[0]}
-                            onChange={e => {
-                              const next = { ...providerDefaultModels, [p.id]: e.target.value };
+                          <ProviderModelPicker
+                            variant="field"
+                            label=""
+                            ariaLabel={t('settings.spawn.modelFor', { name: p.label ?? p.id })}
+                            providers={[p] as PickerProvider[]}
+                            value={{ providerId: p.id, model: providerDefaultModels[p.id] ?? models[0] }}
+                            onChange={({ model }) => {
+                              const next = { ...providerDefaultModels, [p.id]: model };
                               setProviderDefaultModels(next);
                               localStorage.setItem('codebrain.providerDefaultModels', JSON.stringify(next));
                             }}
-                            className="cb-select flex-1"
-                          >
-                            {models.map(m => <option key={m} value={m}>{m}</option>)}
-                          </select>
+                          />
                         ) : (
                           <input
                             type="text"
-                            placeholder="ex: llama3.2, qwen2.5"
+                            placeholder={t('settings.spawn.modelPlaceholder')}
+                            aria-label={t('settings.spawn.modelFor', { name: p.label ?? p.id })}
                             value={providerDefaultModels[p.id] ?? ''}
                             onChange={e => {
                               const next = { ...providerDefaultModels, [p.id]: e.target.value };
                               setProviderDefaultModels(next);
                               localStorage.setItem('codebrain.providerDefaultModels', JSON.stringify(next));
                             }}
-                            className="cb-field flex-1"
+                            className="ui-input flex-1"
                           />
                         )}
                       </div>
@@ -825,61 +865,48 @@ export function SettingsPage() {
           </SectionCard>
 
           {/* ── Custom Env Vars ───────────────────────────────────────── */}
-          <SectionCard id="envvars" icon={<Variable size={13} />} title="Custom Env Vars" badge="Global" active={open.includes('envvars')} onToggle={toggleSection}>
-            <p className="cb-help mb-3">
-              Variáveis de ambiente aplicadas a <span className="text-cb-fg-1 font-medium">todos</span> os agentes spawnados.
-              Útil para API keys, base URLs, e flags que precisam estar disponíveis em qualquer terminal.
+          <SectionCard id="envvars" icon={<Variable size={13} />} title={t('settings.tab.envvars')} active={open.includes('envvars')} onToggle={toggleSection}>
+            <p className="cb-settings-note mb-3">
+              {t('settings.env.hint')}
             </p>
             <div className="space-y-2">
               {Object.entries(globalEnv).map(([key, value]) => (
-                <div key={key} className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={key}
-                    readOnly
-                    className="cb-field flex-1"
-                  />
-                  <input
-                    type="password"
-                    value={value}
-                    onChange={e => {
-                      const next = { ...globalEnv, [key]: e.target.value };
-                      setGlobalEnv(next);
-                    }}
-                    className="cb-field flex-1"
-                  />
-                  <button
-                    onClick={() => {
-                      const next = { ...globalEnv };
-                      delete next[key];
-                      setGlobalEnv(next);
-                    }}
-                    className="cb-btn justify-center"
-                  >
-                    <X size={11} />
-                  </button>
-                </div>
+                <EnvVarRow
+                  key={key}
+                  name={key}
+                  value={value}
+                  onChange={(next) => { envDirty.current = true; setGlobalEnv({ ...globalEnv, [key]: next }); }}
+                  onRemove={() => {
+                    envDirty.current = true;
+                    const next = { ...globalEnv };
+                    delete next[key];
+                    setGlobalEnv(next);
+                  }}
+                />
               ))}
               {Object.keys(globalEnv).length === 0 && (
-                <p className="text-xs text-cb-fg-2 font-mono py-2 text-center">Nenhuma variável configurada</p>
+                <p className="cb-settings-note py-2 text-center">{t('settings.env.empty')}</p>
               )}
             </div>
-            <AddEnvVarRow onAdd={(k, v) => setGlobalEnv(prev => ({ ...prev, [k]: v }))} />
+            <AddEnvVarRow onAdd={(k, v) => { envDirty.current = true; setGlobalEnv(prev => ({ ...prev, [k]: v })); }} />
+            {envStale && <div className="cb-settings-note mt-2">{t('settings.env.changed')} <button type="button" className="ui-button ui-button-variant-default ui-button-size-sm" onClick={() => void reloadEnvironment()}>{t('settings.env.reload')}</button></div>}
             <div className="flex items-center gap-3 mt-3">
               <button
                 onClick={async () => {
                   try {
-                    await (window as any).codeBrainApp?.appConfig?.set?.({ globalEnv });
-                    setEnvMsg('Salvo!');
+                    await (window as any).codeBrainApp?.appConfig?.set?.({ globalEnv, globalEnvRevision: envRevision.current });
+                    await reloadEnvironment();
+                    setEnvMsg(t('settings.saved'));
                     setTimeout(() => setEnvMsg(null), 2500);
                   } catch {
-                    setEnvMsg('Erro ao salvar');
+                    setEnvStale(true);
+                    setEnvMsg(t('settings.saveFailed'));
                     setTimeout(() => setEnvMsg(null), 2500);
                   }
                 }}
-                className="cb-btn cb-btn--primary"
+                className="ui-button ui-button-variant-default ui-button-size-sm"
               >
-                Salvar Env Vars
+                {t('settings.env.save')}
               </button>
               {envMsg && (
                 <span className={`text-xs ${envMsg.startsWith('Erro') ? 'text-cb-danger' : 'text-cb-success'}`}>
@@ -887,33 +914,31 @@ export function SettingsPage() {
                 </span>
               )}
             </div>
-            <p className="text-xs text-cb-fg-2 font-mono mt-2">Aplicado em todos os spawns. Para session-only, use export no terminal.</p>
+            <p className="cb-settings-note mt-2">{t('settings.env.footer')}</p>
           </SectionCard>
 
-          <SectionRule label="extensões" className="mt-5" />
           {/* ── Skill & CLI ──────────────────────────────────────────── */}
-          <SectionCard id="skill" icon={<Download size={13} />} title="Skill & CLI" active={open.includes('skill')} onToggle={toggleSection}>
+          <SectionCard id="skill" icon={<Download size={13} />} title={t('settings.tab.skill')} active={open.includes('skill')} onToggle={toggleSection}>
             {/* Outras skills */}
             <div className="flex flex-col gap-3 mb-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="cb-setting__label">Skills do OpenClaude</p>
-                  <p className="cb-setting__help">Skills instaladas em <span className="cb-code">~/.claude/skills</span></p>
+                  <p className="ui-item-title">{t('settings.skill.local')}</p>
+                  <p className="ui-item-description">{t('settings.skill.localHint', { path: '~/.claude/skills' })}</p>
                 </div>
                 <button
                   onClick={() => (window as any).codeBrainApp?.skill?.openFolder?.()}
-                  className="cb-btn"
+                  className="ui-button ui-button-variant-outline ui-button-size-sm"
                 >
-                  Abrir Pasta
+                  {t('settings.skill.openFolder')}
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
                 {installedSkills.length === 0 ? (
-                  <span className="text-xs text-cb-fg-2">Nenhuma skill encontrada (abra a pasta e coloque a sua lá).</span>
+                  <span className="cb-settings-note">{t('settings.skill.empty')}</span>
                 ) : (
                   installedSkills.map(skill => (
-                    <span key={skill} className="px-2 py-1 rounded-cb-1 bg-cb-accent-wash border border-cb-accent-dim text-xs font-mono text-cb-accent flex items-center gap-1.5">
-                      <Zap size={10} className={skill === 'codebrain-skill' ? 'text-cb-success' : 'text-cb-accent'} />
+                    <span key={skill} className="cb-ob-tag cb-skill-chip" data-tone={skill === 'codebrain-skill' ? 'success' : undefined}>
                       {skill}
                     </span>
                   ))
@@ -926,29 +951,34 @@ export function SettingsPage() {
             {/* Codebrain Skill */}
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="cb-setting__label">Codebrain Skill</p>
-                <p className="cb-setting__help">Instala o skill do Codebrain no ambiente Claude.</p>
+                <p className="ui-item-title">{t('settings.skill.codebrain')}</p>
+                <p className="ui-item-description">{t('settings.skill.codebrainHint')}</p>
                 {skillStatus && (
-                  <p className={`text-xs font-mono mt-1 ${skillStatus.installed ? 'text-cb-success' : 'text-cb-fg-2'}`}>
-                    {skillStatus.installed ? '✓ Instalada' : '✗ Não instalada'}
+                  <p className={`text-xs mt-1 ${skillStatus.installed ? 'text-cb-success' : 'text-cb-fg-2'}`}>
+                    {skillStatus.installed ? t('settings.skill.installedState') : t('settings.skill.missingState')}
                   </p>
                 )}
               </div>
               <button
                 onClick={handleSkillToggle}
                 disabled={skillBusy || skillStatus === null}
-                className={skillStatus?.installed ? 'cb-btn cb-btn--danger' : 'cb-btn cb-btn--primary'}
+                className={skillStatus?.installed ? 'ui-button ui-button-variant-destructive ui-button-size-sm' : 'ui-button ui-button-variant-default ui-button-size-sm'}
               >
-                {skillBusy ? '…' : skillStatus?.installed ? 'Desinstalar' : 'Instalar'}
+                {skillBusy ? '…' : skillStatus?.installed ? t('settings.skill.uninstall') : t('settings.cli.install')}
               </button>
             </div>
 
             <Divider />
 
+            <p className="cb-settings-note">
+              {t('settings.cli.loginInProviders')}{' '}
+              <button type="button" className="ui-button ui-button-variant-link ui-button-size-xs cb-settings-providers-link" onClick={() => selectSection('providers')}>{t('settings.cli.openProviders')}</button>
+            </p>
+
             {/* OpenClaude CLI */}
             <CliRow
-              label="OpenClaude CLI"
-              description={<>Motor principal dos agentes Codebrain. A instalação automática usa <span className="font-mono">npm</span>, portanto requer Node.js.</>}
+              label="OpenClaude"
+              description={t('settings.cli.openclaude')}
               status={cliStatus}
               installKey="openclaude"
               cliBusy={cliBusy}
@@ -961,8 +991,8 @@ export function SettingsPage() {
 
             {/* Claude CLI (official) */}
             <CliRow
-              label="Claude Code CLI"
-              description={<>CLI oficial da Anthropic — provider <span className="font-mono">Claude (Plano)</span>. Instale via <span className="font-mono">npm install -g @anthropic-ai/claude-code</span>.</>}
+              label="Claude Code"
+              description={t('settings.cli.claude')}
               status={claudeCliStatus}
               installKey={null}
               cliBusy={cliBusy}
@@ -975,8 +1005,8 @@ export function SettingsPage() {
 
             {/* Codex CLI (OpenAI) */}
             <CliRow
-              label="Codex CLI (OpenAI)"
-              description={<>CLI da OpenAI — provider <span className="font-mono">Codex (ChatGPT)</span>. A instalação automática usa <span className="font-mono">npm</span>, portanto requer Node.js.</>}
+              label="Codex"
+              description={t('settings.cli.codex')}
               status={codexCliStatus}
               installKey="codex"
               cliBusy={cliBusy}
@@ -989,8 +1019,8 @@ export function SettingsPage() {
 
             {/* Antigravity CLI (Google) */}
             <CliRow
-              label="Antigravity CLI (Google)"
-              description={<>Harness CLI da Google — binário <span className="font-mono">agy</span>. Usa o instalador oficial (PowerShell no Windows / shell no macOS e Linux); não requer Node.js.</>}
+              label="Antigravity"
+              description={t('settings.cli.antigravity')}
               status={antigravityCliStatus}
               installKey="antigravity"
               cliBusy={cliBusy}
@@ -1003,8 +1033,8 @@ export function SettingsPage() {
 
             {/* Kimi CLI (Moonshot) */}
             <CliRow
-              label="Kimi CLI (Moonshot)"
-              description={<>Kimi Code CLI da Moonshot AI. Usa o instalador oficial (PowerShell no Windows); não requer Node.js nem npm.</>}
+              label="Kimi Code"
+              description={t('settings.cli.kimi')}
               status={kimiCliStatus}
               installKey="kimi"
               cliBusy={cliBusy}
@@ -1018,28 +1048,22 @@ export function SettingsPage() {
             {/* Cursor CLI */}
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="cb-setting__label">Cursor CLI</p>
-                <p className="cb-setting__help">
-                  Cursor Agent — binário <span className="font-mono">cursor-agent</span>.
-                  {!cursorCliStatus?.found && (
-                    <> Instale via <span className="font-mono">cursor.com</span>.</>
-                  )}
+                <p className="ui-item-title">Cursor CLI</p>
+                <p className="ui-item-description">
+                  {t(cursorCliStatus?.found ? 'settings.cli.cursor' : 'settings.cli.cursorInstall')}
                 </p>
                 {cursorCliStatus && (
-                  <>
-                    <p className={`text-xs font-mono mt-1 ${cursorCliStatus.found ? 'text-cb-success' : 'text-cb-warn'}`}>
-                      {cursorCliStatus.found ? `✓ ${cursorCliStatus.path ?? 'encontrado'}` : '✗ Não encontrado no PATH'}
-                    </p>
-                    {cursorCliStatus.version && <p className="text-xs font-mono text-cb-fg-2 mt-0.5">{cursorCliStatus.version}</p>}
-                  </>
+                  <span className={`cb-badge mt-1 ${cursorCliStatus.found ? 'cb-badge--success' : 'cb-badge--warn'}`} title={cursorCliStatus.found ? [cursorCliStatus.path, cursorCliStatus.version].filter(Boolean).join(' · ') || undefined : undefined}>
+                    {cursorCliStatus.found ? t('settings.cli.installed') : t('settings.cli.missing')}
+                  </span>
                 )}
               </div>
               <button
                 onClick={handleRedetectCli}
                 disabled={cliBusy}
-                className="cb-btn"
+                className="ui-button ui-button-variant-outline ui-button-size-sm"
               >
-                <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> Detectar
+                <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> {t('settings.cli.detect')}
               </button>
             </div>
 
@@ -1048,28 +1072,22 @@ export function SettingsPage() {
             {/* Copilot CLI (GitHub) */}
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="cb-setting__label">GitHub Copilot CLI</p>
-                <p className="cb-setting__help">
-                  GitHub Copilot — binário <span className="font-mono">copilot</span>.
-                  {!copilotCliStatus?.found && (
-                    <> Instale com <span className="font-mono">npm install -g @github/copilot</span>.</>
-                  )}
+                <p className="ui-item-title">GitHub Copilot CLI</p>
+                <p className="ui-item-description">
+                  {t(copilotCliStatus?.found ? 'settings.cli.copilot' : 'settings.cli.copilotInstall')}
                 </p>
                 {copilotCliStatus && (
-                  <>
-                    <p className={`text-xs font-mono mt-1 ${copilotCliStatus.found ? 'text-cb-success' : 'text-cb-warn'}`}>
-                      {copilotCliStatus.found ? `✓ ${copilotCliStatus.path ?? 'encontrado'}` : '✗ Não encontrado no PATH'}
-                    </p>
-                    {copilotCliStatus.version && <p className="text-xs font-mono text-cb-fg-2 mt-0.5">{copilotCliStatus.version}</p>}
-                  </>
+                  <span className={`cb-badge mt-1 ${copilotCliStatus.found ? 'cb-badge--success' : 'cb-badge--warn'}`} title={copilotCliStatus.found ? [copilotCliStatus.path, copilotCliStatus.version].filter(Boolean).join(' · ') || undefined : undefined}>
+                    {copilotCliStatus.found ? t('settings.cli.installed') : t('settings.cli.missing')}
+                  </span>
                 )}
               </div>
               <button
                 onClick={handleRedetectCli}
                 disabled={cliBusy}
-                className="cb-btn"
+                className="ui-button ui-button-variant-outline ui-button-size-sm"
               >
-                <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> Detectar
+                <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> {t('settings.cli.detect')}
               </button>
             </div>
 
@@ -1079,30 +1097,24 @@ export function SettingsPage() {
             <div className="flex items-start justify-between gap-4">
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  <p className="cb-setting__label">9Router</p>
+                  <p className="ui-item-title" title={nineRouterCliStatus?.found ? [nineRouterCliStatus.path, nineRouterCliStatus.version].filter(Boolean).join(' · ') || undefined : undefined}>9Router</p>
                   {nineRouterCliStatus && (
                     <span className={`cb-badge ${nineRouterCliStatus.found ? 'cb-badge--success' : 'cb-badge--warn'}`}>
-                      {nineRouterCliStatus.found ? '✓ instalado' : '✗ não encontrado'}
+                      {nineRouterCliStatus.found ? t('settings.cli.installed') : t('settings.cli.missing')}
                     </span>
                   )}
                 </div>
-                <p className="cb-setting__help">
-                  Proxy/roteador de LLMs — provider <span className="font-mono">9Router</span> (self-host em <span className="font-mono">localhost:20128</span> ou instância remota/VPS). Instale via <span className="font-mono">npm install -g 9router</span>, depois rode <span className="font-mono">9router</span> num terminal para subir o servidor.
+                <p className="ui-item-description">
+                  {t('settings.cli.ninerouter')}
                 </p>
-                {nineRouterCliStatus?.path && nineRouterCliStatus.found && (
-                  <p className="text-xs font-mono text-cb-fg-2 mt-0.5 truncate">{nineRouterCliStatus.path}</p>
-                )}
-                {nineRouterCliStatus?.version && (
-                  <p className="text-xs font-mono text-cb-fg-2 mt-0.5">{nineRouterCliStatus.version}</p>
-                )}
                 {nineRouterInstallErr && (
                   <p className="text-xs font-mono text-cb-danger mt-1 leading-relaxed">{nineRouterInstallErr}</p>
                 )}
                 {nineRouterServer?.checked && (
                   <p className={`text-xs font-mono mt-1 ${nineRouterServer.running ? 'text-cb-success' : 'text-cb-warn'}`}>
                     {nineRouterServer.running
-                      ? `✓ servidor respondendo em localhost:20128 (${nineRouterServer.modelCount ?? 0} modelos)`
-                      : `✗ servidor não respondeu em localhost:20128 — ${nineRouterServer.error} (instâncias remotas: verifique a conexão em Providers → 9Router)`}
+                      ? t('settings.cli.ninerouterOk', { count: nineRouterServer.modelCount ?? 0 })
+                      : t('settings.cli.ninerouterDown', { error: String(nineRouterServer.error ?? '') })}
                   </p>
                 )}
               </div>
@@ -1111,42 +1123,41 @@ export function SettingsPage() {
                   <button
                     onClick={handleInstall9Router}
                     disabled={nineRouterInstalling || cliBusy}
-                    className="cb-btn cb-btn--accent"
+                    className="ui-button ui-button-variant-default ui-button-size-sm"
                   >
                     {nineRouterInstalling ? <RefreshCw size={11} className="animate-spin" /> : <Download size={11} />}
-                    {nineRouterInstalling ? 'Instalando…' : 'Instalar'}
+                    {nineRouterInstalling ? t('settings.cli.installing') : t('settings.cli.install')}
                   </button>
                 )}
                 <button
                   onClick={handleCheck9RouterServer}
                   disabled={nineRouterChecking}
-                  className="cb-btn"
+                  className="ui-button ui-button-variant-outline ui-button-size-sm"
                 >
-                  <Link size={11} className={nineRouterChecking ? 'animate-spin' : ''} /> Verificar servidor
+                  <Link size={11} className={nineRouterChecking ? 'animate-spin' : ''} /> {t('settings.cli.checkServer')}
                 </button>
                 <button
                   onClick={handleRedetectCli}
                   disabled={cliBusy}
-                  className="cb-btn"
+                  className="ui-button ui-button-variant-outline ui-button-size-sm"
                 >
-                  <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> Detectar
+                  <RefreshCw size={11} className={cliBusy ? 'animate-spin' : ''} /> {t('settings.cli.detect')}
                 </button>
               </div>
             </div>
           </SectionCard>
 
           {/* ── Marketplace ─────────────────────────────────────────────── */}
-          <SectionCard id="marketplace" icon={<Store size={13} />} title="Marketplace" badge={marketplaceSummary ? `${marketplaceSummary.online} online · ${marketplaceSummary.installed} instaladas` : "Online"} active={open.includes("marketplace")} onToggle={toggleSection}>
+          <SectionCard id="marketplace" icon={<Store size={13} />} title={t('settings.tab.marketplace')} active={open.includes("marketplace")} onToggle={toggleSection}>
             <MarketplaceSection onSummaryChange={setMarketplaceSummary} />
           </SectionCard>
 
-          <SectionRule label="integrações" className="mt-5" />
           {/* ── Notificações ──────────────────────────────────────────── */}
-          <SectionCard id="notifications" icon={<Bell size={13} />} title="Notificações" badge="Desktop" active={open.includes('notifications')} onToggle={toggleSection}>
-            <p className="cb-help mb-3">
-              Notificações desktop nativas. Configure quando o Codebrain deve te alertar.
+          <SectionCard id="notifications" icon={<Bell size={13} />} title={t('settings.tab.notifications')} active={open.includes('notifications')} onToggle={toggleSection}>
+            <p className="cb-settings-note mb-3">
+              {t('settings.notifications.hint')}
             </p>
-            <Row label="Agente completa tarefa" description="Notifica quando um agente fica idle após >30s de atividade">
+            <Row label={t('settings.notifications.taskDone')} description={t('settings.notifications.taskDoneHint')}>
               <Toggle
                 enabled={notifOnTaskComplete}
                 onChange={async (v) => {
@@ -1156,7 +1167,7 @@ export function SettingsPage() {
               />
             </Row>
             <Divider />
-            <Row label="Agente recebe mensagem" description="Notifica ao receber mensagens de outros agentes via pane_send_message">
+            <Row label={t('settings.notifications.message')} description={t('settings.notifications.messageHint')}>
               <Toggle
                 enabled={notifOnMessage}
                 onChange={async (v) => {
@@ -1166,7 +1177,7 @@ export function SettingsPage() {
               />
             </Row>
             <Divider />
-            <Row label="Build falha ou sucede" description="Notifica quando um build/test termina com sucesso ou falha">
+            <Row label={t('settings.notifications.build')} description={t('settings.notifications.buildHint')}>
               <Toggle
                 enabled={notifOnBuildResult}
                 onChange={async (v) => {
@@ -1176,342 +1187,70 @@ export function SettingsPage() {
               />
             </Row>
             <p className="text-xs text-cb-fg-2 font-mono mt-3">
-              As notificações são salvas automaticamente ao alternar.
+              {t('settings.notifications.saved')}
             </p>
           </SectionCard>
 
-          {/* ── Voice / BrainVoice ───────────────────────────────────── */}
-          <SectionCard id="voice" icon={<Mic size={13} />} title="Voz / BrainVoice" badge={audioConfig?.apiKeySet || audioConfig?.localReady ? '✓ Pronto' : 'Config'} active={open.includes('voice')} onToggle={toggleSection}>
-            <div className="space-y-3">
-              {/* Provider selector */}
-              <div>
-                <p className="cb-label block mb-1.5">Provider de transcrição</p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    onClick={() => setAudioConfig((c: any) => c ? { ...c, provider: 'local' } : { provider: 'local' })}
-                    aria-pressed={audioConfig?.provider === 'local'}
-                    className="cb-choice"
-                  >
-                    <div className="flex items-center gap-1.5 mb-1 text-xs font-medium">
-                      <Cpu size={12} strokeWidth={1.5} /> Local
-                    </div>
-                    <p className="text-xs leading-relaxed text-cb-fg-2">Zero custo. Usa CPU/GPU e modelo no disco.</p>
-                  </button>
-                  <button
-                    onClick={() => setAudioConfig((c: any) => c ? { ...c, provider: 'groq' } : { provider: 'groq' })}
-                    aria-pressed={audioConfig?.provider === 'groq' || !audioConfig?.provider}
-                    className="cb-choice"
-                  >
-                    <div className="flex items-center gap-1.5 mb-1 text-xs font-medium">
-                      <Cloud size={12} strokeWidth={1.5} /> Groq
-                    </div>
-                    <p className="text-xs leading-relaxed text-cb-fg-2">Cloud rápido. Usa API key Groq (whisper-large-v3).</p>
-                  </button>
-                </div>
-              </div>
 
-              {/* Local config */}
-              {audioConfig?.provider === 'local' ? (
-                <div className="space-y-2">
-                  <div>
-                    <p className="cb-label block mb-1">Binário whisper.cpp</p>
-                    <input
-                      value={audioConfig?.localBinaryPath ?? ''}
-                      onChange={e => setAudioConfig((c: any) => ({ ...c, localBinaryPath: e.target.value }))}
-                      className="cb-field w-full"
-                      placeholder="Auto: whisper-cli no PATH"
-                    />
-                  </div>
-                  <div>
-                    <p className="cb-label block mb-1">Modelo local .bin</p>
-                    <input
-                      value={audioConfig?.localModelPath ?? ''}
-                      onChange={e => setAudioConfig((c: any) => ({ ...c, localModelPath: e.target.value }))}
-                      className="cb-field w-full"
-                      placeholder="ex: ~/.codebrain-app/models/ggml-small.bin"
-                    />
-                    <p className="text-xs text-cb-fg-2 mt-1">whisper.cpp + modelo ggml. O Codebrain converte chunks com ffmpeg.</p>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <p className="cb-label block mb-1">Groq API Key</p>
-                  <input
-                    type="password"
-                    value={audioKey}
-                    onChange={e => setAudioKey(e.target.value)}
-                    className="cb-field w-full"
-                    placeholder={audioConfig?.apiKeySet ? '••••••••' : 'gsk_...'}
-                  />
-                </div>
-              )}
-
-              <Divider />
-
-              {/* Model + Language */}
-              <div className="grid grid-cols-2 gap-2">
-                {audioConfig?.provider !== 'local' && (
-                  <div>
-                    <p className="cb-label block mb-1">Modelo</p>
-                    <select
-                      value={audioConfig?.model ?? 'whisper-large-v3'}
-                      onChange={e => setAudioConfig((c: any) => ({ ...c, model: e.target.value }))}
-                      className="cb-select w-full"
-                    >
-                      <option value="whisper-large-v3">whisper-large-v3</option>
-                      <option value="whisper-large-v3-turbo">whisper-large-v3-turbo</option>
-                    </select>
-                  </div>
-                )}
-                <div>
-                  <p className="cb-label block mb-1">Idioma</p>
-                  <select
-                    value={audioConfig?.language ?? ''}
-                    onChange={e => setAudioConfig((c: any) => ({ ...c, language: e.target.value }))}
-                    className="cb-select w-full"
-                  >
-                    <option value="">Auto</option>
-                    <option value="pt">pt</option>
-                    <option value="en">en</option>
-                    <option value="es">es</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Capture mode */}
-              <div>
-                <p className="cb-label block mb-1">Captura</p>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    onClick={() => setAudioConfig((c: any) => ({ ...c, captureMode: 'hold' }))}
-                    aria-pressed={(audioConfig?.captureMode ?? 'hold') === 'hold'}
-                    className="cb-choice text-center text-sm"
-                  >Hold</button>
-                  <button
-                    onClick={() => setAudioConfig((c: any) => ({ ...c, captureMode: 'toggle' }))}
-                    aria-pressed={audioConfig?.captureMode === 'toggle'}
-                    className="cb-choice text-center text-sm"
-                  >Toggle</button>
-                </div>
-              </div>
-
-              {/* Interaction mode */}
-              <div>
-                <p className="cb-label block mb-1">Modo</p>
-                <button
-                  onClick={() => {
-                    const cur = normalizedVoiceMode(audioConfig?.interactionMode);
-                    const next = cur === 'coding' ? 'conversation' : 'coding';
-                    setAudioConfig((c: any) => ({ ...c, interactionMode: next, outputMode: outputModeForInteractionMode(next) }));
-                  }}
-                  className="cb-btn w-full"
-                >
-                  {normalizedVoiceMode(audioConfig?.interactionMode) === 'coding' ? 'Code (traduz para EN)' : 'Chat (mantém idioma original)'}
-                </button>
-              </div>
-
-              {/* Chunk ms + Target WPM */}
-              <div className="space-y-2">
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="cb-label block">Chunk</p>
-                    <span className="text-xs text-cb-fg-2">{((audioConfig?.chunkMs ?? 2800) / 1000).toFixed(1)}s</span>
-                  </div>
-                  <input type="range" min={1800} max={6000} step={100}
-                    value={audioConfig?.chunkMs ?? 2800}
-                    onChange={e => setAudioConfig((c: any) => ({ ...c, chunkMs: Number(e.target.value) }))}
-                    className="cb-range w-full" />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="cb-label block">Ritmo alvo</p>
-                    <span className="text-xs text-cb-fg-2">{audioConfig?.targetWpm ?? 150} PPM</span>
-                  </div>
-                  <input type="range" min={80} max={240} step={5}
-                    value={audioConfig?.targetWpm ?? 150}
-                    onChange={e => setAudioConfig((c: any) => ({ ...c, targetWpm: Number(e.target.value) }))}
-                    className="cb-range w-full" />
-                </div>
-              </div>
-
-              {/* STT Prompt */}
-              <div>
-                <p className="cb-label block mb-1">Prompt STT (contexto técnico)</p>
-                <input
-                  value={audioConfig?.prompt ?? ''}
-                  onChange={e => setAudioConfig((c: any) => ({ ...c, prompt: e.target.value }))}
-                  className="cb-field w-full"
-                  placeholder="Codebrain, Claude, Codex, MCP, Supabase, Groq"
-                />
-              </div>
-
-              {/* Save button */}
-              <div className="flex items-center gap-2 pt-1">
-                <button
-                  onClick={async () => {
-                    if (!audioConfig) return;
-                    setAudioBusy(true);
-                    setAudioMsg(null);
-                    try {
-                      const patch: any = {
-                        provider: audioConfig.provider,
-                        baseUrl: audioConfig.baseUrl,
-                        model: audioConfig.model,
-                        localBinaryPath: audioConfig.localBinaryPath,
-                        localModelPath: audioConfig.localModelPath,
-                        language: audioConfig.language,
-                        prompt: audioConfig.prompt,
-                        chunkMs: audioConfig.chunkMs,
-                        outputMode: audioConfig.outputMode,
-                        captureMode: audioConfig.captureMode,
-                        interactionMode: audioConfig.interactionMode,
-                        targetWpm: audioConfig.targetWpm,
-                      };
-                      if (audioKey.trim()) patch.apiKey = audioKey.trim();
-                      const res = await (window as any).codeBrainApp?.audio?.saveConfig(patch);
-                      if (res?.ok && res.config) {
-                        setAudioConfig(res.config);
-                        setAudioKey('');
-                        setAudioMsg('Voz salva.');
-                      } else {
-                        setAudioMsg('Erro ao salvar.');
-                      }
-                    } catch { setAudioMsg('Erro ao salvar.'); }
-                    finally { setAudioBusy(false); setTimeout(() => setAudioMsg(null), 3000); }
-                  }}
-                  disabled={audioBusy || !audioConfig}
-                  className="cb-btn cb-btn--accent"
-                >
-                  {audioBusy ? <RefreshCw size={12} strokeWidth={1.5} className="animate-spin" /> : <Save size={12} strokeWidth={1.5} />}
-                  {audioBusy ? 'Salvando…' : 'Salvar voz'}
-                </button>
-                {audioMsg && <p className="text-xs text-cb-fg-2">{audioMsg}</p>}
-              </div>
-            </div>
-          </SectionCard>
 
           {/* ── Discord ──────────────────────────────────────────────── */}
-          <SectionCard id="discord" icon={<Gamepad2 size={13} />} title="Discord Rich Presence" active={open.includes('discord')} onToggle={toggleSection}>
-            <p className="cb-help">
-              Mostre "Codebrain" no seu perfil do Discord enquanto o app estiver aberto.
-              Crie um Application em <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer" className="text-cb-accent hover:underline">discord.com/developers</a> e cole o Client ID abaixo.
+          {open.includes("git") && <div id="settings-git" role="tabpanel" aria-labelledby="settings-tab-git" className="settings-modal-tab-panel" data-selected="" data-tab="git"><AccessPage initialTab="git" gitSettings /></div>}
+          <SectionCard id="discord" icon={<Gamepad2 size={13} />} title={t('settings.tab.discord')} active={open.includes('discord')} onToggle={toggleSection}>
+            <p className="cb-settings-note">
+              {t('settings.discord.hint')}{' '}
+              <a href="https://discord.com/developers/applications" target="_blank" rel="noreferrer" className="text-cb-accent hover:underline">{t('settings.discord.portal')}</a>
             </p>
 
             <div className="flex items-center gap-2 mt-2">
               <div className="cb-dot" style={{ '--cb-dot-color': discordConnected ? 'var(--cb-success)' : 'var(--cb-fg-3)' } as React.CSSProperties} />
-              <span className="text-xs text-cb-fg-1">{discordConnected ? 'Conectado ao Discord' : 'Desconectado'}</span>
+              <span className="text-xs text-cb-fg-1">{discordConnected ? t('settings.discord.connected') : t('settings.discord.disconnected')}</span>
             </div>
 
             <div className="mt-3 space-y-2">
-              <label className="text-xs text-cb-fg-2 font-medium">Application ID</label>
+              <label className="cb-settings-label">{t('settings.discord.appId')}</label>
               <input
                 type="text"
                 value={discordClientId}
                 onChange={e => { setDiscordClientId(e.target.value); setDiscordMsg(null); }}
                 placeholder="1510333918245683380"
-                className="cb-field w-full"
+                className="ui-input w-full"
               />
             </div>
 
             <button
               onClick={async () => {
                 const id = discordClientId.trim();
-                if (!id) { setDiscordMsg('Cole o Application ID'); return; }
+                if (!id) { setDiscordMsg(t('settings.discord.needId')); return; }
                 try {
                   await (window as any).codeBrainApp?.discord?.setClientId?.(id);
-                  setDiscordMsg('Salvo! Reconectando...');
+                  setDiscordMsg(t('settings.discord.reconnecting'));
                   setTimeout(async () => {
                     const s = await (window as any).codeBrainApp?.discord?.status?.();
                     setDiscordConnected(s?.connected ?? false);
-                    setDiscordMsg(s?.connected ? 'Conectado!' : 'Não foi possível conectar (Discord aberto?)');
+                    setDiscordMsg(s?.connected ? t('settings.discord.connected') : t('settings.discord.failed'));
                   }, 2000);
-                } catch { setDiscordMsg('Erro ao salvar'); }
+                } catch { setDiscordMsg(t('settings.saveFailed')); }
               }}
-              className="cb-btn cb-btn--accent mt-3"
+              className="ui-button ui-button-variant-default ui-button-size-sm mt-3"
             >
-              <Save size={11} /> Salvar e Reconectar
+              <Save size={11} /> {t('settings.discord.save')}
             </button>
 
             {discordMsg && <p className="text-xs text-cb-fg-1 mt-1">{discordMsg}</p>}
           </SectionCard>
 
           {/* ── GitLab · Diário ──────────────────────────────────────── */}
-          <SectionCard id="gitlab" icon={<GitPullRequest size={13} />} title="GitLab · Diário neural" badge="gitlab.com / self-hosted" active={open.includes('gitlab')} onToggle={toggleSection}>
-            <p className="cb-help">
-              Conecte o GitLab (gitlab.com ou self-hosted) com um personal access token de escopo <code>read_api</code>. O token fica
-              cifrado pelo chaveiro do sistema e nunca volta para a interface. Todo dia o Codebrain resume o que você commitou, com o
-              harness e o modelo padrão que você escolher, e desenha um mapa neural das edições.
-            </p>
-            <button type="button" className="cb-btn w-full justify-center" onClick={() => navigate('/central', { query: { s: 'diario' } })}>
-              <GitPullRequest size={11} /> Configurar token, harness e modelo
-            </button>
-          </SectionCard>
 
-          <SectionRule label="sistema" className="mt-5" />
           {/* ── Laboratório ──────────────────────────────────────────── */}
-          <SectionCard id="lab" icon={<FlaskConical size={13} />} title="Laboratório" badge="Beta" active={open.includes('lab')} onToggle={toggleSection}>
-            <LabSection />
-          </SectionCard>
 
-          {/* ── Avançado ─────────────────────────────────────────────── */}
-          <SectionCard id="advanced" icon={<Shield size={13} />} title="Avançado" badge="Cuidado" active={open.includes('advanced')} onToggle={toggleSection}>
-            <CommandApprovalSetting />
-            <div className="cb-note" style={{ '--cb-rail-color': 'var(--cb-danger)' } as React.CSSProperties}>
-              <AlertTriangle size={13} className="text-cb-danger shrink-0 mt-0.5" />
-              <p className="cb-help">Ações irreversíveis. Confirme antes de prosseguir.</p>
+
+              </div>
             </div>
-
-            <button
-              onClick={() => {
-                if (!window.confirm('Resetar tamanho de fonte e zoom ao padrão?')) return;
-                resetFontSize();
-                resetAppZoom();
-                setLineHeight(1);
-              }}
-              className="cb-btn w-full justify-center"
-            >
-              <RotateCcw size={11} /> Resetar Terminal ao Padrão
-            </button>
-
-            <button
-              onClick={() => {
-                if (!window.confirm('Resetar zoom da interface e tamanho de fonte ao padrão?')) return;
-                resetAppZoom();
-                resetFontSize();
-              }}
-              className="cb-btn w-full justify-center"
-            >
-              <Monitor size={11} /> Resetar Zoom da Interface
-            </button>
-          </SectionCard>
-        </div>
-      </section>
-
-      {/* Resumo vivo */}
-      <aside className="w-60 shrink-0 border-l border-cb-line-0 bg-cb-bg-1 hidden xl:flex flex-col cb-scroll p-4 gap-3">
-        <SectionRule label="config atual" />
-        <dl className="text-xs">
-          {[
-            { label: 'Fonte',      value: FONT_OPTIONS.find(f => f.id === fontFamily)?.label ?? fontFamily },
-            { label: 'Tamanho',   value: `${fontSize}px` },
-            { label: 'Linha',     value: lineHeight.toFixed(1) },
-            { label: 'Zoom',      value: `${(appZoom * 100).toFixed(0)}%` },
-            { label: 'Tema',      value: theme === 'light' ? 'Claro' : 'Escuro' },
-            { label: 'Shell',     value: defaultShellPath ? defaultShellPath.split('/').pop() ?? defaultShellPath : 'Sistema padrão' },
-            { label: 'Providers', value: `${providers.length} configurado${providers.length !== 1 ? 's' : ''}` },
-            { label: 'Env Vars',  value: `${Object.keys(globalEnv).length} variáve${Object.keys(globalEnv).length !== 1 ? 'is' : 'l'}` },
-            { label: 'Skill',     value: skillStatus === null ? '—' : skillStatus.installed ? 'Instalada' : 'Não instalada' },
-            { label: 'CLI',       value: cliStatus === null ? '—' : cliStatus.found ? 'Encontrada' : 'Não encontrada' },
-            { label: 'Notificações', value: `${[notifOnTaskComplete && 'tarefa', notifOnMessage && 'msg', notifOnBuildResult && 'build'].filter(Boolean).length} ativa(s)` },
-                    ].map(({ label, value }) => (
-            <div key={label} className="flex justify-between gap-3 min-h-cell items-center">
-              <dt className="text-cb-fg-2">{label}</dt>
-              <dd className="text-cb-fg-0 truncate text-right">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-auto cb-help text-xs">Terminal e aparência são salvos sozinhos, ao alterar.</p>
-      </aside>
+            <div className="settings-modal-footer" />
+            {customDialog && <CustomProviderDialog open provider={customDialog.provider} onClose={() => setCustomDialog(null)} onSaved={() => void loadProviders()} />}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

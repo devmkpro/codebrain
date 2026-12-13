@@ -53,6 +53,10 @@ export function readCodexFinalAnswer(file: string | undefined, since: number): s
 /** Conservative fallback for CLIs that do not expose a structured transcript. */
 export function cleanTerminalReply(raw: string): string {
   const clean = raw
+    // TUIs such as Claude Code draw spaces with cursor-forward and lines with
+    // absolute positioning; keep them as whitespace before stripping ANSI.
+    .replace(/\x1b\[(\d*)C/g, (_match, count: string) => " ".repeat(Math.min(Number(count) || 1, 200)))
+    .replace(/\x1b\[\d*(?:;\d*)?[Hf]|\x1b\[\d*[ABE]/g, "\n")
     .replace(ANSI_PATTERN, "")
     .replace(/\r(?!\n)/g, "\n")
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");

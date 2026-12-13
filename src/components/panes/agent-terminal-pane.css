@@ -1,0 +1,80 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+/* Moldura e header do terminal no desenho do AgentTerminalPane do OpenBot
+   (browser-panel + file-preview-header + browser-toolbar-button). Só muda a
+   aparência: o trilho de estado à esquerda e o header invertido de
+   "aguardando você" (terminal.css) continuam valendo. */
+
+.agent-terminal-pane {
+  border-color: var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-canvas);
+}
+
+.agent-terminal-pane:not([data-urgent="true"]):hover {
+  border-color: var(--openbot-border-strong);
+}
+
+.agent-terminal-pane[data-active="true"]:not([data-urgent="true"]) {
+  border-color: var(--openbot-border-strong);
+  box-shadow: 0 0 0 1px var(--openbot-border-strong);
+}
+
+.agent-terminal-pane .cb-pane-well {
+  background: var(--openbot-bg-canvas);
+}
+
+.agent-terminal-header {
+  height: 36px;
+  gap: var(--openbot-space-2);
+  padding-inline: 11px 7px;
+  border-bottom-color: var(--openbot-border);
+  background: transparent;
+  color: var(--openbot-text-muted);
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-sm);
+}
+
+.agent-terminal-pane[data-active="true"]:not([data-urgent="true"]) .agent-terminal-header {
+  border-bottom-color: var(--openbot-border);
+  background: var(--openbot-bg-surface);
+}
+
+.agent-terminal-header .cb-pane-name {
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-md);
+  font-weight: 600;
+}
+
+.agent-terminal-header .cb-pane-name[data-default="true"] {
+  color: var(--openbot-text-secondary);
+  font-weight: 500;
+}
+
+.agent-terminal-header .cb-pane-meta-item {
+  font-family: var(--openbot-font-mono, var(--cb-font-mono));
+}
+
+/* Botões no tamanho do browser-toolbar-button. */
+.agent-terminal-header .cb-pane-action {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  border-radius: var(--openbot-radius-sm);
+  color: var(--openbot-text-muted);
+}
+
+.agent-terminal-header .cb-pane-action:hover {
+  background: var(--openbot-border);
+  color: var(--openbot-text-primary);
+}
+
+.agent-terminal-header .cb-pane-action[data-danger="true"]:hover {
+  color: var(--openbot-danger);
+}
+
+.agent-terminal-header :is(button, [tabindex]):focus-visible {
+  outline: 0;
+  box-shadow: var(--openbot-focus-ring);
+}

@@ -1,3 +1,5 @@
+import { applyNoAutoUpdateEnv } from "./services/spawn/cli-update-guard";
+
 const ESSENTIAL_ENV = [
   "PATH", "Path", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
   "TEMP", "TMP", "SYSTEMROOT", "WINDIR", "COMSPEC", "PATHEXT",
@@ -42,5 +44,6 @@ export function buildPtyEnvironment(
   // Some desktop launchers omit OS. This fallback describes the actual platform,
   // rather than guessing architecture or importing the full parent environment.
   if (windows && !env.OS) env.OS = "Windows_NT";
-  return env;
+  // Nenhum CLI se atualiza sozinho dentro do Codebrain (ver cli-update-guard).
+  return applyNoAutoUpdateEnv(env, platform);
 }

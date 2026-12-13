@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
@@ -38,7 +38,9 @@ describe("PaneLauncher search", () => {
     try {
       render(<PaneLauncher />);
       fireEvent.click(screen.getByRole("button", { name: "Retomar conversa" }));
-      const saved = await screen.findByRole("button", { name: /exact-conversation/ });
+      const list = await screen.findByRole("list", { name: "Conversas salvas" });
+      const saved = within(list).getByRole("button", { name: /kiro/i });
+      expect(screen.queryByText("exact-conversation")).toBeNull();
       fireEvent.click(saved);
       await waitFor(() => expect(spawn).toHaveBeenCalledOnce());
       expect(spawn.mock.calls[0][0]).toMatchObject({ agent: "kiro", accountId: "account-one", session });

@@ -1,5 +1,6 @@
 import React from "react";
 import "../../styles/terminal.css";
+import { t } from "@/i18n";
 import {
   activityPresentation,
   formatElapsed,
@@ -57,7 +58,7 @@ export function ElapsedTime({ since, ticking }: { since?: number; ticking: boole
   }, [since, ticking]);
   if (!since || !ticking) return null;
   return (
-    <time className="cb-elapsed" title="Tempo na atividade atual">
+    <time className="cb-elapsed" title={t("shell.elapsed")}>
       {formatElapsed(Date.now() - since)}
     </time>
   );

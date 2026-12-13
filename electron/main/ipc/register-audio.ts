@@ -4,7 +4,8 @@ import type { AppContext } from "../context";
 import type { AudioConfig } from "../audio-config-store";
 import {
   publicAudioConfig,
-  transcribeWithGroq,
+  resolveLocalWhisperBinary,
+  resolveLocalModel,
   transcribeWithLocal,
   detectHardware,
   installWhisper,
@@ -19,6 +20,11 @@ function whisperInstallerPath(): string {
 }
 
 export function registerAudioHandlers(ctx: AppContext): void {
+  let installation: ReturnType<typeof installWhisper> | undefined;
+  const prepareWhisper = (args: InstallWhisperArgs & { existingBinary?: string }, onProgress?: (line: string) => void) => {
+    installation ??= installWhisper(args, whisperInstallerPath(), onProgress).finally(() => { installation = undefined; });
+    return installation;
+  };
   ipcMain.handle("audio:getConfig", () => publicAudioConfig(ctx));
 
   ipcMain.handle("audio:saveConfig", async (_event, patchInput: Partial<AudioConfig>) => {
@@ -27,10 +33,6 @@ export function registerAudioHandlers(ctx: AppContext): void {
     const patch = patchInput as Partial<AudioConfig>;
     const next: AudioConfig = {
       ...current,
-      ...(patch.provider !== undefined && { provider: patch.provider }),
-      ...(patch.baseUrl !== undefined && { baseUrl: patch.baseUrl.trim() }),
-      ...(patch.apiKey !== undefined && !/^\*+$/.test(patch.apiKey) ? { apiKey: patch.apiKey.trim() } : {}),
-      ...(patch.model !== undefined && { model: patch.model.trim() }),
       ...(patch.localBinaryPath !== undefined && { localBinaryPath: patch.localBinaryPath.trim() }),
       ...(patch.localModelPath !== undefined && { localModelPath: patch.localModelPath.trim() }),
       ...(patch.localInstallDir !== undefined && { localInstallDir: patch.localInstallDir.trim() }),
@@ -46,10 +48,32 @@ export function registerAudioHandlers(ctx: AppContext): void {
     return { ok: true, config: publicAudioConfig(ctx) };
   });
 
-  ipcMain.handle("audio:transcribe", async (_event, args: { bytes: ArrayBuffer; mimeType?: string; context?: string }) => {
+  ipcMain.handle("audio:transcribe", async (event, args: { bytes: ArrayBuffer; mimeType?: string; context?: string; preserveLanguage?: boolean }) => {
+    if (!ArrayBuffer.isView(args?.bytes) && !(args?.bytes instanceof ArrayBuffer)) {
+      return { ok: false, error: "Áudio inválido." };
+    }
+    if (!args.bytes.byteLength || args.bytes.byteLength > 32 * 1024 * 1024) {
+      return { ok: false, error: "O áudio está vazio ou é grande demais." };
+    }
     const cfg = ctx.audioConfigStore.read();
-    if (cfg.provider === "local") return transcribeWithLocal(args, cfg);
-    return transcribeWithGroq(args, cfg);
+    const binary = resolveLocalWhisperBinary(cfg);
+    const model = resolveLocalModel(cfg);
+    if (!binary || !model) {
+      const installed = await prepareWhisper({
+        targetDir: cfg.localInstallDir,
+        model: "base",
+        existingBinary: binary ?? undefined,
+      }, (line) => {
+        if (!event.sender.isDestroyed()) event.sender.send("audio:installProgress", line);
+      });
+      if (!installed.ok) return { ok: false, error: installed.error || "Não foi possível preparar o Whisper local." };
+      return transcribeWithLocal(args, {
+        ...cfg,
+        localBinaryPath: binary || installed.binary || cfg.localBinaryPath,
+        localModelPath: model || installed.modelPath || cfg.localModelPath,
+      });
+    }
+    return transcribeWithLocal(args, cfg);
   });
 
   ipcMain.handle("audio:hardwareInfo", () => {
@@ -61,7 +85,8 @@ export function registerAudioHandlers(ctx: AppContext): void {
   });
 
   ipcMain.handle("audio:installWhisper", async (event, args: InstallWhisperArgs) => {
-    const res = await installWhisper(args ?? {}, whisperInstallerPath(), (line) => {
+    if (installation) return { ok: false, error: "O Whisper já está sendo preparado." };
+    const res = await prepareWhisper(args ?? {}, (line) => {
       try {
         event.sender.send("audio:installProgress", line);
       } catch {

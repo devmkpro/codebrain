@@ -1,5 +1,10 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+/* Catálogo de skills nas Configurações, com as classes de cartão e lista do
+   Marketplace do OpenBot (marketplace-*, settings-modal-card). */
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, Package, RefreshCw, Search } from "lucide-react";
+import { useFormat, useT } from "../../i18n";
+import { Button, SlidingTabs } from "../ui/ob";
 
 export interface MarketplaceItem {
   id: string;
@@ -31,6 +36,8 @@ interface MarketplaceResult {
 export interface MarketplaceSummary { online: number; installed: number; loading: boolean }
 
 export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (summary: MarketplaceSummary) => void }) {
+  const t = useT();
+  const format = useFormat();
   const [catalog, setCatalog] = useState<MarketplaceItem[]>([]);
   const [installed, setInstalled] = useState<MarketplaceItem[]>([]);
   const [sources, setSources] = useState<SourceStatus[]>([]);
@@ -51,19 +58,19 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
     setError("");
     try {
       const api = window.codeBrainApp?.skill;
-      if (!api?.registryIndex) throw new Error("Marketplace indisponível nesta versão do aplicativo.");
+      if (!api?.registryIndex) throw new Error(t("settings.market.unavailable"));
       const result: MarketplaceResult = await api.registryIndex();
       if (!mounted.current || request !== requestNumber.current) return;
       setCatalog(result.index?.skills ?? []);
       setInstalled(result.installed ?? []);
       setSources(result.sources ?? []);
-      if (!result.ok) setError(result.error || "Não foi possível carregar o catálogo online.");
+      if (!result.ok) setError(result.error || t("settings.market.loadFailed"));
     } catch (reason) {
       if (mounted.current && request === requestNumber.current) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
       if (mounted.current && request === requestNumber.current) setLoading(false);
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     mounted.current = true;
@@ -86,10 +93,10 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
       const result = action === "install"
         ? await api?.installFromRegistry({ id: item.id })
         : await api?.uninstallSkill({ id: item.localId! });
-      if (!result?.ok) throw new Error(result?.error || "A operação não foi concluída.");
+      if (!result?.ok) throw new Error(result?.error || t("settings.market.actionFailed"));
       if (!mounted.current) return;
       await refresh();
-      if (mounted.current) setNotice(`${item.name}: ${action === "install" ? "instalada no CodeBrain" : "removida do CodeBrain"}.`);
+      if (mounted.current) setNotice(t(action === "install" ? "settings.market.installedNotice" : "settings.market.removedNotice", { name: item.name }));
     } catch (reason) {
       if (mounted.current) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -98,73 +105,109 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
     }
   }
 
+  const sourceLabel = (source: SourceStatus) => source.status === "online"
+    ? t("settings.market.source.online", { name: source.name })
+    : source.status === "cached"
+      ? source.fetchedAt
+        ? t("settings.market.source.cachedAt", { name: source.name, date: format.dateTime(new Date(source.fetchedAt)) })
+        : t("settings.market.source.cached", { name: source.name })
+      : t("settings.market.source.unavailable", { name: source.name });
+
   const term = query.trim().toLocaleLowerCase();
   const visible = (tab === "discover" ? catalog : installed).filter(item =>
     (!sourceFilter || item.sourceId === sourceFilter) &&
     (!term || `${item.name} ${item.description} ${item.source ?? ""}`.toLocaleLowerCase().includes(term)));
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="cb-setting__label">Skills dos repositórios oficiais</p>
-          <p className="cb-setting__help">Descubra online e instale no CodeBrain com scripts e recursos incluídos.</p>
+    <>
+      <div className="ui-item settings-modal-row cb-row-wrap" data-size="default">
+        <div className="ui-item-content">
+          <strong className="ui-item-title">{t("settings.market.title")}</strong>
+          <span className="ui-item-description">{t("settings.market.hint")}</span>
         </div>
-        <button type="button" onClick={() => void refresh()} disabled={loading || busy !== null} className="cb-btn cb-btn--sm" aria-label="Atualizar marketplace">
-          <RefreshCw size={12} className={loading ? "animate-spin" : ""} aria-hidden /> Atualizar
-        </button>
+        <div className="ui-item-actions">
+          <Button variant="ghost" size="sm" onClick={() => void refresh()} disabled={loading || busy !== null} aria-label={t("settings.market.refreshLabel")}>
+            <RefreshCw aria-hidden="true" className={loading ? "animate-spin" : undefined} /> {t("settings.market.refresh")}
+          </Button>
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2 text-xs text-cb-fg-2" aria-label="Fontes do catálogo">
-        {sources.map(source => (
-          <span key={source.id} className="cb-badge" title={source.error || source.url}>
-            {source.name} · {source.status === "online" ? "online" : source.status === "cached" ? `cache${source.fetchedAt ? ` de ${new Date(source.fetchedAt).toLocaleString("pt-BR")}` : ""}` : "indisponível"}
-          </span>
-        ))}
+      <div className="cb-market-body">
+        <div className="cb-market-sources" aria-label={t("settings.market.sources")}>
+          {sources.map(source => (
+            <span key={source.id} className="cb-ob-tag" data-tone={source.status === "online" ? "success" : "warning"} title={source.error || source.url}>
+              {sourceLabel(source)}
+            </span>
+          ))}
+        </div>
+        {sources.some(source => source.status !== "online") && (
+          <p role="status" className="cb-settings-note">{t("settings.market.sourcesDown")}</p>
+        )}
+        <SlidingTabs
+          label={t("settings.market.view")}
+          value={tab}
+          onChange={(value) => { setTab(value as "discover" | "installed"); setSourceFilter(""); }}
+          items={[
+            { value: "discover", label: t("settings.market.discover", { count: catalog.length }) },
+            { value: "installed", label: t("settings.market.installedTab", { count: installed.length }) },
+          ]}
+        />
+        <div className="marketplace-toolbar">
+          <label className="marketplace-search">
+            <span className="sr-only">{t("settings.market.search")}</span>
+            <Search aria-hidden="true" className="cb-market-search-icon" />
+            <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t("settings.market.searchPlaceholder")} className="ui-input cb-market-search-input" />
+          </label>
+          {tab === "discover" && (
+            <label>
+              <span className="sr-only">{t("settings.market.source")}</span>
+              <select value={sourceFilter} onChange={event => setSourceFilter(event.target.value)} className="ui-native-select">
+                <option value="">{t("settings.market.allSources")}</option>
+                {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        {error && <p role="alert" className="cb-login-error">{error}</p>}
+        {notice && <p role="status" className="cb-settings-note">{notice}</p>}
+        {loading && <p role="status" className="cb-settings-note">{t("settings.market.loading")}</p>}
+        <ul aria-busy={loading} className="marketplace-app-list cb-market-list">
+          {visible.map(item => (
+            <li key={item.id} className="marketplace-app-row">
+              <span className="cb-ob-mark"><Package aria-hidden="true" /></span>
+              <span className="marketplace-app-row-copy cb-market-copy">
+                <h3 className="marketplace-app-row-name">{item.name}</h3>
+                <span className="marketplace-app-row-tagline">{item.description || t("settings.market.noDescription")}</span>
+                <span className="cb-market-meta">
+                  <span>{item.source || t("settings.market.local")}</span>
+                  {item.sourceUrl && (
+                    <a href={item.sourceUrl} target="_blank" rel="noreferrer" aria-label={t("settings.market.originLabel", { name: item.name })}>
+                      <ExternalLink aria-hidden="true" /> {t("settings.market.repository")}
+                    </a>
+                  )}
+                  {tab === "installed" && item.path && <span className="cb-market-path">{item.path}</span>}
+                </span>
+              </span>
+              <span className="marketplace-app-row-status">
+                {tab === "discover" ? (
+                  <Button variant={item.installed ? "ghost" : "outline"} size="sm" disabled={loading || busy !== null || item.installed} onClick={() => void mutate(item, "install")} aria-label={t("settings.market.installLabel", { name: item.name })}>
+                    {busy === item.id ? t("settings.cli.installing") : item.installed ? t("settings.detected.installed") : <><Download aria-hidden="true" /> {t("settings.cli.install")}</>}
+                  </Button>
+                ) : item.scope === "codebrain" && item.localId ? (
+                  <Button variant="ghost" size="sm" disabled={loading || busy !== null} onClick={() => void mutate(item, "remove")} aria-label={t("settings.market.removeLabel", { name: item.name })}>
+                    {busy === item.id ? t("settings.market.removing") : t("settings.market.remove")}
+                  </Button>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+        {!loading && visible.length === 0 && (
+          <p className="cb-panel-empty">
+            {term || sourceFilter ? t("settings.market.noMatch") : tab === "installed" ? t("settings.market.noneInstalled") : t("settings.market.offline")}
+          </p>
+        )}
+        <p className="cb-settings-note">{t("settings.market.footer")}</p>
       </div>
-      {sources.some(source => source.status !== "online") && (
-        <p role="status" className="text-xs text-cb-warn">Algumas fontes estão indisponíveis. Itens em cache podem ser antigos; tente atualizar quando a conexão voltar.</p>
-      )}
-      <div className="flex gap-1" role="group" aria-label="Visualização do marketplace">
-        <button type="button" aria-pressed={tab === "discover"} onClick={() => { setTab("discover"); setSourceFilter(""); }} className={`cb-btn cb-btn--sm ${tab === "discover" ? "cb-btn--accent" : "cb-btn--ghost"}`}>Descobrir ({catalog.length})</button>
-        <button type="button" aria-pressed={tab === "installed"} onClick={() => { setTab("installed"); setSourceFilter(""); }} className={`cb-btn cb-btn--sm ${tab === "installed" ? "cb-btn--accent" : "cb-btn--ghost"}`}>Instalados ({installed.length})</button>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <label className="relative flex-1 min-w-40">
-          <span className="sr-only">Buscar skills</span>
-          <Search size={12} aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 text-cb-fg-2" />
-          <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Buscar skills..." className="cb-field w-full pl-7" />
-        </label>
-        {tab === "discover" && <label>
-          <span className="sr-only">Fonte</span>
-          <select value={sourceFilter} onChange={event => setSourceFilter(event.target.value)} className="cb-field">
-            <option value="">Todas as fontes</option>
-            {sources.map(source => <option key={source.id} value={source.id}>{source.name}</option>)}
-          </select>
-        </label>}
-      </div>
-      {error && <p role="alert" className="text-xs text-cb-danger">{error}</p>}
-      {notice && <p role="status" className="text-xs text-cb-success">{notice}</p>}
-      {loading && <p role="status" className="text-xs text-cb-fg-2">Consultando catálogo e inventário instalado…</p>}
-      <div aria-busy={loading} className="space-y-1.5 max-h-[440px] overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
-        {visible.map(item => <article key={item.id} className="flex items-start gap-3 p-3 rounded-cb-1 hover:bg-cb-bg-1 transition-colors">
-          <Package size={14} aria-hidden className="text-cb-accent mt-1 shrink-0" />
-          <div className="flex-1 min-w-0">
-            <h3 className="font-mono text-sm font-bold text-cb-fg-1 break-words">{item.name}</h3>
-            <p className="text-xs text-cb-fg-2 mt-0.5 line-clamp-3">{item.description || "Sem descrição"}</p>
-            <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-cb-fg-2">
-              <span>{item.source || "Local"}</span>
-              {item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-cb-accent" aria-label={`Ver origem de ${item.name}`}><ExternalLink size={10} aria-hidden /> Repositório</a>}
-              {item.installed && <span className="text-cb-success">Instalado</span>}
-            </div>
-            {tab === "installed" && item.path && <p className="text-xs text-cb-fg-2 mt-1 break-all">{item.path}</p>}
-          </div>
-          {tab === "discover" ? <button type="button" disabled={loading || busy !== null || item.installed} onClick={() => void mutate(item, "install")} className="cb-btn cb-btn--sm shrink-0" aria-label={`Instalar ${item.name}`}>
-            {busy === item.id ? "Instalando…" : item.installed ? "✓ Instalado" : <><Download size={11} aria-hidden /> Instalar</>}
-          </button> : item.scope === "codebrain" && item.localId ? <button type="button" disabled={loading || busy !== null} onClick={() => void mutate(item, "remove")} className="cb-btn cb-btn--ghost cb-btn--sm shrink-0" aria-label={`Remover ${item.name}`}>{busy === item.id ? "Removendo…" : "Remover"}</button> : null}
-        </article>)}
-        {!loading && visible.length === 0 && <p className="text-xs text-cb-fg-2 py-5 text-center">{term || sourceFilter ? "Nenhuma skill corresponde à busca." : tab === "installed" ? "Nenhuma skill instalada encontrada." : "Catálogo online indisponível. Use Atualizar para tentar novamente."}</p>}
-      </div>
-      <p className="cb-setting__help">A instalação salva os arquivos no CodeBrain. Dependências e configurações adicionais seguem as orientações de cada skill.</p>
-    </div>
+    </>
   );
 }

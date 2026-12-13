@@ -1,0 +1,488 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   CODEBRAIN — AVATAR DE AGENTE
+   ═══════════════════════════════════════════════════════════════════════════
+
+   As classes são as que o shell do OpenBot já espera (`agent-avatar`,
+   `agent-avatar-custom`, `agent-avatar-bloub`, `bloub-avatar-svg`), mas no
+   OpenBot elas moram no CSS de feature dos agentes, que não foi portado. Este
+   arquivo é o equivalente do Codebrain: tokens --openbot-*; hex só nas cores do
+   fogo, que são as mesmas do desenho (AgentAvatar.tsx).
+
+   Nome do arquivo único no grafo de @import (ver src/styles/openbot/openbot.css).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.agent-avatar {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  border-radius: var(--openbot-radius-pill);
+  line-height: 0;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* A foto do agente é recortada no círculo; o desenho não, porque a silhueta
+   já é a forma e pode passar do círculo (triângulo, nuvem, fantasma). */
+.agent-avatar-custom {
+  overflow: hidden;
+  background: var(--openbot-bg-control);
+  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+}
+
+.agent-avatar-custom > img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.bloub-avatar-svg {
+  display: block;
+  overflow: visible;
+}
+
+/* O settings-panel do OpenBot fixa o tamanho de todo `svg` dentro de
+   `.settings-link-value` (é para o chevron). O avatar ocupa a própria caixa. */
+.settings-link-value .agent-avatar .bloub-avatar-svg,
+.settings-link-label .agent-avatar .bloub-avatar-svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Respiração ──────────────────────────────────────────────────────────
+   `--agent-avatar-breathe` é a amplitude que o componente escreve quando o
+   agente está trabalhando. Sem ela, nada se move.                         */
+.agent-avatar[data-breathe] .bloub-avatar-svg,
+.agent-avatar[data-breathe] > img {
+  animation: agent-avatar-breathe 1.3s ease-in-out infinite alternate;
+  animation-delay: var(--agent-avatar-phase, 0s);
+}
+
+@keyframes agent-avatar-breathe {
+  from {
+    transform: scale(calc(1 - var(--agent-avatar-breathe, 0)));
+  }
+  to {
+    transform: scale(calc(1 + var(--agent-avatar-breathe, 0)));
+  }
+}
+
+/* ── Anéis de atividade ──────────────────────────────────────────────────
+   Dois anéis que pulsam em volta do avatar enquanto o agente trabalha ou
+   conecta. No OpenBot é o `rings` do humor.                               */
+.agent-avatar[data-rings]::before,
+.agent-avatar[data-rings]::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 1px solid var(--openbot-accent);
+  border-radius: var(--openbot-radius-pill);
+  opacity: 0;
+  animation: agent-avatar-ring 1.8s var(--openbot-ease-out) infinite;
+  pointer-events: none;
+}
+
+.agent-avatar[data-rings]::after {
+  animation-delay: 0.9s;
+}
+
+@keyframes agent-avatar-ring {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.96);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.28);
+  }
+}
+
+/* ── Humor ───────────────────────────────────────────────────────────────
+   O estado aparece na cor do contorno, não em texto: quem precisa de rótulo
+   usa o selo da linha de agente da sidebar.                               */
+.agent-avatar[data-mood="failed"] .bloub-avatar-body {
+  filter: saturate(0.55);
+}
+
+.agent-avatar[data-mood="asleep"] {
+  opacity: 0.62;
+}
+
+.agent-avatar[data-mood="waiting"]::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 1px solid var(--openbot-warning);
+  border-radius: var(--openbot-radius-pill);
+  pointer-events: none;
+}
+
+/* ── Hover ───────────────────────────────────────────────────────────────
+   Em `motion-hover` o avatar cresce de leve quando o ponteiro entra na linha.
+   O movimento é do CSS; a troca de expressão é do componente.             */
+@media (hover: hover) and (pointer: fine) {
+  .agent-avatar-motion-hover .bloub-avatar-svg {
+    transition: transform var(--openbot-duration-normal) var(--openbot-ease-out);
+  }
+
+  .agent-row:hover .agent-avatar-motion-hover .bloub-avatar-svg,
+  .agent-avatar-motion-hover:hover .bloub-avatar-svg {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-avatar[data-breathe] .bloub-avatar-svg,
+  .agent-avatar[data-breathe] > img,
+  .agent-avatar[data-rings]::before,
+  .agent-avatar[data-rings]::after,
+  .agent-avatar-motion-hover .bloub-avatar-svg {
+    animation: none;
+    transition: none;
+  }
+}
+
+.reduced-motion .agent-avatar[data-breathe] .bloub-avatar-svg,
+.reduced-motion .agent-avatar[data-breathe] > img,
+.reduced-motion .agent-avatar[data-rings]::before,
+.reduced-motion .agent-avatar[data-rings]::after {
+  animation: none;
+}
+
+/* ── Calor: coroa de chamas ──────────────────────────────────────────────
+   `data-heat` (1–4) é o uso dos últimos dias. As línguas de fogo ficam atrás
+   do corpo e tremulam mais rápido a cada nível; as faíscas sobem na frente.
+   Só transform e opacity, para não custar layout nem pintura na lista.    */
+.agent-avatar[data-heat] {
+  isolation: isolate;
+  --agent-avatar-flicker: 1.6s;
+  --agent-avatar-spark: 3.2s;
+}
+
+.agent-avatar[data-heat="2"] {
+  --agent-avatar-flicker: 1.15s;
+  --agent-avatar-spark: 2.4s;
+}
+
+.agent-avatar[data-heat="3"] {
+  --agent-avatar-flicker: 0.78s;
+  --agent-avatar-spark: 1.8s;
+}
+
+.agent-avatar[data-heat="4"] {
+  --agent-avatar-flicker: 0.52s;
+  --agent-avatar-spark: 1.25s;
+}
+
+/* A foto pega fogo também: o recorte passa para a imagem, para as chamas
+   poderem sair da caixa. */
+.agent-avatar-custom[data-heat] {
+  overflow: visible;
+  background: transparent;
+  box-shadow: none;
+}
+
+.agent-avatar-custom[data-heat] > img {
+  position: relative;
+  z-index: 1;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+}
+
+.agent-avatar > .agent-avatar-fire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.agent-avatar-fire-layer-back {
+  z-index: 0;
+}
+
+.agent-avatar-fire-layer-front {
+  z-index: 2;
+}
+
+/* O selo de estado continua por cima do fogo: erro e espera vencem o calor. */
+.agent-avatar[data-heat] .agent-avatar-indicator {
+  z-index: 3;
+}
+
+.agent-avatar-flame {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  animation: agent-avatar-flicker var(--agent-avatar-flicker) ease-in-out infinite;
+}
+
+@keyframes agent-avatar-flicker {
+  0%,
+  100% {
+    transform: scale(1, 1) skewX(0deg);
+  }
+  22% {
+    transform: scale(0.9, 1.12) skewX(5deg);
+  }
+  48% {
+    transform: scale(1.06, 0.9) skewX(-4deg);
+  }
+  74% {
+    transform: scale(0.95, 1.07) skewX(3deg);
+  }
+}
+
+.agent-avatar-spark {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: agent-avatar-spark var(--agent-avatar-spark) ease-out infinite;
+}
+
+@keyframes agent-avatar-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(1);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--spark-dx, 0), var(--spark-dy, -60px)) scale(0.25);
+  }
+}
+
+.agent-avatar-fire-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.agent-avatar[data-heat="3"] .agent-avatar-fire-glow,
+.agent-avatar[data-heat="4"] .agent-avatar-fire-glow {
+  animation: agent-avatar-fire-glow calc(var(--agent-avatar-flicker) * 3) ease-in-out infinite alternate;
+}
+
+@keyframes agent-avatar-fire-glow {
+  from {
+    opacity: 0.7;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+/* Parado (lista longa, captura) ou com movimento reduzido: a chama fica,
+   só não se mexe. As faíscas aparecem paradas no lugar de nascer. */
+.agent-avatar[data-fire-paused] :is(.agent-avatar-flame, .agent-avatar-fire-glow),
+.reduced-motion .agent-avatar[data-heat] :is(.agent-avatar-flame, .agent-avatar-fire-glow) {
+  animation: none;
+}
+
+.agent-avatar[data-fire-paused] .agent-avatar-spark,
+.reduced-motion .agent-avatar[data-heat] .agent-avatar-spark {
+  animation: none;
+  opacity: 0.8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-avatar[data-heat] :is(.agent-avatar-flame, .agent-avatar-fire-glow) {
+    animation: none;
+  }
+
+  .agent-avatar[data-heat] .agent-avatar-spark {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
+/* ── Selo do nível de uso ────────────────────────────────────────────────
+   Pílula ao lado do nome: Faísca, Brasa, Chama, Incêndio. Esquenta junto com
+   o fogo do avatar: faísca clara, rosa, coral e âmbar. */
+.agent-heat-tag {
+  --agent-heat-tag-fire: #ffb066;
+
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 7px 0 5px;
+  border-radius: var(--openbot-radius-pill);
+  background: color-mix(in srgb, var(--agent-heat-tag-fire) 15%, transparent);
+  color: color-mix(in srgb, var(--agent-heat-tag-fire) 55%, var(--openbot-text-primary));
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.agent-heat-tag-icon {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
+  fill: currentColor;
+  color: var(--agent-heat-tag-fire);
+}
+
+.agent-heat-tag[data-heat="2"] {
+  --agent-heat-tag-fire: #f0559f;
+}
+
+.agent-heat-tag[data-heat="3"] {
+  --agent-heat-tag-fire: #ff6f4d;
+}
+
+.agent-heat-tag[data-heat="4"] {
+  --agent-heat-tag-fire: #ffa22e;
+
+  background: linear-gradient(90deg, color-mix(in srgb, #ffa22e 30%, transparent), color-mix(in srgb, #f0559f 24%, transparent));
+}
+
+/* Com o papel ao lado falta espaço para o nome: o selo vira só a chama. */
+.agent-row-title:has(.agent-role-badge) .agent-heat-tag {
+  gap: 0;
+  padding: 0 4px;
+}
+
+.agent-row-title:has(.agent-role-badge) .agent-heat-tag > span {
+  display: none;
+}
+
+.agent-heat-tag[data-heat="4"] .agent-heat-tag-icon {
+  animation: agent-heat-tag-flicker 0.9s ease-in-out infinite alternate;
+  transform-origin: 50% 90%;
+}
+
+@keyframes agent-heat-tag-flicker {
+  from {
+    transform: scale(0.92, 0.94);
+  }
+  to {
+    transform: scale(1.06, 1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-heat-tag[data-heat="4"] .agent-heat-tag-icon {
+    animation: none;
+  }
+}
+
+.reduced-motion .agent-heat-tag[data-heat="4"] .agent-heat-tag-icon {
+  animation: none;
+}
+
+/* ── Galeria de escolha ──────────────────────────────────────────────── */
+.agent-avatar-choice {
+  display: grid;
+  place-items: center;
+  padding: var(--openbot-space-1-5);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.agent-avatar-choice:hover {
+  background: var(--openbot-hover);
+}
+
+.agent-avatar-choice[data-selected] {
+  background: var(--openbot-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--openbot-accent-strong);
+}
+
+.agent-avatar-choice:focus-visible {
+  outline: 0;
+  box-shadow: var(--openbot-focus-ring);
+}
+
+
+/* ── Selo de estado ──────────────────────────────────────────────────────
+   O indicador do canto do avatar na sidebar do OpenBot: uma pílula com três
+   pontos que pulsam enquanto o agente trabalha, e um ponto sólido para
+   "aguardando você" e para erro. O anel em volta é a cor da superfície onde
+   o avatar está (`--agent-avatar-outline`), para o selo "recortar" o corpo. */
+.agent-avatar-indicator {
+  position: absolute;
+  inset-inline-end: -3px;
+  bottom: -2px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 10px;
+  height: 10px;
+  padding-inline: 2px;
+  border-radius: var(--openbot-radius-pill);
+  box-shadow: 0 0 0 2px var(--agent-avatar-outline, var(--openbot-bg-sidebar));
+  pointer-events: none;
+}
+
+.agent-avatar-indicator[data-indicator="working"] {
+  min-width: 18px;
+  padding-inline: 3px;
+  background: var(--openbot-bg-control-active);
+}
+
+.agent-avatar-indicator[data-indicator="working"] > span {
+  width: 3px;
+  height: 3px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-text-secondary);
+  animation: agent-avatar-dot 1.2s ease-in-out infinite;
+}
+
+.agent-avatar-indicator[data-indicator="working"] > span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.agent-avatar-indicator[data-indicator="working"] > span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+.agent-avatar-indicator[data-indicator="waiting"] {
+  background: var(--openbot-warning);
+}
+
+.agent-avatar-indicator[data-indicator="failed"] {
+  background: var(--openbot-danger);
+}
+
+@keyframes agent-avatar-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-avatar-indicator > span {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
+.reduced-motion .agent-avatar-indicator > span {
+  animation: none;
+  opacity: 0.8;
+}

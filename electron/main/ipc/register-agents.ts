@@ -1,0 +1,56 @@
+import { dialog, ipcMain } from "electron";
+import os from "node:os";
+import type { AppContext } from "../context";
+import { safeSend } from "../context";
+import { AgentsService, defaultDataDir } from "../services/agents/agents-store";
+import { scanAgentSkills } from "../services/agents/agent-skills";
+import type { AgentCreateInput, AgentPatch } from "../../../src/types/agents";
+
+/* Agentes persistentes (contrato C2). Canais `agents:*`; o renderer recebe a
+   lista nova em `agents:changed` depois de cada mudança. */
+
+let service: AgentsService | null = null;
+
+export function getAgentsService(ctx: AppContext): AgentsService {
+  if (!service) service = new AgentsService({ dataDir: defaultDataDir(), onChanged: (agents) => safeSend(ctx, "agents:changed", agents) });
+  return service;
+}
+
+const id = (args: unknown, key = "id"): string => {
+  const value = (args as Record<string, unknown> | null)?.[key];
+  return typeof value === "string" ? value : "";
+};
+
+export function registerAgentsHandlers(ctx: AppContext): void {
+  const agents = getAgentsService(ctx);
+  const guard = <T>(run: () => T, fallback: T): T => {
+    try {
+      return run();
+    } catch (error) {
+      console.error("[agents]", error);
+      return fallback;
+    }
+  };
+  const failed = { ok: false, error: "Não foi possível salvar o agente. Tente de novo." };
+
+  ipcMain.handle("agents:list", () => guard(() => agents.list(), []));
+  ipcMain.handle("agents:get", (_event, args) => guard(() => agents.get(id(args)), null));
+  ipcMain.handle("agents:create", (_event, input: AgentCreateInput) => guard(() => agents.create(input), failed));
+  ipcMain.handle("agents:update", (_event, args: { id: string; patch: AgentPatch }) => guard(() => agents.update(id(args), args?.patch ?? {}), failed));
+  ipcMain.handle("agents:duplicate", (_event, args) => guard(() => agents.duplicate(id(args)), failed));
+  ipcMain.handle("agents:remove", (_event, args) => guard(() => agents.remove(id(args)), failed));
+  ipcMain.handle("agents:restore", (_event, args) => guard(() => agents.restore(id(args)), failed));
+  ipcMain.handle("agents:attachPane", (_event, args) => guard(() => agents.attachPane(id(args, "agentId"), id(args, "paneId")), { ok: false }));
+  ipcMain.handle("agents:detachPane", (_event, args) => guard(() => agents.detachPane(id(args, "paneId")), { ok: false }));
+  ipcMain.handle("agents:skills", () => guard(() => scanAgentSkills(os.homedir(), defaultDataDir()), []));
+  ipcMain.handle("agents:pickFolder", async (_event, args) => {
+    const title = typeof args?.title === "string" ? args.title.slice(0, 120) : undefined;
+    const options = { title, properties: ["openDirectory" as const, "createDirectory" as const] };
+    const window = ctx.mainWindow && !ctx.mainWindow.isDestroyed() ? ctx.mainWindow : null;
+    const result = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
+    return result.canceled ? null : result.filePaths[0] ?? null;
+  });
+
+  // O main solta o pane sozinho quando o PTY termina.
+  ctx.ptyManager.on("exit", (paneId: string) => agents.detachPane(paneId));
+}

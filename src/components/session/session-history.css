@@ -1,0 +1,29 @@
+﻿.cb-shell-main > .cb-history-scrim { position: absolute; inset: 0; z-index: 14; background: rgb(0 0 0 / .38); }
+.cb-shell-main > .cb-history-panel { position: absolute; right: 0; bottom: 0; z-index: 16; width: min(440px, 100%); display: flex; flex-direction: column; background: var(--openbot-bg-surface); border-left: 1px solid var(--openbot-border); }
+.cb-history-panel .side-panel-pane-header h2 { flex: 1; min-width: 0; }
+.cb-history-body { min-height: 0; overflow: auto; padding: 20px; color: var(--openbot-text); }
+.cb-history-empty, .cb-history-archive p { color: var(--openbot-text-muted); }
+.cb-history-archive { margin-top: 24px; border-top: 1px solid var(--openbot-border); padding-top: 16px; }
+.cb-history-archive-header, .cb-history-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cb-history-list { padding: 0; list-style: none; }
+.cb-history-list li { padding: 8px 0; border-bottom: 1px solid var(--openbot-border); }
+.cb-history-list li span { min-width: 0; overflow-wrap: anywhere; }
+.cb-history-list small { display: block; color: var(--openbot-text-muted); }
+.cb-native-conversations { display: grid; gap: 12px; min-width: 0; }
+.cb-native-conversations h3 { margin: 0; }
+.cb-native-conversations p { color: var(--openbot-text-muted); margin: 4px 0; }
+.cb-native-list { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; }
+.cb-native-row { width: 100%; min-height: 48px; justify-content: flex-start; text-align: left; }
+.cb-native-row span { min-width: 0; display: grid; gap: 3px; }
+.cb-native-row small { color: var(--openbot-text-muted); overflow-wrap: anywhere; }
+.cb-native-resume { border-top: 1px solid var(--openbot-border); padding-top: 12px; }
+.cb-native-resume summary { cursor: pointer; padding: 8px 0; }
+.cb-native-resume-form { display: grid; gap: 12px; padding-top: 8px; }
+.cb-native-resume-form label { display: grid; gap: 4px; }
+.cb-native-resume-form :is(input, select) { width: 100%; min-width: 0; }
+.cb-imported-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cb-imported-actions button { max-width: 100%; }
+.cb-imported-transcript { min-width: 0; margin-top: 16px; }
+.cb-imported-transcript ol { list-style: none; padding: 0; display: grid; gap: 12px; }
+.cb-imported-transcript li { min-width: 0; overflow-wrap: anywhere; border-left: 2px solid var(--openbot-border); padding-left: 12px; }
+.cb-imported-transcript pre { max-width: 100%; overflow: auto; }

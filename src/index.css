@@ -3,14 +3,34 @@
 @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@600;700&display=swap");
 @import "tailwindcss";
 
+/* ── Camada visual do OpenBot ──────────────────────────────────────────────
+   Tokens `--openbot-*`, primitivas `.ui-*` e o shell, portados em
+   src/styles/openbot/. Vem antes da camada legada porque é dela que os
+   `--cb-*` tiram os valores. Aviso de origem e licença em
+   src/styles/openbot/NOTICE-OPENBOT.md.                                    */
+@import "./styles/openbot/openbot.css";
+
 /* ── Camada de design system ───────────────────────────────────────────────
-   tokens → ponte Tailwind → primitivas. Tudo abaixo desta linha é o tema
-   legado, mantido enquanto o shell antigo existir. Ver ADR em
-   docs/adr/0001-design-tokens.md.                                          */
+   tokens → ponte Tailwind → primitivas. Os `--cb-*` agora apontam para os
+   `--openbot-*` acima. Ver ADR em docs/adr/0001-design-tokens.md.          */
 @import "./styles/tokens.css";
 @import "./styles/theme.css";
 @import "./styles/base.css";
 @import "./styles/primitives.css";
+@import "./styles/ob-react.css";
+@import "./styles/agent-avatar.css";
+@import "./styles/window-controls-overlay.css";
+
+/* ── Fonte de UI ───────────────────────────────────────────────────────────
+   O OpenBot usa Inter via `@fontsource-variable/inter`; aqui ela vem do
+   Google Fonts (ver index.html), onde a família chama "Inter". O stack do
+   OpenBot cita "Inter Variable", então ele é reescrito com os dois nomes.
+   Terminal e código continuam em JetBrains Mono (--cb-font-mono).          */
+:root {
+  --openbot-font-sans:
+    -apple-system, BlinkMacSystemFont, "Inter Variable", "Inter", "Segoe UI",
+    "Noto Sans Arabic", sans-serif;
+}
 
 /* ── Base reset ───────────────────────────────────────────────── */
 *, *::before, *::after {
@@ -25,7 +45,9 @@ html, body, #root {
   overflow: hidden;
   background: var(--cb-bg-0);
   color: var(--cb-fg-1);
-  font-family: var(--cb-font-mono);
+  /* Inter no texto de UI; o mono fica para terminal e código, onde é pedido
+     explicitamente (--cb-font-mono / classe font-mono). */
+  font-family: var(--cb-font-ui);
 }
 
 /* A faixa de título (UpdateNotificationBanner) fica em fluxo acima do shell.
@@ -469,7 +491,9 @@ html, body, #root {
 }
 .xterm .xterm-viewport {
     /* On OS X this is required in order for the scroll bar to appear fully opaque */
-    background-color: #000;
+    /* O #000 original do xterm.css virava uma faixa preta ao lado do poço do
+       terminal, que agora é a folha recuada do OpenBot. */
+    background-color: var(--cb-bg-inset);
     overflow-y: scroll;
     cursor: default;
     position: absolute;
@@ -481,14 +505,15 @@ html, body, #root {
 
 /* O canvas do xterm usa o tema ativo, mas o viewport que fica por trás dele
    vem do CSS legado. Sem este override ele mantém #000 e vira uma faixa preta
-   quando há alguns pixels de sobra após um resize/fit no tema claro. */
+   quando há alguns pixels de sobra após um resize/fit no tema claro. Vem do
+   token para acompanhar o poço do terminal, hoje o do OpenBot. */
 :root.light .xterm,
 :root.light .xterm .xterm-viewport,
 :root.light .xterm .composition-view {
-    background-color: #ffffff;
+    background-color: var(--cb-bg-inset);
 }
 :root.light .xterm .composition-view {
-    color: #161616;
+    color: var(--cb-fg-0);
 }
 .xterm .xterm-screen {
     position: relative;
@@ -552,3 +577,4 @@ html, body, #root {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+

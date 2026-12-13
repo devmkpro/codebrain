@@ -7,6 +7,7 @@ import {
   installRecipes,
   type InstallRecipe,
 } from "../services/spawn/cli-registry";
+import { createInstaller, WINGET_TOOLS } from "../services/cli-installer";
 
 type InstallMethod = InstallRecipe;
 
@@ -74,44 +75,6 @@ function runInstallNpm(npmPath: string, pkg: string): Promise<{ ok: boolean; err
   });
 }
 
-function runInstallScript(cmd: string): Promise<{ ok: boolean; error?: string }> {
-  const { spawn } = require("node:child_process") as typeof import("node:child_process");
-  const TIMEOUT_MS = 120_000;
-
-  return new Promise((resolve) => {
-    const child = spawn(cmd, {
-      stdio: ["ignore", "pipe", "pipe"],
-      shell: true,
-    } as any);
-    let stderr = "";
-    let done = false;
-    child.stderr?.on("data", (d: Buffer) => {
-      stderr += d.toString();
-    });
-    const timer = setTimeout(() => {
-      if (done) return;
-      done = true;
-      try {
-        child.kill();
-      } catch {}
-      resolve({ ok: false, error: "Timeout: instalação demorou mais de 2 minutos." });
-    }, TIMEOUT_MS);
-    child.on("close", (code: number | null) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (code === 0) resolve({ ok: true });
-      else resolve({ ok: false, error: stderr.slice(-500) || `Script saiu com código ${code}` });
-    });
-    child.on("error", (err: Error) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      resolve({ ok: false, error: err.message });
-    });
-  });
-}
-
 export function registerCliHandlers(ctx: AppContext): void {
   ipcMain.handle("cli:detect", () => ctx.cliDetector.getAllAsync());
 
@@ -156,11 +119,15 @@ export function registerCliHandlers(ctx: AppContext): void {
   });
 
   // Generic: install any supported CLI by name
-  ipcMain.handle("cli:install-cli", async (_event, cli: string) => {
+  // `options.elevated` só vem depois da confirmação na interface ("O Windows vai
+  // pedir permissão de administrador…"); o main nunca eleva por conta própria.
+  const installer = createInstaller();
+  ipcMain.handle("cli:install-cli", async (_event, cli: string, options?: { elevated?: unknown }) => {
     const recipe = Object.hasOwn(CLI_INSTALL, cli) ? CLI_INSTALL[cli] : undefined;
     if (!recipe) return { ok: false, error: `CLI desconhecido: ${cli}` };
+    const elevated = options?.elevated === true;
 
-    let result: { ok: boolean; error?: string };
+    let result: { ok: boolean; error?: string; code?: string; needsAdmin?: boolean; elevated?: boolean };
 
     if (recipe.via === "npm") {
       const npmPath = findNpm();
@@ -176,7 +143,7 @@ export function registerCliHandlers(ctx: AppContext): void {
           error: `Sem instalador automático documentado para este sistema.${docs ? ` Veja ${docs}` : ""}`,
         };
       }
-      result = await runInstallScript(script);
+      result = await installer.installFromScript(getHarness(cli)?.label ?? cli, script, { elevated });
     }
 
     if (result.ok) {
@@ -185,9 +152,17 @@ export function registerCliHandlers(ctx: AppContext): void {
       return {
         ok: true,
         info: { name: cli, found: cliInfo?.found, path: cliInfo?.path, version: cliInfo?.version },
+        ...(result.elevated ? { elevated: true } : {}),
       };
     }
     return result;
+  });
+
+  // gh, glab, gcloud e aws pelo winget: escopo do usuário primeiro; `elevated`
+  // só depois da confirmação na interface.
+  ipcMain.handle("cli:install-tool", async (_event, tool: string, options?: { elevated?: unknown }) => {
+    if (typeof tool !== "string" || !Object.hasOwn(WINGET_TOOLS, tool)) return { ok: false, error: `Ferramenta desconhecida: ${String(tool)}` };
+    return installer.installTool(tool, { elevated: options?.elevated === true });
   });
 
   // Returns install info for a CLI (method + command shown to user)

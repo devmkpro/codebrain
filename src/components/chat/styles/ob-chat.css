@@ -1,0 +1,61 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+/* Mesma ordem de packages/ui/src/features/conversation/conversation.css (sem KaTeX).
+   side-panel.css e panel-layout.css vêm de src/styles/openbot/features (camada
+   global). Nomes de arquivo CSS precisam ser únicos em src/: o @import do
+   Tailwind descarta em silêncio o segundo arquivo com o mesmo nome. */
+@import "./layout.css";
+@import "./chat-backdrop.css";
+@import "./header-layout.css";
+@import "./file-preview.css";
+@import "./remote-desktop.css";
+@import "./browser-panel.css";
+@import "./agent-settings.css";
+@import "./agent-folders.css";
+@import "./routine-schedule.css";
+@import "./routine-calendar.css";
+@import "./chat-action-card.css";
+@import "./marketplace-suggestion.css";
+@import "./server-install-card.css";
+@import "./setting-link-card.css";
+@import "./backup-models.css";
+@import "./task-list.css";
+@import "./subagents.css";
+@import "./awaiting-replies.css";
+@import "./open-waits.css";
+@import "./pinned-messages.css";
+@import "./header-controls.css";
+@import "./timeline.css";
+@import "./scroll-rail.css";
+@import "./messages.css";
+@import "./agent-steps.css";
+@import "./trace-waterfall.css";
+@import "./agent-chat-empty.css";
+@import "./message-content.css";
+@import "./math.css";
+@import "./code-preview.css";
+@import "./chat-visual.css";
+@import "./composer.css";
+@import "./attachments.css";
+@import "./image-lightbox.css";
+@import "./queue.css";
+@import "./agent-tasks.css";
+@import "./agent-threads.css";
+@import "./side-question.css";
+@import "./voice.css";
+@import "./notices.css";
+@import "./context-usage.css";
+@import "./composer-stack.css";
+@import "./interaction-cards.css";
+@import "./media-approval.css";
+@import "./browser-takeover.css";
+@import "./feedback-card.css";
+@import "./question-prompt.css";
+@import "./ui-blocks.css";
+@import "./credits-hold.css";
+@import "./result-wave.css";
+@import "./surface-overrides.css";
+@import "./browser-previews.css";
+@import "./browser-dock.css";
+@import "./browser-full-view.css";
+@import "./agent-dock.css";

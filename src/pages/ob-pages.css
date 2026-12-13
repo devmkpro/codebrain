@@ -1,0 +1,784 @@
+/* Páginas Memória, Tarefas, Rotinas, Skills, Findings e o painel Spec.
+   Base: area-c.css (cb-ob-page, cb-ob-list), settings-panel.css
+   (settings-link-*), tasks-page.css e marketplace.css, todos portados do
+   OpenBot. Aqui só o que falta para estas telas. Nome único no grafo de
+   @import (ver src/styles/openbot/openbot.css). */
+
+.ob-page-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.ob-page-scroll {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.ob-page-frame {
+  display: grid;
+  width: min(100%, 760px);
+  align-content: start;
+  gap: var(--openbot-space-5, 20px);
+  margin-inline: auto;
+  padding: var(--openbot-space-6) var(--openbot-space-6) var(--openbot-space-8);
+}
+
+.ob-page-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.ob-page-toolbar > .ob-search {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.ob-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ob-search > svg {
+  position: absolute;
+  inset-inline-start: var(--openbot-space-2-5, 10px);
+  width: var(--openbot-icon-sm, 14px);
+  height: var(--openbot-icon-sm, 14px);
+  color: var(--openbot-text-muted);
+  pointer-events: none;
+}
+
+.ob-search > .ui-input {
+  width: 100%;
+  padding-inline-start: calc(var(--openbot-space-2-5, 10px) + var(--openbot-icon-sm, 14px) + var(--openbot-space-2));
+}
+
+.ob-project {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 280px;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-project > svg {
+  flex: none;
+  width: var(--openbot-icon-sm, 14px);
+  height: var(--openbot-icon-sm, 14px);
+  color: var(--openbot-text-muted);
+}
+
+.ob-project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+/* ── Estado vazio (padrão AgentMemoriesEmpty / TasksEmptyPitch) ────────── */
+
+.ob-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-10, 48px) var(--openbot-space-4) var(--openbot-space-8);
+  text-align: center;
+}
+
+.ob-empty-mark {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-control);
+  color: var(--openbot-accent-text, var(--openbot-text-secondary));
+}
+
+.ob-empty-mark > svg {
+  width: 26px;
+  height: 26px;
+}
+
+.ob-empty-title {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-xl, 18px);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.ob-empty-body {
+  max-width: 440px;
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+
+.ob-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-1);
+}
+
+.ob-state {
+  margin: 0;
+  padding: var(--openbot-space-4) var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  text-align: center;
+}
+
+.ob-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--openbot-danger) 40%, transparent);
+  border-radius: var(--openbot-radius-md);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-danger-text, var(--openbot-danger));
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-notice {
+  margin: 0;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+/* ── Linhas (settings-link do OpenBot, em lista de página) ────────────── */
+
+.ob-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--openbot-border-grouped, var(--openbot-border));
+  border-radius: var(--openbot-radius-grouped, var(--openbot-radius-card));
+  background: var(--openbot-bg-grouped);
+  list-style: none;
+}
+
+.ob-rows > li + li {
+  border-top: 1px solid var(--openbot-border-grouped, var(--openbot-border));
+}
+
+.ob-row.ui-button {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: 52px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  border-radius: 0;
+  padding: var(--openbot-space-2-5, 10px) var(--openbot-space-3);
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+.ob-row[aria-pressed="true"] {
+  background: var(--openbot-bg-control-active);
+}
+
+.ob-row-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control);
+  color: var(--openbot-text-secondary);
+}
+
+.ob-row-icon > svg {
+  width: var(--openbot-icon-sm, 14px);
+  height: var(--openbot-icon-sm, 14px);
+}
+
+.ob-row-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--openbot-space-0-5);
+}
+
+.ob-row-title {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-row-meta {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ob-row-trailing {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-row-trailing > svg {
+  width: var(--openbot-icon-sm, 14px);
+  height: var(--openbot-icon-sm, 14px);
+}
+
+.ob-group {
+  display: grid;
+  gap: var(--openbot-space-1-5);
+}
+
+.ob-group-title {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  margin: 0;
+  padding: 0 var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.ob-group-count {
+  font-weight: var(--openbot-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.ob-tone {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  white-space: nowrap;
+}
+
+.ob-tone::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.ob-tone[data-tone="danger"] {
+  color: var(--openbot-danger-text, var(--openbot-danger));
+}
+
+.ob-tone[data-tone="warning"] {
+  color: var(--openbot-warning-text, #d7a14a);
+}
+
+.ob-tone[data-tone="success"] {
+  color: var(--openbot-success-text, var(--openbot-success));
+}
+
+.ob-tone[data-tone="info"] {
+  color: var(--openbot-accent-text, var(--openbot-text-secondary));
+}
+
+.ob-tone[data-tone="muted"] {
+  color: var(--openbot-text-muted);
+}
+
+/* ── Painel de detalhe ───────────────────────────────────────────────── */
+
+.ob-detail {
+  display: grid;
+  gap: var(--openbot-space-5, 20px);
+}
+
+.ob-detail-text {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ob-detail-meta {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.ob-detail-section {
+  display: grid;
+  gap: var(--openbot-space-1);
+}
+
+.ob-detail-label {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.ob-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+}
+
+.ob-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-chip {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  min-height: 22px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  padding: 0 var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.ob-form {
+  display: grid;
+  gap: var(--openbot-space-3);
+}
+
+.ob-field {
+  display: grid;
+  min-width: 0;
+  gap: var(--openbot-space-1);
+}
+
+.ob-field > :is(.ui-input, .ui-native-select, .ui-textarea) {
+  width: 100%;
+  min-width: 0;
+}
+
+.ob-field-hint {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--openbot-space-2);
+}
+
+.ob-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--openbot-space-2);
+}
+
+/* ── Rotinas ─────────────────────────────────────────────────────────── */
+
+.ob-routine-card {
+  display: grid;
+  gap: var(--openbot-space-2);
+  border: 1px solid var(--openbot-border-grouped, var(--openbot-border));
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-grouped);
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+}
+
+.ob-routine-card[data-paused] {
+  opacity: 0.72;
+}
+
+.ob-routine-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.ob-routine-head > .ob-row-copy {
+  flex: 1;
+}
+
+.ob-routine-instruction {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.ob-routine-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-1) var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-routine-foot > .ob-detail-actions {
+  margin-inline-start: auto;
+}
+
+.ob-routine-history {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-routine-history summary {
+  cursor: pointer;
+}
+
+.ob-routine-history ul {
+  list-style: none;
+  padding: 0;
+  margin-block: var(--openbot-space-1) 0;
+}
+
+.ob-routine-history li {
+  display: flex;
+  gap: var(--openbot-space-3);
+  justify-content: space-between;
+  padding-block: var(--openbot-space-1);
+}
+
+.ob-segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1);
+}
+
+.ob-segmented > .ui-button[aria-pressed="true"] {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+}
+
+/* ── Findings (linhas da TasksPage com gravidade) ─────────────────────── */
+
+.findings-page .tasks-page-row.ui-button {
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+}
+
+.findings-severity {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--openbot-text-muted);
+}
+
+.findings-severity[data-severity="high"] {
+  background: var(--openbot-danger);
+}
+
+.findings-severity[data-severity="medium"] {
+  background: var(--openbot-warning, #d7a14a);
+}
+
+.findings-severity[data-severity="low"] {
+  background: var(--openbot-accent, #5855e5);
+}
+
+.ob-pages-page .tasks-page-column {
+  max-width: 44rem;
+}
+
+.ob-pages-page .tasks-page-scroll {
+  padding-top: var(--openbot-space-4);
+}
+
+.ob-pages-page .tasks-page-side {
+  border-inline-start: 1px solid var(--openbot-border);
+}
+
+.ob-pages-page .tasks-page-side .settings-panel {
+  position: relative;
+  width: 100%;
+  border-inline-start: 0;
+  animation: none;
+}
+
+/* Página com abas (SlidingTabs) acima da lista. */
+.ob-tabbed {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.ob-tabbed-tabs {
+  display: flex;
+  width: min(100%, 760px);
+  margin-inline: auto;
+  padding: var(--openbot-space-4) var(--openbot-space-6) 0;
+}
+
+.ob-page-frame[data-wide] {
+  width: min(100%, 1040px);
+}
+
+.ob-error-text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+}
+
+.ob-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ob-header-actions {
+  margin-inline-start: auto;
+}
+
+.cb-ob-page-topbar > .page-header {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.ob-page-toolbar > :is(.ui-native-select, .ui-button) {
+  flex: 0 0 auto;
+  width: auto;
+}
+
+/* Painel de detalhe das páginas: o SidePanel do OpenBot por cima da lista. */
+.ob-page-body > .settings-panel {
+  z-index: 20;
+  background-color: var(--openbot-bg-canvas, #1a1a1a) !important;
+  box-shadow: -12px 0 32px var(--openbot-shadow-dialog, rgba(0, 0, 0, 0.35));
+}
+
+.ob-pages-page > .cb-ob-page-topbar > .page-header {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.ob-pages-page > .cb-ob-page-topbar .ob-header-actions {
+  margin-inline-start: auto;
+}
+
+.settings-panel.ob-spec-panel {
+  z-index: 25;
+  background-color: var(--openbot-bg-canvas, #1a1a1a) !important;
+  box-shadow: -12px 0 32px var(--openbot-shadow-dialog, rgba(0, 0, 0, 0.35));
+}
+
+.ob-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  cursor: pointer;
+}
+
+/* Acessos: abas e busca na mesma faixa; linha com menu "…". */
+.ob-access-bar {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.ob-access-bar > .ob-search {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.ob-row-with-menu {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ob-row-with-menu > .ob-row {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline-end: calc(var(--openbot-space-3) + 32px);
+}
+
+.ob-row-with-menu > .ob-row-menu {
+  position: absolute;
+  inset-inline-end: var(--openbot-space-2);
+}
+
+.ob-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.ob-row.ui-button > .ob-row-avatar {
+  flex: none;
+}
+
+.ob-events-toggle.ui-button {
+  justify-self: start;
+  color: var(--openbot-text-muted);
+}
+
+.ob-details > summary {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  cursor: pointer;
+}
+
+.ob-details > pre {
+  margin-top: var(--openbot-space-2);
+}
+
+/* Painel de detalhe encaixado (SidePanel do OpenBot): empurra a lista em vez de cobrir. */
+.ob-page-body > .settings-panel {
+  position: relative;
+  inset: auto;
+  flex: 0 0 var(--settings-panel-width, 400px);
+  max-width: min(var(--settings-panel-width, 400px), 55%);
+  height: auto;
+  box-shadow: none;
+}
+
+.ob-page-body > .ob-page-scroll {
+  flex: 1 1 0;
+}
+
+.ob-row-icon > .ob-service-logo {
+  width: 16px;
+  height: 16px;
+  color: var(--openbot-text-primary);
+}
+
+.ob-page-body > .settings-panel {
+  flex-basis: clamp(300px, 38%, 400px);
+  max-width: clamp(300px, 38%, 400px);
+}
+
+.ob-page-body > .ob-page-scroll {
+  min-width: 320px;
+}
+
+/* Cartão de aprovação de acesso (C6.1). */
+.ob-approval-overlay {
+  z-index: calc(var(--openbot-layer-dialog-host, 1000) + 5);
+}
+
+.ob-approval.ui-dialog-content {
+  display: grid;
+  gap: var(--openbot-space-3);
+  width: min(460px, 100%);
+  padding: var(--openbot-space-5, 20px);
+}
+
+.ob-approval-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--openbot-space-3);
+}
+
+.ob-approval-head .ob-empty-title {
+  font-size: var(--openbot-text-lg);
+}
+
+.ob-approval-target {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  overflow-wrap: anywhere;
+}
+
+.ob-approval-target > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--openbot-text-muted);
+}
+
+.ob-approval-target code {
+  color: var(--openbot-text-secondary);
+  font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-approval-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--openbot-space-2);
+}
+
+.ob-audit {
+  display: grid;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ob-audit > li {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+/* Abas e busca dentro da coluna da lista: movem junto quando o painel abre. */
+.ob-page-frame > .ob-access-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.ob-page-frame > .ob-access-bar > .ob-search {
+  flex: 1 1 200px;
+  min-width: 0;
+}

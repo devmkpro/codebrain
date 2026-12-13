@@ -35,8 +35,13 @@ function missionForPane(config: any): string {
 
 /** Campos de identidade que o backend envia por pane:added e pane.onMeta. */
 const PANE_META_KEYS = [
+  "agent", "providerId", "model",
   "label", "taskType", "effort", "accountLabel", "accountId", "parentPaneId", "role",
   "handoffStatus", "evidence", "contractStatus", "awaitingInput",
+  // C2: o pane de um agente leva o id e o avatar do agente (squads, agentes salvos).
+  "agentId", "avatarSeed",
+  // Squads: a sidebar agrupa os panes do mesmo squad numa seção com o nome dele.
+  "squadId", "squadName",
 ] as const;
 
 function pickPaneMeta(source: any): Record<string, unknown> {
@@ -103,6 +108,7 @@ export const usePanesStore = create((set, get) => ({
       collapsed: false,
       title: kind === "browser" ? "browser" : kind === "office" ? "escritório" : config.agent ?? "shell",
       externallySpawned: config.externallySpawned,
+      ssh: config.ssh,
       activityId: config.activityId,
       session,
       lastLines: config.lastLines,
@@ -133,7 +139,8 @@ export const usePanesStore = create((set, get) => ({
           : insertWorkLeaf(existingLayout, missionPanes, newLeaf);
       return {
         panes: [...s.panes, pane],
-        activePaneId: pane.id,
+        // SSH is opened from the side panel and must keep the current chat selected.
+        activePaneId: pane.ssh === true || config.background === true ? s.activePaneId : pane.id,
         layouts: {
           ...s.layouts,
           [ws]: {

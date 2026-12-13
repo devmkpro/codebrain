@@ -4,11 +4,8 @@ import { useNavStore } from "../../stores/nav-store";
 import { useWorkspaceStore } from "../../stores/workspace-store";
 import "../../components/central/central.css";
 import { AccountsSection } from "../../components/central/AccountsSection";
-import { AccessVaultSection } from "../../components/central/AccessVaultSection";
 import { central, useResource } from "../../components/central/api";
-import { CatalogSection } from "../../components/central/CatalogSection";
 import { DiarySection } from "../../components/central/DiarySection";
-import { FindingsSection } from "../../components/central/FindingsSection";
 import { HarnessSection } from "../../components/central/HarnessSection";
 import { basename } from "../../components/central/logic";
 import { MediaSection } from "../../components/central/MediaSection";
@@ -19,13 +16,14 @@ import type { SectionId } from "../../components/central/types";
 const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "missao", label: "Missão" },
   { id: "tarefas", label: "Quem faz cada tarefa" },
-  { id: "catalogo", label: "Agentes e skills" },
   { id: "contas", label: "Contas e limites" },
-  { id: "findings", label: "Findings" },
   { id: "midia", label: "Mídia" },
-  { id: "acessos", label: "SSH e máquinas" },
   { id: "diario", label: "Diário GitLab" },
 ];
+
+/* Seções que saíram da Central para páginas próprias (FAZ TUDO 2):
+   o link antigo leva direto para a página nova. */
+const MOVED: Record<string, string> = { acessos: "/acessos", catalogo: "/skills", findings: "/findings" };
 
 function isSectionId(value: string | undefined): value is SectionId {
   return SECTIONS.some((section) => section.id === value);
@@ -54,6 +52,11 @@ function useWorkspaces() {
 
 export function CentralPage() {
   const { query } = useRouter();
+  // Acessos, Skills e Findings viraram páginas (src/pages, FAZ TUDO 2).
+  React.useEffect(() => {
+    const target = query.s ? MOVED[query.s] : undefined;
+    if (target) navigate(target, { replace: true });
+  }, [query.s]);
   const section: SectionId = isSectionId(query.s) ? query.s : "missao";
   const { workspace, paths, setChosen } = useWorkspaces();
   const tabRefs = React.useRef(new Map<SectionId, HTMLButtonElement>());
@@ -169,13 +172,8 @@ export function CentralPage() {
         >
           {section === "missao" && <MissionSection key={workspace} workspace={workspace} />}
           {section === "tarefas" && <HarnessSection key={workspace} workspace={workspace} />}
-          {section === "catalogo" && <CatalogSection key={workspace} workspace={workspace} />}
           {section === "contas" && <AccountsSection key={workspace} workspace={workspace} />}
-          {section === "findings" && (
-            <FindingsSection key={workspace} workspace={workspace} onChanged={stats.reload} />
-          )}
           {section === "midia" && <MediaSection key={workspace} workspace={workspace} />}
-          {section === "acessos" && <AccessVaultSection />}
           {section === "diario" && <DiarySection />}
         </main>
       </div>

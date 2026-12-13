@@ -1,5 +1,10 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+/* Marcação da lista de providers detectados do OpenBot (SetupProviderPicker,
+   classes provider-picker-*), aplicada às CLIs locais do Codebrain. */
 import React from "react";
-import { Badge, Button } from "../ui/primitives";
+import { RefreshCw, TerminalSquare } from "lucide-react";
+import { obButton } from "../../views/layout/ob";
+import "./first-run-flow.css";
 
 type Harness = { id: string; label: string; found: boolean; version?: string; verified: boolean };
 
@@ -46,15 +51,12 @@ export function HarnessDetection() {
   }, []);
 
   const installed = entries.filter((entry) => entry.found);
+  const ordered = [...installed, ...entries.filter((entry) => !entry.found)];
   return (
-    <section
-      className="px-4 py-3 border-b border-cb-line-0 bg-cb-bg-inset shrink-0"
-      aria-label="Harnesses locais"
-      aria-busy={loading}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="cb-label">harnesses locais</span>
-        <span className="text-xs text-cb-fg-2" role="status">
+    <section className="provider-picker provider-picker-standalone cb-harness-picker" aria-label="Harnesses locais" aria-busy={loading}>
+      <div className="provider-picker-heading">
+        <span className="provider-picker-label">Harnesses locais</span>
+        <span className="provider-picker-status" role="status">
           {loading
             ? "Detectando automaticamente…"
             : error
@@ -62,28 +64,48 @@ export function HarnessDetection() {
               : `${installed.length} de ${entries.length} detectados`}
         </span>
       </div>
-      {installed.length > 0 && (
-        <div className="flex flex-wrap gap-2 mt-2">
-          {installed.map((entry) => (
-            <Badge key={entry.id} tone={entry.verified ? "success" : "warn"} title={entry.version}>
-              {entry.label}
-              {entry.verified ? "" : " · experimental"}
-            </Badge>
+      {ordered.length > 0 && (
+        <div className="provider-picker-list">
+          {ordered.map((entry) => (
+            <div
+              key={entry.id}
+              className={`provider-picker-option${entry.found ? " provider-picker-option-runtime" : " provider-picker-option-unavailable"}`}
+            >
+              <div className="provider-picker-option-selection cb-harness-row">
+                <span className="cb-harness-dot" data-state={entry.found ? (entry.verified ? "ok" : "warn") : "off"} aria-hidden="true" />
+                <TerminalSquare className="provider-picker-logo cb-harness-logo" aria-hidden="true" />
+                <span className="provider-picker-identity">
+                  <span className="provider-picker-name">
+                    {entry.label}
+                    {entry.found && !entry.verified ? " · experimental" : ""}
+                  </span>
+                  {entry.found && entry.version && <span className="provider-picker-email">{entry.version}</span>}
+                </span>
+                <span className="provider-picker-state">
+                  <span
+                    className={`provider-picker-status ${entry.found ? (entry.verified ? "provider-picker-status-available" : "provider-picker-status-outdated") : ""}`}
+                  >
+                    {entry.found ? (entry.verified ? "Detectado" : "Experimental") : "Não instalado"}
+                  </span>
+                </span>
+              </div>
+            </div>
           ))}
         </div>
       )}
       {error ? (
-        <div className="flex items-center gap-2 mt-2">
-          <p className="text-xs text-cb-danger" role="alert">
+        <div className="provider-picker-footer">
+          <p className="provider-picker-hint cb-harness-error" role="alert">
             {error}
           </p>
-          <Button size="sm" onClick={() => refreshRef.current()}>
+          <button type="button" className={obButton("ghost", "xs", "provider-picker-refresh")} onClick={() => refreshRef.current()}>
+            <RefreshCw aria-hidden="true" width="14" height="14" />
             tentar novamente
-          </Button>
+          </button>
         </div>
       ) : (
         !loading && (
-          <p className="text-xs text-cb-fg-2 mt-1">
+          <p className="provider-picker-hint">
             {installed.length
               ? "Executável detectado; o login e os limites são conferidos pela própria CLI."
               : "Nenhum executável encontrado. Instale uma CLI e volte à janela; a detecção será refeita automaticamente."}

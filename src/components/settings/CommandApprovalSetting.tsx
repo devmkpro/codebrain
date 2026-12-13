@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { SettingRow, Toggle } from "../ui/primitives";
+import { useT } from "../../i18n";
+import { Switch } from "../ui/ob";
 
+/** Linha `.ui-item` das Configurações, no padrão do SettingsModal do OpenBot. */
 export function CommandApprovalSetting() {
+  const t = useT();
   const [always, setAlways] = useState(false);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -9,22 +12,30 @@ export function CommandApprovalSetting() {
     let mounted = true;
     window.codeBrainApp.appConfig.get().then(config => {
       if (mounted) setAlways(config.agentCommandApproval === undefined || config.agentCommandApproval === "always");
-    }).catch(() => { if (mounted) setError("Não foi possível ler a permissão de comandos."); })
+    }).catch(() => { if (mounted) setError(t("settings.command.readFailed")); })
       .finally(() => { if (mounted) setBusy(false); });
     return () => { mounted = false; };
-  }, []);
+  }, [t]);
   async function change(value: boolean) {
     setBusy(true); setError("");
     try {
       await window.codeBrainApp.appConfig.set({ agentCommandApproval: value ? "always" : "ask" });
       setAlways(value);
-    } catch { setError("Não foi possível salvar a permissão. Tente novamente."); }
+    } catch { setError(t("settings.command.saveFailed")); }
     finally { setBusy(false); }
   }
-  return <div>
-    <SettingRow label="Sempre permitir comandos dos agentes" description="Ligado por padrão. Não abre a confirmação a cada comando, em qualquer harness. Os comandos não têm sandbox do sistema operacional e podem acessar arquivos fora do projeto. Não recebem credenciais do cofre ou dos provedores pelo ambiente; as demais proteções continuam ativas.">
-      <Toggle aria-label="Sempre permitir comandos dos agentes" enabled={always} disabled={busy} onChange={change} />
-    </SettingRow>
-    {error ? <p role="alert" className="cb-help text-cb-danger">{error}</p> : null}
-  </div>;
+  return (
+    <>
+      <div className="ui-item settings-modal-row" data-size="default">
+        <div className="ui-item-content">
+          <strong className="ui-item-title">{t("settings.command.title")}</strong>
+          <span className="ui-item-description">{t("settings.command.description")}</span>
+        </div>
+        <div className="ui-item-actions">
+          <Switch aria-label={t("settings.command.title")} aria-checked={always} checked={always} disabled={busy} onCheckedChange={(value) => void change(value)} />
+        </div>
+      </div>
+      {error ? <p role="alert" className="cb-settings-note cb-login-error">{error}</p> : null}
+    </>
+  );
 }

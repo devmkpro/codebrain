@@ -13,6 +13,7 @@
  */
 import * as os from "node:os";
 import * as path from "node:path";
+import { folderAccessSupport, type FolderAccessSupport } from "./folder-access";
 
 export type NativeHarnessId = "openclaude" | "claude" | "codex" | "gemini" | "kimi" | "cursor" | "copilot";
 export type GenericHarnessId = "kiro" | "opencode" | "grok" | "antigravity" | "hermes" | "muse" | "commandcode";
@@ -213,6 +214,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     id: "copilot",
     label: "GitHub Copilot CLI",
     binaries: ["copilot"],
+    requireVersion: true,
     install: { via: "npm", pkg: "@github/copilot" },
     loginCommand: "copilot",
     capabilities: caps(["model", "systemPrompt", "mcp", "resume", "multiAccount", "skills"]),
@@ -322,8 +324,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
       win: psInstaller("irm https://antigravity.google/cli/install.ps1 | iex"),
       description: "Script oficial do Antigravity CLI",
     },
-    // Signs in through the browser on first run; there is no login subcommand.
-    loginCommand: "agy",
+    loginCommand: "agy acp --login",
     capabilities: caps(["model", "effort", "mcp", "resume", "skills", "skipPermissions"]),
     accountEnvVar: null,
     skillsDir: { project: ".agents/skills", user: "~/.gemini/antigravity-cli/skills" },
@@ -542,6 +543,8 @@ export interface HarnessView {
   capabilities: HarnessCapabilities;
   loginCommand: string | null;
   docsUrl: string;
+  /** O que o CLI consegue fazer com a política de pastas (C5). */
+  folderAccess: FolderAccessSupport;
 }
 
 /** Shape returned by the `cli:registry` IPC. */
@@ -559,6 +562,7 @@ export function buildRegistryView(detected: Record<string, DetectedCli | { path:
       capabilities: entry.verified ? { ...entry.capabilities } : caps([]),
       loginCommand: entry.loginCommand,
       docsUrl: entry.docsUrl,
+      folderAccess: folderAccessSupport(entry.id),
     };
   });
 }

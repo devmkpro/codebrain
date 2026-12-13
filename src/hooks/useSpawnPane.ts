@@ -57,6 +57,7 @@ export function useSpawnPane(activeWorkspace: string | undefined) {
       providerDefaultModels,
       explicit,
       favoriteAgent: favoritePane?.agent,
+      preferredProviderId: (() => { try { return localStorage.getItem('codebrain.preferredProvider'); } catch { return null; } })(),
     });
 
     const envKeys = Object.keys(target.env);

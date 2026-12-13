@@ -1,37 +1,15 @@
 import React from "react";
 import { CODEBRAIN_FILE_DRAG_TYPE } from "../session/SessionMap";
 
-import { usePanesStore } from "../../stores/panes-store";
 import { SessionMap } from "../session/SessionMap";
-import { FileTree } from "../files/FileTree";
-import { useEditorStore } from "../../stores/editor-store";
-import { Editor } from "../files/Editor";
 import { Grid } from "../layout/Grid";
 import { FloatingFileWindow } from "./FloatingFileWindow";
 import { RepositoryPreparation } from "./RepositoryPreparation";
 
-export function WorkspaceView({ workspacePath, view }) {
-  const addPane = usePanesStore(s => s.addPane);
+export function WorkspaceView({ workspacePath, view, chrome = "full" }: { workspacePath: string; view: any; chrome?: "full" | "panel" }) {
   const [floatingFiles, setFloatingFiles] = React.useState([]);
   const rootRef = React.useRef(null);
   const zRef = React.useRef(50);
-
-  // Panes spawned by MCP enter the same terminal-first workspace immediately.
-  React.useEffect(() => {
-    const unsub = window.codeBrainApp?.pty?.onPaneAdded?.((info: any) => {
-      if (!info?.paneId) return;
-      addPane({
-        id: info.paneId,
-        agent: info.agent || "openclaude",
-        cwd: info.cwd || workspacePath,
-        workspacePath,
-        providerId: info.providerId,
-        model: info.model,
-        externallySpawned: true,
-      });
-    });
-    return () => { unsub?.(); };
-  }, [addPane, workspacePath]);
 
   const bringFloatingFileToFront = React.useCallback(id => {
     const nextZ = ++zRef.current;
@@ -98,33 +76,15 @@ export function WorkspaceView({ workspacePath, view }) {
         </div>
       )}
 
-      {view?.kind === "files" && (
-        <div className="flex-1 min-h-0 flex">
-          <div style={{ width: 260, flexShrink: 0 }} className="h-full border-r border-cb-line-0">
-            <FileTree
-              workspacePath={workspacePath}
-              onFileClick={async relPath => {
-                const res = await window.codeBrainApp?.files?.read(workspacePath, relPath);
-                if (res?.ok && typeof res.content === "string") {
-                  useEditorStore.getState().open(workspacePath, relPath, res.content);
-                }
-              }}
-            />
-          </div>
-          <div className="flex-1 min-w-0">
-            <Editor />
-          </div>
+      {view?.kind !== "map" && (
+        <div className="flex flex-1 min-h-0">
+          <Grid workspacePath={workspacePath} chrome={chrome} />
         </div>
       )}
 
-      <div
-        className="flex-1 min-h-0"
-        style={{ display: view?.kind === "map" || view?.kind === "files" ? "none" : "flex" }}
-      >
-        <Grid workspacePath={workspacePath} />
-      </div>
-
-      <RepositoryPreparation workspacePath={workspacePath} showRecommendation={view?.kind !== "map" && view?.kind !== "files"} />
+      {chrome === "full" && (
+        <RepositoryPreparation workspacePath={workspacePath} showRecommendation={view?.kind !== "map"} />
+      )}
 
       {floatingFiles.map(file => (
         <FloatingFileWindow

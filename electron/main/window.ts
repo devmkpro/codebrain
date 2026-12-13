@@ -99,14 +99,25 @@ export function createWindow(): BrowserWindow {
       webviewTag: true,
     },
   });
-  keepWindowInWorkArea(win);
+  // Instâncias dev de agentes/QA (CODEBRAIN_DEV_OFFSCREEN=1) não podem aparecer
+  // nem roubar o foco de quem está usando o Codebrain instalado na mesma máquina.
+  const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
+  if (!devOffscreen) keepWindowInWorkArea(win);
 
   // Reset zoom level on load — zoom factor is controlled by renderer via IPC (app:set-zoom)
   win.webContents.once("did-finish-load", () => {
     win.webContents.setZoomLevel(0);
   });
 
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    if (devOffscreen) {
+      win.setSkipTaskbar(true);
+      win.setPosition(-32000, -32000);
+      win.showInactive();
+      return;
+    }
+    win.show();
+  });
 
   win.webContents.on("before-input-event", (event, input) => {
     if (input.type !== "keyDown") return;
@@ -225,5 +236,24 @@ export function createDetachedPaneWindow(paneId: string, workspacePath: string):
     });
   }
 
+  return win;
+}
+/** Separate view of an existing conversation; never takes ownership of its pane. */
+export function createChatWindow(paneId: string): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 560, height: 760, minWidth: 380, minHeight: 480,
+    backgroundColor: "#000000", titleBarStyle: "hidden", frame: false, show: false,
+    titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+    webPreferences: { preload: path.join(__dirname, "../preload/index.js"), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true },
+  });
+  const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
+  if (!devOffscreen) keepWindowInWorkArea(win);
+  win.once("ready-to-show", () => {
+    if (devOffscreen) { win.setSkipTaskbar(true); win.setPosition(-32000, -32000); win.showInactive(); }
+    else win.show();
+  });
+  if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
+    const url = new URL(process.env["ELECTRON_RENDERER_URL"]); url.searchParams.set("chatPane", paneId); void win.loadURL(url.toString());
+  } else void win.loadFile(path.join(__dirname, "../renderer/index.html"), { query: { chatPane: paneId } });
   return win;
 }

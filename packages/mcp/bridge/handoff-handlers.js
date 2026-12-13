@@ -1,6 +1,7 @@
 "use strict";
 
 const { paneIdentity, workspaceKey } = require("./session-handlers.js");
+const { deliverToAgent } = require("./agent-messages.js");
 
 // Never fall back to an arbitrary orchestrator in another project.
 function resolveHandoffDestination(ptyManager, opts, paneId) {
@@ -66,6 +67,10 @@ async function deliverHandoff(ptyManager, opts, queues, paneId, message) {
           reason: "destination_changed",
         };
       try {
+        if (typeof opts.deliverToAgent === "function") {
+          const via = await deliverToAgent(ptyManager, opts, destination, message);
+          return { paneId: destination, delivered: via !== "held", acknowledged: false, via, stored: true };
+        }
         ptyManager.writeSilent(destination, message, true);
         await new Promise((resolve) => setTimeout(resolve, 500));
         if (!ptyManager.hasPane(destination))

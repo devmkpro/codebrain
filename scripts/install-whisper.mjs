@@ -21,7 +21,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pipeline } from "node:stream/promises";
-import { createRequire } from "node:module";
+import { copyFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
 
 const PLATFORM = process.platform; // 'win32' | 'linux' | 'darwin'
 const IS_WIN = PLATFORM === "win32";
@@ -30,7 +31,22 @@ export function whisperHomeDir() {
   return path.join(os.homedir(), ".codebrain-app", "whisper");
 }
 
-const MODELS = ["tiny", "base", "small", "medium", "large-v3"];
+const MODEL_DIGESTS = {
+  tiny: "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21",
+  base: "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
+  small: "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b",
+  medium: "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208",
+  "large-v3": "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+};
+
+const WHISPER_RELEASE = "b5907";
+const WHISPER_ASSETS = {
+  "win32-x64": ["whisper-bin-x64.zip", "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b"],
+  "win32-ia32": ["whisper-bin-Win32.zip", "6758a64559eaf8a83e74b50040a234fb9a690c6e97190c1576216c90bbd8f7ec"],
+  "win32-arm64": ["whisper-bin-win-cpu-arm64.zip", "4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd"],
+  "linux-x64": ["whisper-bin-ubuntu-x64.tar.gz", "a6199027fe5b4239c84171d2bca4c0ff44ec86a515494d5a39b237b212d429bd"],
+  "linux-arm64": ["whisper-bin-ubuntu-arm64.tar.gz", "da2e86ac058e1db0281167355428665b82c0d92e4506d186a3894bec55ceefef"],
+};
 
 function log(onProgress, msg) {
   if (onProgress) onProgress(msg);
@@ -38,10 +54,11 @@ function log(onProgress, msg) {
 }
 
 /** Follow redirects and download a URL to a file. */
-async function download(url, destPath, onProgress, label) {
+async function download(url, destPath, digest, onProgress, label) {
+  const signal = AbortSignal.timeout(10 * 60_000);
   let current = url;
   for (let i = 0; i < 6; i++) {
-    const res = await fetch(current, { headers: { "User-Agent": "codebrain" }, redirect: "manual" });
+    const res = await fetch(current, { headers: { "User-Agent": "codebrain" }, redirect: "manual", signal });
     if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
       current = new URL(res.headers.get("location"), current).toString();
       continue;
@@ -51,11 +68,14 @@ async function download(url, destPath, onProgress, label) {
     let received = 0;
     let lastPct = -1;
     const reader = res.body;
-    const out = createWriteStream(destPath);
+    const partialPath = destPath + "." + randomUUID() + ".part";
+    const out = createWriteStream(partialPath, { flags: "wx" });
+    const hash = createHash("sha256");
     const ProgressStream = (await import("node:stream")).Transform;
     const tick = new ProgressStream({
       transform(chunk, _enc, cb) {
         received += chunk.length;
+        hash.update(chunk);
         if (total && onProgress) {
           const pct = Math.floor((received / total) * 100);
           if (pct !== lastPct && pct % 5 === 0) {
@@ -66,8 +86,14 @@ async function download(url, destPath, onProgress, label) {
         cb(null, chunk);
       },
     });
-    await pipeline(reader, tick, out);
-    return;
+    try {
+      await pipeline(reader, tick, out, { signal });
+      if (hash.digest("hex") !== digest) throw new Error(`Falha na verifica??o do download: ${label}`);
+      renameSync(partialPath, destPath);
+      return;
+    } finally {
+      await rm(partialPath, { force: true }).catch(() => {});
+    }
   }
   throw new Error(`muitos redirects: ${url}`);
 }
@@ -87,30 +113,11 @@ function commandExists(name) {
   }
 }
 
-/** Pick the right whisper.cpp release asset for the current OS/arch. */
-function pickWhisperAsset(assets) {
-  const arch = process.arch; // 'x64' | 'arm64'
-  const matchers = IS_WIN
-    ? [/win.*x64.*\.zip$/i, /bin-x64\.zip$/i, /win.*\.zip$/i]
-    : PLATFORM === "darwin"
-      ? [new RegExp(`(macos|darwin).*${arch === "arm64" ? "arm64" : "x64"}.*\\.(zip|tar\\.gz)$`, "i"), /(macos|darwin).*\.(zip|tar\.gz)$/i]
-      : [new RegExp(`(linux|ubuntu).*${arch === "arm64" ? "arm64" : "x64"}.*\\.(zip|tar\\.gz)$`, "i"), /(linux|ubuntu).*\.(zip|tar\.gz)$/i];
-  for (const re of matchers) {
-    const a = assets.find((x) => re.test(x.name));
-    if (a) return a;
-  }
-  return null;
-}
-
 function extractArchive(archivePath, destDir) {
   if (archivePath.endsWith(".zip")) {
     if (IS_WIN) {
-      const r = spawnSync(
-        "powershell",
-        ["-NoProfile", "-Command", `Expand-Archive -Path '${archivePath}' -DestinationPath '${destDir}' -Force`],
-        { encoding: "utf8", timeout: 120000 },
-      );
-      if (r.status !== 0) throw new Error("Expand-Archive falhou: " + (r.stderr || ""));
+      const r = spawnSync("tar.exe", ["-xf", archivePath, "-C", destDir], { encoding: "utf8", timeout: 120000, windowsHide: true });
+      if (r.status !== 0) throw new Error("Falha ao extrair Whisper: " + (r.stderr || ""));
     } else {
       const r = spawnSync("unzip", ["-o", archivePath, "-d", destDir], { encoding: "utf8", timeout: 120000 });
       if (r.status !== 0) throw new Error("unzip falhou (instale unzip): " + (r.stderr || ""));
@@ -124,10 +131,11 @@ function extractArchive(archivePath, destDir) {
 }
 
 function findWhisperBinary(dir) {
-  const names = IS_WIN
-    ? ["whisper-cli.exe", "main.exe", "whisper.exe"]
-    : ["whisper-cli", "main", "whisper"];
+  const extension = IS_WIN ? ".exe" : "";
+  const preferred = "whisper-whisper-cli" + extension;
+  const legacy = "whisper-cli" + extension;
   const stack = [dir];
+  let fallback = null;
   while (stack.length) {
     const d = stack.pop();
     let entries;
@@ -139,10 +147,11 @@ function findWhisperBinary(dir) {
     for (const e of entries) {
       const full = path.join(d, e.name);
       if (e.isDirectory()) stack.push(full);
-      else if (names.includes(e.name)) return full;
+      else if (e.name === preferred) return full;
+      else if (e.name === legacy) fallback ??= full;
     }
   }
-  return null;
+  return fallback;
 }
 
 /**
@@ -150,7 +159,7 @@ function findWhisperBinary(dir) {
  * onProgress(msg) is called with human-readable progress lines.
  */
 export async function installWhisper(opts = {}) {
-  const model = MODELS.includes(opts.model) ? opts.model : "small";
+  const model = Object.hasOwn(MODEL_DIGESTS, opts.model) ? opts.model : "small";
   const root = (opts.target && opts.target.trim()) || whisperHomeDir();
   const onProgress = opts.onProgress;
   const warnings = [];
@@ -165,61 +174,31 @@ export async function installWhisper(opts = {}) {
 
   // ---- 1) whisper.cpp binary ----
   const exeName = IS_WIN ? "whisper-cli.exe" : "whisper-cli";
-  let binary = path.join(binDir, exeName);
-  if (existsSync(binary)) {
-    log(onProgress, `[whisper.cpp] já instalado`);
-  } else {
+  let binary = opts.binary && existsSync(opts.binary) ? opts.binary : null;
+  binary ??= existsSync(path.join(binDir, exeName)) ? path.join(binDir, exeName) : commandExists(exeName);
+  if (!binary) {
+    const asset = WHISPER_ASSETS[`${PLATFORM}-${process.arch}`];
+    if (!asset) throw new Error("Whisper CLI n?o est? dispon?vel automaticamente nesta plataforma.");
+    const [name, digest] = asset;
+    const temp = await mkdtemp(path.join(binDir, "download-"));
     try {
-      log(onProgress, `[whisper.cpp] consultando release oficial...`);
-      const rel = await fetch("https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest", {
-        headers: { "User-Agent": "codebrain", accept: "application/vnd.github+json" },
-      }).then((r) => r.json());
-      const asset = pickWhisperAsset(rel.assets || []);
-      if (!asset) throw new Error("nenhum binário pré-compilado para este SO");
-      const archivePath = path.join(binDir, asset.name);
-      log(onProgress, `[whisper.cpp] baixando ${asset.name}...`);
-      await download(asset.browser_download_url, archivePath, onProgress, "whisper.cpp");
-      const tmp = await mkdtemp(path.join(os.tmpdir(), "cb-whisper-"));
-      extractArchive(archivePath, tmp);
-      const found = findWhisperBinary(tmp);
-      if (!found) throw new Error("binário não encontrado no zip");
-      // copy binary + sibling libs into binDir
+      const archivePath = path.join(temp, name);
+      log(onProgress, "[whisper.cpp] baixando…");
+      await download(`https://github.com/ggml-org/whisper.cpp/releases/download/${WHISPER_RELEASE}/${name}`, archivePath, digest, onProgress, "whisper.cpp");
+      extractArchive(archivePath, temp);
+      const found = findWhisperBinary(temp);
+      if (!found) throw new Error("O pacote Whisper n?o cont?m whisper-cli.");
       const srcDir = path.dirname(found);
-      for (const f of readdirSync(srcDir)) {
-        const ext = path.extname(f).toLowerCase();
-        if ([".exe", ".dll", ".so", ".dylib", ""].includes(ext) || f === path.basename(found)) {
-          try {
-            renameSync(path.join(srcDir, f), path.join(binDir, f));
-          } catch {
-            // cross-device fallback handled by copyFileSync
-            const { copyFileSync } = createRequire(import.meta.url)("node:fs");
-            copyFileSync(path.join(srcDir, f), path.join(binDir, f));
-          }
+      for (const file of readdirSync(srcDir)) {
+        if (file !== path.basename(found) && /\.(?:dll|so(?:\..*)?|dylib)$/i.test(file)) {
+          copyFileSync(path.join(srcDir, file), path.join(binDir, file));
         }
       }
-      if (!existsSync(binary)) {
-        const alt = findWhisperBinary(binDir);
-        if (alt) binary = alt;
-      }
-      if (!IS_WIN && existsSync(binary)) chmodSync(binary, 0o755);
-      await rm(archivePath, { force: true }).catch(() => {});
-      await rm(tmp, { recursive: true, force: true }).catch(() => {});
-      if (!existsSync(binary)) throw new Error("falha ao instalar whisper-cli");
-      log(onProgress, `[whisper.cpp] OK -> ${binary}`);
-    } catch (err) {
-      // On Linux, prebuilt binaries are often absent — guide to package manager.
-      const hint = IS_WIN
-        ? ""
-        : " Em Linux instale via: 'sudo apt install whisper.cpp' OU compile de github.com/ggml-org/whisper.cpp";
-      warnings.push(`whisper.cpp não instalado automaticamente: ${err.message}.${hint}`);
-      const onPath = commandExists("whisper-cli") || commandExists("whisper") || commandExists("main");
-      if (onPath) {
-        binary = onPath;
-        log(onProgress, `[whisper.cpp] usando binário do PATH: ${onPath}`);
-      } else {
-        log(onProgress, `[whisper.cpp] AVISO: ${err.message}${hint}`);
-        binary = null;
-      }
+      binary = path.join(binDir, exeName);
+      renameSync(found, binary);
+      if (!IS_WIN) chmodSync(binary, 0o755);
+    } finally {
+      await rm(temp, { recursive: true, force: true }).catch(() => {});
     }
   }
 
@@ -230,23 +209,11 @@ export async function installWhisper(opts = {}) {
   } else {
     log(onProgress, `[modelo] baixando ggml-${model}.bin (pode demorar)...`);
     const url = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${model}.bin`;
-    await download(url, modelFile, onProgress, "modelo");
+    await download(url, modelFile, MODEL_DIGESTS[model], onProgress, "modelo");
     log(onProgress, `[modelo] OK -> ${modelFile}`);
   }
 
-  // ---- 3) ffmpeg ----
   const ffmpeg = commandExists("ffmpeg");
-  if (ffmpeg) {
-    log(onProgress, `[ffmpeg] OK: ${ffmpeg}`);
-  } else {
-    const hint = IS_WIN
-      ? "Instale via: winget install Gyan.FFmpeg"
-      : PLATFORM === "darwin"
-        ? "Instale via: brew install ffmpeg"
-        : "Instale via: sudo apt install ffmpeg";
-    warnings.push(`ffmpeg não encontrado. ${hint}`);
-    log(onProgress, `[ffmpeg] AVISO: não encontrado. ${hint}`);
-  }
 
   log(onProgress, `==> Concluído.`);
   return { ok: true, binary, model: modelFile, ffmpeg: ffmpeg || null, target: root, warnings };

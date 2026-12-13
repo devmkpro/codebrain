@@ -16,6 +16,7 @@ export interface UsageWindow {
   tokens: number | null;
   resetsAt: number | null;
   source: "medido" | "estimado";
+  origin?: "provider" | "session";
 }
 
 export interface ClaudeUsageEntry {
@@ -136,7 +137,7 @@ export function buildClaudeWindows(
 }
 
 // O id da janela vem da duração: o plano pode trazer só a semanal em `primary`.
-function codexWindow(
+export function codexWindow(
   raw: any,
   fallback: WindowId,
   now: number,
@@ -152,7 +153,7 @@ function codexWindow(
     resetsAt = eventAt + raw.resets_in_seconds * 1000;
   // A janela já virou desde o último evento: o gasto registrado não vale mais.
   if (resetsAt !== null && resetsAt <= now) {
-    return { id, label: LABELS[id], usedPct: 0, tokens: null, resetsAt: null, source: "estimado" };
+    return { id, label: LABELS[id], usedPct: null, tokens: null, resetsAt: null, source: "estimado" };
   }
   return { id, label: LABELS[id], usedPct, tokens: null, resetsAt, source: "medido" };
 }

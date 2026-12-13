@@ -30,7 +30,7 @@ function createCronHandlers(opts) {
   let tickRunning = false;
 
   /**
-   * Fire a single cron job: spawn a pane with the job's task prompt.
+   * Open the session for a scheduled job.
    * Returns the paneId of the spawned pane, or null on failure.
    */
   async function fireJob({ job }) {
@@ -50,9 +50,6 @@ function createCronHandlers(opts) {
         return null;
       }
 
-      // Write the task prompt to the spawned pane
-      // Note: ptyManager is accessed through spawnPaneFn's closure
-      // The spawn function in mcp.ts already handles ptyManager.write
       return result.paneId;
     } catch (err) {
       process.stderr.write(`[cron] fireJob error: ${err.message}\n`);
@@ -64,38 +61,25 @@ function createCronHandlers(opts) {
    * Run one tick: scan all due jobs, fire them, advance nextFireAt.
    * Skip-if-stale: jobs overdue by >5min are skipped and advanced.
    */
-  async function tick() {
+  async function tick(now = Date.now()) {
     if (tickRunning) return; // prevent overlapping ticks
     tickRunning = true;
     try {
       const store = opts.memoryStore;
       if (!store?.getDueCronJobs) return;
 
-      const now = Date.now();
-      const dueJobs = store.getDueCronJobs();
+      const dueJobs = store.getDueCronJobs(now);
 
       for (const job of dueJobs) {
         if (shouldFireJob(job, now)) {
           process.stderr.write(`[cron] firing job "${job.name}" (id=${job.id})\n`);
-          let paneId = null;
-          let lastError;
-
-          try {
-            paneId = await fireJob({ job });
-          } catch (err) {
-            lastError = err instanceof Error ? err.message : String(err);
-            process.stderr.write(`[cron] job "${job.name}" fire error: ${lastError}\n`);
-          }
-
-          if (!paneId && !lastError) {
-            lastError = "spawn returned null";
-          }
-
+          const paneId = await fireJob({ job });
           const nextFireAt = nextCronAfter(job.schedule, now) || null;
-          store.markCronFired({
+          store.recordCronRun({
             id: job.id,
+            scheduledFor: job.next_fire_at,
             nextFireAt,
-            lastError,
+            status: paneId ? "started" : "failed",
           });
 
           try {
@@ -110,7 +94,7 @@ function createCronHandlers(opts) {
           const overdueMs = now - job.next_fire_at;
           process.stderr.write(`[cron] skipping stale job "${job.name}" (overdue ${Math.round(overdueMs / 1000)}s)\n`);
           const nextFireAt = nextCronAfter(job.schedule, now) || null;
-          store.markCronFired({ id: job.id, nextFireAt });
+          store.recordCronRun({ id: job.id, scheduledFor: job.next_fire_at, nextFireAt, status: "skipped" });
         }
       }
     } catch (err) {

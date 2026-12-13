@@ -16,6 +16,22 @@ function setup(agent, role = "worker", withMemory = true) {
 }
 
 describe("pane_write transport", () => {
+  it("submits complete inter-agent messages atomically without raw keystrokes", async () => {
+    const { api, pty } = setup("codex");
+    pty.submit = vi.fn();
+    expect(await api.messagePane("p", "first\r\nsecond", true)).toEqual({ ok: true });
+    expect(pty.submit).toHaveBeenCalledExactlyOnceWith("p", "first\nsecond");
+    expect(pty.writeSilent).not.toHaveBeenCalled();
+    expect(pty.write).not.toHaveBeenCalled();
+  });
+  it("submits task writes atomically to agent panes", async () => {
+    const { api, pty } = setup("codex", "worker", false);
+    pty.submit = vi.fn();
+    expect(await api.writePane("p", "tarefa breve", true, { fromPaneId: "owner" })).toEqual({ ok: true });
+    expect(pty.submit).toHaveBeenCalledExactlyOnceWith("p", "tarefa breve");
+    expect(pty.writeSilent).not.toHaveBeenCalled();
+    expect(pty.write).not.toHaveBeenCalled();
+  });
   it("sends explicit interactive input to the owned SSH process without bracketed paste", async () => {
     const { api, pty, opts } = setup("shell");
     Object.assign(opts.paneConfigs.get("p"), { shellBusy: null, sshHostId: "host-1" });

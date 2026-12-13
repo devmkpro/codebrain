@@ -5,6 +5,7 @@ const { clarifyBroadcastPayload } = require("./clarify-broadcast.js");
 const { describeEvidence, evaluateHandoff } = require("./contract.js");
 const { createSessionHandlers, paneIdentity } = require("./session-handlers.js");
 const { deliverHandoff } = require("./handoff-handlers.js");
+const { canDeliver, composeAgentMessage, deliverToAgent, teamActivity } = require("./agent-messages.js");
 const { paneSafety, shellWriteGuard, isGitDiffPager, isSystemctlPager, isShellInputRecovery } = require("./coordination/pane-safety.js");
 
 /**
@@ -513,6 +514,14 @@ function createPaneHandlers(ptyManager, opts) {
       // known agent runtime may receive natural-language task decorations.
       const agent = safety.agent;
       const isAgentPane = Boolean(agent && agent !== "shell" && agent !== "browser");
+      // Tarefa mandada por outro agente: fica na conversa dos dois, com remetente
+      // e estado da equipe, em vez de parecer digitada pelo usuário.
+      const sender = context.fromPaneId;
+      if (isAgentPane && submit && sender && sender !== paneId && !context.recorded && opts.agentActivity?.(sender)) {
+        const workspace = paneIdentity(opts, paneId)?.workspace || null;
+        const saved = opts.memoryStore?.saveAgentMessage?.({ fromPane: sender, toPane: paneId, content: text, type: "task", workspace });
+        if (saved?.ok !== false && saved) text = composeAgentMessage(ptyManager, opts, { from: sender, to: paneId, type: "task", content: text, workspace });
+      }
       // ── Code-level memory protocol enforcement ────────────────────────────
       // Prepend memory protocol instructions on the first write to each pane
       // and whenever a pane receives a new task after going idle.
@@ -585,6 +594,10 @@ function createPaneHandlers(ptyManager, opts) {
           ptyManager.write(paneId, text + (submit ? "\r" : ""));
           return { ok: true };
         }
+        if (isAgentPane && submit && canDeliver(ptyManager, opts)) {
+          const delivery = await deliverToAgent(ptyManager, opts, paneId, pasteText);
+          return opts.deliverToAgent ? { ok: true, delivery } : { ok: true };
+        }
         if (pagerQuit || controlInput) ptyManager.write(paneId, text);
         else ptyManager.writeSilent(paneId, pasteText, true);
         if (submit) {
@@ -628,6 +641,8 @@ function createPaneHandlers(ptyManager, opts) {
           role: roleMap.get(p.paneId) || "worker",
           label: paneLabels.get(p.paneId) || opts.paneConfigs?.get?.(p.paneId)?.label || p.agent,
         };
+        const activity = p.agent === "shell" || p.agent === "browser" ? undefined : opts.agentActivity?.(p.paneId);
+        if (activity) base.activity = activity;
         const paneConfig = opts.paneConfigs?.get?.(p.paneId);
         const safety = paneSafety(ptyManager, opts, p.paneId);
         base.ownerPaneId = safety.ownerPaneId;
@@ -655,6 +670,17 @@ function createPaneHandlers(ptyManager, opts) {
         } catch {}
         return base;
       });
+    },
+
+    /** Texto de uma mensagem entre agentes, com quem mandou e o que a equipe faz agora. */
+    composeAgentMessage(message) {
+      return composeAgentMessage(ptyManager, opts, message);
+    },
+
+    /** O que cada agente do projeto está fazendo neste momento. */
+    teamActivity({ callerPaneId, workspace } = {}) {
+      const scope = workspace || paneIdentity(opts, callerPaneId)?.workspace || opts.getCurrentWorkspacePath?.() || null;
+      return teamActivity(ptyManager, opts, { workspace: scope }).map((member) => (member.paneId === callerPaneId ? { ...member, you: true } : member));
     },
 
     async setRole(paneId, role, missionId) {
@@ -685,6 +711,12 @@ function createPaneHandlers(ptyManager, opts) {
         // Use bracketed paste so message formatting remains literal, then
         // submit with a separate CR after readline has processed the paste.
         const text = String(message).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+        // A single queued submission prevents concurrent messages from being
+        // merged before Enter, including for structured agent sessions.
+        if (submit && canDeliver(ptyManager, opts)) {
+          const delivery = await deliverToAgent(ptyManager, opts, paneId, text);
+          return opts.deliverToAgent ? { ok: true, delivery } : { ok: true };
+        }
         ptyManager.writeSilent(paneId, text, true);
         if (submit) {
           const delay = Math.min(1000, Math.max(150, 150 + text.length * 0.3));

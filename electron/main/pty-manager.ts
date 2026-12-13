@@ -12,6 +12,7 @@ import { buildPtyEnvironment } from "./pty-environment";
 import { waitForTerminalReady, type TerminalReadyOptions, type TerminalReadyResult } from "./services/terminal-prompt";
 import { getHarness, harnessAgentDefaults, harnessSearchPaths } from "./services/spawn/cli-registry";
 import { briefSummary, shellMetadata, type SpawnBrief, type ShellMetadata } from "./services/spawn/spawn-metadata";
+import type { AgentDeliveryMode, StructuredHandle, StructuredPaneIo } from "./services/chat/structured-pane";
 
 const IS_WIN = process.platform === "win32";
 
@@ -440,8 +441,9 @@ function prependWindowsRuntimePath(resolvedBinary: string): void {
   } catch {}
 }
 
-export function resolveCommand(agent: PaneAgent, extraArgs: string[] = []): { binary: string; args: string[]; fellBackToOpenClaude: boolean; unavailable: boolean } {
-  const defaults = AGENT_DEFAULTS[agent] ?? { binary: agent, args: [] };
+export function resolveCommand(agent: PaneAgent, extraArgs: string[] = [], mode: "session" | "command" = "session"): { binary: string; args: string[]; fellBackToOpenClaude: boolean; unavailable: boolean } {
+  const registered = AGENT_DEFAULTS[agent] ?? { binary: agent, args: [] };
+  const defaults = mode === "command" ? { binary: registered.binary, args: [] } : registered;
   const binary = defaults.binary;
 
   if (agent === "shell") {
@@ -567,6 +569,8 @@ interface PaneState {
   exitedAt?: number;
   shell?: ShellMetadata;
   initialDelivery?: { fingerprint: string; pending?: Promise<TerminalReadyResult>; attempted: boolean; result?: TerminalReadyResult };
+  /** C1.6: pane com transporte estruturado (sem TUI) no lugar do node-pty. */
+  structured?: StructuredHandle;
 }
 
 export class PtyManager extends EventEmitter {
@@ -652,7 +656,58 @@ export class PtyManager extends EventEmitter {
     return paneId;
   }
 
+  /**
+   * C1.6: registra um pane cujo CLI fala um protocolo estruturado (stream-json,
+   * app-server, ACP). Submit e escrita vão para o transporte; a saída é um
+   * registro legível; o ocioso sai no fim do turno, não por silêncio.
+   */
+  attachStructured(config: SpawnConfig, connect: (io: StructuredPaneIo) => StructuredHandle): string {
+    this.reapZombies();
+    const paneId = config.paneId;
+    if (!paneId) throw new Error("attachStructured exige paneId.");
+    const buffer = new OutputBuffer();
+    let handle: StructuredHandle | undefined;
+    const io: StructuredPaneIo = {
+      output: (data) => {
+        buffer.push(data);
+        this.emit("output", paneId, data);
+      },
+      idle: () => this.emit("idle", { paneId, idle: { lastOutput: buffer.readPlain(20) } }),
+      exit: (code) => {
+        const state = this.panes.get(paneId);
+        if (state && state.structured === handle) {
+          this.zombieBuffers.set(paneId, { buffer: state.buffer, exitedAt: Date.now() });
+          this.panes.delete(paneId);
+        }
+        this.emit("exit", paneId, code ?? 0);
+      },
+      event: (event) => this.emit("structured", paneId, event),
+    };
+    handle = connect(io);
+    const pty = { write: (data: string) => handle!.write(data), kill: () => handle!.kill(), resize: () => {}, get pid() { return handle!.pid; } };
+    this.panes.set(paneId, { pty, buffer, config: { ...config, cols: config.cols ?? DEFAULT_COLS, rows: config.rows ?? DEFAULT_ROWS }, paneId, structured: handle, shell: shellMetadata(config.agent, config.agent) });
+    return paneId;
+  }
+
+  /** Transporte estruturado do pane, quando houver (C1.6). */
+  structured(paneId: string): StructuredHandle | undefined {
+    return this.panes.get(paneId)?.structured;
+  }
+
+  updateStructuredRuntime(paneId: string, runtime: Partial<Pick<SpawnConfig, "agent" | "providerId" | "model" | "args">>): void {
+    const state = this.panes.get(paneId);
+    if (!state?.structured) return;
+    state.config = { ...state.config, ...runtime };
+    if (runtime.agent) {
+      state.config.session = undefined;
+      state.config.claudeSessionId = undefined;
+      state.shell = shellMetadata(runtime.agent, runtime.agent);
+    }
+  }
+
   write(paneId: string, data: string): void {
+    const structured = this.panes.get(paneId)?.structured;
+    if (structured) return structured.write(data);
     this.inputs.get(paneId)?.enqueue(data);
   }
 
@@ -660,11 +715,21 @@ export class PtyManager extends EventEmitter {
   submit(paneId: string, data: string): void {
     const state = this.panes.get(paneId);
     if (!state) throw new Error(`pane not found: ${paneId}`);
+    if (state.structured) return state.structured.submit(data);
     const normalized = data.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
     const input = this.inputs.get(paneId)!;
     // Give the TUI an event-loop turn to consume Paste before the Enter event.
     input.enqueue(`\x1b[200~${normalized}\x1b[201~`, 150);
     input.enqueue("\r");
+  }
+
+  /** Mensagem de outro agente: entra no turno em andamento em vez de esperar o fim dele. */
+  async deliver(paneId: string, data: string): Promise<AgentDeliveryMode> {
+    const structured = this.panes.get(paneId)?.structured;
+    if (structured?.deliver) return structured.deliver(data);
+    // O TUI dos CLIs já lê o que é digitado no meio do turno.
+    this.submit(paneId, data);
+    return "now";
   }
 
   /** Wait/retry observation only. A native paste/Enter is never retried automatically. */
@@ -675,6 +740,13 @@ export class PtyManager extends EventEmitter {
   ): Promise<TerminalReadyResult> {
     const state = this.panes.get(paneId);
     if (!state) return { ok: false, promptSubmitted: false, deliveryState: "not_submitted", waitedMs: 0, error: "O terminal encerrou antes de aceitar o prompt." };
+    if (state.structured) {
+      // Sem TUI não há prontidão a esperar: o transporte guarda o turno até a sessão abrir.
+      state.structured.submit(data);
+      const brief = state.config.spawnBrief;
+      if (brief) brief.delivery = { state: "submitted", promptSubmitted: true };
+      return { ok: true, promptSubmitted: true, deliveryState: "submitted", waitedMs: 0 } as TerminalReadyResult;
+    }
     const fingerprint = createHash("sha256").update(data).digest("hex");
     const previous = state.initialDelivery;
     if (previous?.fingerprint === fingerprint && previous.pending) return previous.pending;
@@ -746,7 +818,7 @@ export class PtyManager extends EventEmitter {
     if (!state) return;
     const data = text + "\r\n";
     state.buffer.push(data);
-    this.idleDetector.activity(paneId, state.buffer);
+    if (!state.structured) this.idleDetector.activity(paneId, state.buffer);
     this.emit("output", paneId, data);
   }
 

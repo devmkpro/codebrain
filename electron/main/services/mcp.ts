@@ -1,4 +1,14 @@
-import { ipcMain } from "electron";
+import { dialog, ipcMain } from "electron";
+import { createGlobalSecret } from "./protected-env-create";
+import { configureAgentAccess } from "./mcp-agent-access";
+import { configurationCatalog } from "./mcp-configuration-catalog";
+import { getAgentsService } from "../ipc/register-agents";
+import { scanAgentSkills } from "./agents/agent-skills";
+import { defaultDataDir } from "./agents/agents-store";
+import os from "node:os";
+import { getTeamLayoutService } from "../ipc/register-teams";
+import type { AgentCreateInput, AgentPatch } from "../../../src/types/agents";
+import type { TeamAction } from "../../../src/types/teams";
 import type { AppContext, McpServerInfo } from "../context";
 import { safeSend } from "../context";
 import { spawnPaneInternal, type SpawnPaneConfig } from "./pane-spawn";
@@ -12,7 +22,7 @@ import { sendBrowserCmd, saveScreenshot, saveScreenshotElement, getNetworkLog, g
 import { refreshAllWorkspaces, writeContextFiles } from "./workspace";
 import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
-import { accessVaultResult, getAccessVault } from "./access-vault-runtime";
+import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken } from "./access-vault-runtime";
 import { loginAwsSso } from "./ssm-tunnel";
 import type { AccessHostInput } from "../../../src/types/access-vault";
 
@@ -33,15 +43,51 @@ function buildMcpBridge(ctx: AppContext) {
 
   return {
     cdpClient,
+    configurationCatalog: () => configurationCatalog(ctx.cliDetector.getAll(), getEnhancedProviders(ctx)),
+    savedAgentsList: () => getAgentsService(ctx).list(),
+    savedAgentSkillsList: () => scanAgentSkills(os.homedir(), defaultDataDir()),
+    savedAgentCreate: (input: AgentCreateInput) => getAgentsService(ctx).create(input),
+    savedAgentUpdate: (id: string, patch: AgentPatch) => getAgentsService(ctx).update(id, patch),
+    teamLayoutGet: () => getTeamLayoutService(ctx).get(),
+    teamLayoutMutate: (action: TeamAction) => getTeamLayoutService(ctx).mutate(action),
+    configureAgentAccess: (request: Parameters<typeof configureAgentAccess>[1]) => configureAgentAccess({
+      getAgent: (id) => getAgentsService(ctx).get(id),
+      listHosts: () => getAccessVault(ctx).list({ source: "agent" }),
+      update: (id, patch) => getAgentsService(ctx).update(id, patch),
+      approve: async (detail) => {
+        if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
+        const result = await dialog.showMessageBox(ctx.mainWindow, { type: "warning", title: "Permitir acesso ao agente?", message: "Um agente pediu para alterar permissões.", detail, buttons: ["Cancelar", "Permitir"], defaultId: 0, cancelId: 0, noLink: true });
+        return result.response === 1;
+      },
+    }, request),
     runCommand: commands.runCommand,
     approveCommand: commands.approveCommand,
     disposeCommands: () => disposeCommands(ctx),
-    accessHostList: () => accessVaultResult(() => getAccessVault(ctx).list({ source: "agent" })),
+    // C6.1: com callerPaneId, cada host diz se já foi concedido a este agente; os outros pedem aprovação ao conectar.
+    accessHostList: (input?: { callerPaneId?: string }) =>
+      accessVaultResult(async () => {
+        const inventory = await getAccessVault(ctx).list({ source: "agent" });
+        const granted = await accessGrantsForPane(ctx, input?.callerPaneId);
+        return granted ? { ...inventory, hosts: inventory.hosts.map((host) => ({ ...host, grantedToYou: granted.includes(host.id) })) } : inventory;
+      }),
     accessHostSave: (input: AccessHostInput) => accessVaultResult(async () => ({ host: await getAccessVault(ctx).upsertHost(input, { source: "agent" }) })),
+    accessSecretList: () => accessVaultResult(async () => {
+      const names = ctx.configStore.getProtectedEnvironmentNames();
+      if (names === null || ctx.configStore.getPublic().globalEnvProtected !== true) throw new Error("Protected environment unavailable");
+      return { names: names.sort() };
+    }),
+    accessSecretCreate: (input: { name: string }) => accessVaultResult(() => createGlobalSecret(ctx, input.name)),
+    accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string }) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input)),
+    accessSecretCopyProtected: (input: { source: string; destination: string }) => accessVaultResult(() => copyGlobalSecret(ctx, input)),
+    accessSecretCompare: (input: { left: string; right: string }) => accessVaultResult(() => compareGlobalSecrets(ctx, input)),
+    accessSecretCheckGithub: (input: { name: string }) => accessVaultResult(() => checkGlobalGithubToken(ctx, input)),
     accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean }) => accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forceNew: input.newSession })),
     accessSshTunnelOpen: (input: { hostId: string; callerPaneId?: string; direction: "local" | "remote"; listenPort: number; targetPort: number }) => accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } })),
     accessAwsSsoLogin: (input: { profile: string }) => accessVaultResult(async () => { await loginAwsSso(input.profile); return {}; }),
     spawnPaneFn: (req: SpawnPaneConfig) => spawnPaneInternal(ctx, req),
+    // Conversa entre agentes: entra no turno em andamento, e cada um vê o que o outro faz.
+    deliverToAgent: (paneId: string, text: string) => ctx.chat ? ctx.chat.deliverFromAgent(paneId, text) : ctx.ptyManager.deliver(paneId, text),
+    agentActivity: (paneId: string) => ctx.chat?.activity(paneId),
     onPaneCreated: (info: { paneId: string; agent: string; cwd?: string; providerId?: string; model?: string; label?: string; taskType?: string; effort?: string; accountLabel?: string }) => {
       safeSend(ctx, "pane:added", info);
     },

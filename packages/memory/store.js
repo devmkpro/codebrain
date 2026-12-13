@@ -1858,18 +1858,33 @@ function createMemoryStore(dbPath) {
 
     /**
      * Create a kanban task.
-     * @param {{ title: string, description?: string, column?: string, priority?: string, assigned_to?: string, workspace?: string }} opts
+     * @param {{ title: string, description?: string, column?: string, priority?: string, assigned_to?: string, workspace?: string, mission_id?: string, local_owner_pid?: number }} opts
      */
-    createKanbanTask({ title, description = "", column = "inbox", priority = "normal", assigned_to, workspace, mission_id }) {
+    createKanbanTask({ title, description = "", column = "inbox", priority = "normal", assigned_to, workspace, mission_id, local_owner_pid }) {
       if (!title) return { ok: false, error: "title is required" };
       const validColumns = ["inbox", "assigned", "in_progress", "review", "done"];
       if (!validColumns.includes(column)) return { ok: false, error: `column must be one of: ${validColumns.join(", ")}` };
       const id = `ktask_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
       db.prepare(`
-        INSERT INTO kanban_tasks (id, title, description, column_name, priority, assigned_to, workspace, mission_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, title, description, column, priority, assigned_to || null, workspace || null, mission_id || null);
+        INSERT INTO kanban_tasks (id, title, description, column_name, priority, assigned_to, workspace, mission_id, local_owner_pid)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, title, description, column, priority, assigned_to || null, workspace || null, mission_id || null, local_owner_pid ?? null);
       return { ok: true, id, column };
+    },
+
+    listUnfinishedLocalTaskOwners() {
+      return db.prepare(`
+        SELECT DISTINCT local_owner_pid AS pid FROM kanban_tasks
+        WHERE local_owner_pid IS NOT NULL AND column_name IN ('assigned', 'in_progress')
+      `).all().map(({ pid }) => pid);
+    },
+
+    interruptUnfinishedLocalTasks(pid, taskResult) {
+      db.prepare(`
+        UPDATE kanban_tasks
+        SET column_name = 'done', result = ?, updated_at = unixepoch(), completed_at = unixepoch()
+        WHERE local_owner_pid = ? AND column_name IN ('assigned', 'in_progress')
+      `).run(taskResult, pid);
     },
 
     /**
@@ -3596,7 +3611,19 @@ function createMemoryStore(dbPath) {
       try {
         let sql = "SELECT * FROM cron_jobs WHERE 1=1";
         const params = [];
-        if (workspace) { sql += " AND workspace = ?"; params.push(workspace); }
+        if (workspace) {
+          const windowsPath = /^[a-z]:[\\/]/i.test(workspace) || /^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/.test(workspace);
+          if (windowsPath) {
+            sql += ` AND (
+              (substr(workspace, 2, 1) = ':' AND substr(workspace, 3, 1) IN ('/', char(92)))
+              OR substr(workspace, 1, 2) IN ('//', char(92) || char(92))
+            ) AND lower(rtrim(replace(workspace, char(92), '/'), '/')) = lower(?)`;
+            params.push(workspace.replace(/\\/g, "/").replace(/\/+$/, ""));
+          } else {
+            sql += " AND workspace = ?";
+            params.push(workspace);
+          }
+        }
         if (status) { sql += " AND status = ?"; params.push(status); }
         sql += " ORDER BY created_at DESC";
         const rows = db.prepare(sql).all(...params);
@@ -3674,9 +3701,8 @@ function createMemoryStore(dbPath) {
      * Get all active cron jobs that are due for firing.
      * Used by the tick loop.
      */
-    getDueCronJobs() {
+    getDueCronJobs(now = Date.now()) {
       try {
-        const now = Date.now();
         const rows = db.prepare(
           "SELECT * FROM cron_jobs WHERE status = 'active' AND next_fire_at IS NOT NULL AND next_fire_at <= ?"
         ).all(now);
@@ -3686,20 +3712,40 @@ function createMemoryStore(dbPath) {
       }
     },
 
-    /**
-     * Update a cron job after firing (advance next_fire_at, record last_fired_at, optionally set last_error).
-     * @param {{ id: string, nextFireAt?: number, lastError?: string }} opts
-     */
-    markCronFired({ id, nextFireAt, lastError }) {
-      if (!id) return;
-      try {
+    recordCronRun({ id, scheduledFor, nextFireAt, status }) {
+      db.transaction(() => {
+        const inserted = db.prepare(`
+          INSERT INTO cron_job_runs (job_id, scheduled_for, status)
+          SELECT id, ?, ? FROM cron_jobs WHERE id = ?
+          ON CONFLICT (job_id, scheduled_for) DO NOTHING
+        `).run(scheduledFor, status, id);
+        if (!inserted.changes) return;
+
         const now = Date.now();
+        if (status === "skipped") {
+          db.prepare(`
+            UPDATE cron_jobs SET next_fire_at = ?, updated_at = ? WHERE id = ? AND next_fire_at = ?
+          `).run(nextFireAt, now, id, scheduledFor);
+        } else {
+          db.prepare(`
+            UPDATE cron_jobs
+            SET last_fired_at = ?, next_fire_at = ?, last_error = ?, updated_at = ?
+            WHERE id = ? AND next_fire_at = ?
+          `).run(now, nextFireAt, status === "failed" ? "spawn returned null" : null, now, id, scheduledFor);
+        }
         db.prepare(`
-          UPDATE cron_jobs
-          SET last_fired_at = ?, next_fire_at = ?, last_error = ?, updated_at = ?
-          WHERE id = ?
-        `).run(now, nextFireAt || null, lastError || null, now, id);
-      } catch {}
+          DELETE FROM cron_job_runs
+          WHERE job_id = ? AND scheduled_for NOT IN (
+            SELECT scheduled_for FROM cron_job_runs WHERE job_id = ? ORDER BY scheduled_for DESC LIMIT 50
+          )
+        `).run(id, id);
+      })();
+    },
+
+    listRecentCronRuns(id) {
+      return db.prepare(`
+        SELECT scheduled_for, status FROM cron_job_runs WHERE job_id = ? ORDER BY scheduled_for DESC LIMIT 10
+      `).all(id);
     },
 
     // ── 4.3 Instruction File Hierarchy ─────────────────────────────────────

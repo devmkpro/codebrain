@@ -60,10 +60,10 @@ export const useRemoteBridgeStore = create<RemoteBridgeStore>((set, get) => ({
       if (result?.ok && result.data) {
         set({ status: result.data, error: null });
       } else {
-        set({ status: DEFAULT_STATUS });
+        set({ status: null, error: "status-unavailable" });
       }
     } catch (err) {
-      set({ error: String(err), status: DEFAULT_STATUS });
+      set({ error: "status-unavailable", status: null });
     }
   },
 

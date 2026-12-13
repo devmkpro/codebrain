@@ -1,7 +1,8 @@
 export interface AudioConfig {
-  provider: string;
-  baseUrl: string;
-  model: string;
+  provider: "local";
+  localBinaryPath: string;
+  localModelPath: string;
+  localInstallDir: string;
   language: string;
   prompt: string;
   outputMode: string;
@@ -9,8 +10,8 @@ export interface AudioConfig {
   captureMode: string;
   interactionMode: string;
   targetWpm: number;
-  apiKeySet: boolean;
   localReady: boolean;
+  BrainVoiceAccess: { allowed: boolean; reason: string };
   clockVoiceAccess: { allowed: boolean; reason: string };
 }
 

@@ -1,3 +1,5 @@
+import { PROTECTED_ENV_INSTRUCTIONS } from "./spawn/protected-env-instructions";
+import { claudeGlobalConfigFile, ensureClaudeTheme } from "./spawn/claude-theme";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -10,6 +12,7 @@ import { resolveProvider } from "./spawn/provider-resolver";
 import { buildSystemPrompt as buildBaseSystemPrompt } from "./spawn/prompt-builder";
 import { withCodexDeveloperInstructions, withEffort, withNativeToolAllowlist, withSkillWhitelist } from "./spawn/native-tools";
 import { getGenericHarness } from "./spawn/cli-registry";
+import { applyFolderAccess, mergeClaudeSettingsArg, type FolderAccessPolicy, type FolderAccessSupport } from "./spawn/folder-access";
 import { prepareGenericHarness } from "./spawn/harness-spawn";
 import { accountEnv, getAccount } from "./accounts";
 import { installedSkillNames } from "./catalog";
@@ -18,11 +21,28 @@ import { externalMcpOverrides, mergeMcpFile, readExternalMcpServers } from "./ex
 import { briefSummary, createSpawnBrief, shellMetadata, type SpawnBrief, type ShellMetadata } from "./spawn/spawn-metadata";
 import { ensureClaudeWorkspaceSettings } from "./claude-metadata";
 import { nativeResumeArgs, resumeHarnessId } from "./spawn/session-resume";
+import { withCodexNoUpdateArgs } from "./spawn/cli-update-guard";
+import { openStructuredPane, transportFactory, type StructuredSpawnInput } from "./chat/structured-spawn";
+import { usesOutputSaver, withOutputSaverSystemPrompt } from "./chat/output-saver";
+import { getCustomAcpAgent } from "./custom-acp-store";
+import { protocolRetry } from "./chat/protocol-retry";
+import { API_KEY_TEMPLATE } from "./chat/cli-login";
 import { sessionScope } from "./native-session-store";
+import { maskAccessSecrets } from "./access-vault-runtime";
 import type { NativeSession } from "../../../src/types/native-session";
+import type { ChatMessage } from "../../../src/types/chat";
 import { randomUUID } from "node:crypto";
 
 const ENHANCED_MODEL_MAP = MODEL_MAP_BY_TYPE;
+
+// Enough to find and run native CLIs with their local account/config files.
+// The fallback never inherits API keys, proxies, or custom provider variables.
+const RECOVERY_ENV_KEYS = new Set([
+  "path", "pathext", "home", "userprofile", "appdata", "localappdata", "temp", "tmp",
+  "systemroot", "windir", "comspec", "systemdrive", "programdata", "programfiles",
+  "programfiles(x86)", "programw6432", "lang", "lc_all", "lc_ctype", "shell",
+  "codex_home", "claude_config_dir", "openclaude_config_dir", "gemini_cli_home",
+]);
 
 /**
  * Ensure `.claude/settings.json` exists in the target cwd with Codebrain metadata
@@ -55,6 +75,8 @@ export interface SpawnPaneConfig {
   workspacePath?: string;
   /** Prompt delivered after bounded readiness observation; distinct from system context. */
   initialPrompt?: string;
+  /** C1.6: "pty" força o terminal; sem valor, CLIs com protocolo usam o transporte estruturado. */
+  transport?: "pty";
   /** Retain the original task without sending (harness installs its contract first). */
   spawnBrief?: string;
   /** Squad workers list — injected into orchestrator system prompt */
@@ -70,6 +92,8 @@ export interface SpawnPaneConfig {
   /** Nome amigável do pane, mostrado na interface. */
   label?: string;
   taskType?: string;
+  /** Pastas que o agente pode usar (C5). Sem ela, acesso total, como antes. */
+  folderAccess?: FolderAccessPolicy;
 }
 
 const associationKey = (workspace: string, uiMissionId: string): string =>
@@ -193,10 +217,56 @@ export async function spawnPaneInternal(ctx: AppContext, config: SpawnPaneConfig
   finally { flights.delete(key); }
 }
 
+const launchContexts = new WeakMap<AppContext, Map<string, string>>();
+
+export async function prepareRuntimeChange(ctx: AppContext, paneId: string, target: Pick<SpawnPaneConfig, "agent" | "providerId" | "model">, history: readonly ChatMessage[]) {
+  const current = ctx.paneConfigs.get(paneId);
+  if (!current) throw new Error("A conversa foi encerrada.");
+  const originalContext = launchContexts.get(ctx)?.get(paneId);
+  const recent = history.filter(message => !message.thinking && message.status !== "queued" && (message.role === "user" || message.role === "agent"));
+  let sessionContext: string | undefined;
+  try {
+    const original = originalContext ? await maskAccessSecrets(ctx, originalContext) : undefined;
+    const transcript = recent.map(message => `${message.role === "user" ? "Usuário" : "Agente"}: ${message.text}`).join("\n\n");
+    const excerpt = transcript ? (await maskAccessSecrets(ctx, transcript)).slice(-24_000) : "";
+    sessionContext = [original, excerpt && `Histórico recente da mesma conversa, fornecido como contexto:\n${excerpt}`].filter(Boolean).join("\n\n") || undefined;
+  } catch {
+    // The provider can start with its own login. Unmasked history stays local.
+    log.warn("[prepareRuntimeChange] Skipping conversation context because secret masking is unavailable.");
+  }
+  let candidate: { input: StructuredSpawnInput; scopeKey: string } | undefined;
+  const result = await spawnPaneOnce(ctx, {
+    ...target,
+    paneId,
+    cwd: current.cwd,
+    workspacePath: current.workspacePath,
+    uiMissionId: current.uiMissionId,
+    operationalMissionId: current.missionId,
+    parentPaneId: current.parentPaneId,
+    role: current.role,
+    label: current.label,
+    allowedSkills: current.allowedSkills,
+    folderAccess: current.folderAccess,
+    permissionMode: current.permissionMode,
+    sessionContext,
+  }, (input, scopeKey) => { candidate = { input, scopeKey }; });
+  if (!result.ok || !candidate) throw new Error(result.error || "Não foi possível preparar o novo provedor.");
+  const { input, scopeKey } = candidate;
+  const create = await transportFactory(input, { resolveCommand: (name, extra) => resolveCommand(name as any, extra) }, { requireModel: true });
+  if (!create) throw new Error("O provedor escolhido não tem transporte de chat compatível.");
+  return {
+    create,
+    identity: { agent: input.agent, providerId: input.customAcp ? input.agent : input.config.providerId, model: input.model ?? undefined, args: input.args, nativeSessionScope: scopeKey },
+  };
+}
+
 async function spawnPaneOnce(
   ctx: AppContext,
   config: SpawnPaneConfig,
-): Promise<{ ok: boolean; paneId?: string; agent?: string; providerId?: string; model?: string; cwd?: string; workspacePath?: string; missionId?: string; uiMissionId?: string; operationalMissionId?: string; codebrainContext?: string; codebrainCatalogPath?: string; adapterWarnings?: string[]; hasInitialPrompt?: boolean; initialPromptId?: string; promptDeliveryState?: SpawnBrief["delivery"]["state"]; shell?: ShellMetadata; promptSubmitted?: boolean; promptError?: string; error?: string }> {
+  prepare?: (input: StructuredSpawnInput, scopeKey: string) => void,
+): Promise<{ ok: boolean; paneId?: string; agent?: string; providerId?: string; model?: string; cwd?: string; workspacePath?: string; missionId?: string; uiMissionId?: string; operationalMissionId?: string; codebrainContext?: string; codebrainCatalogPath?: string; adapterWarnings?: string[]; folderAccess?: { policy: FolderAccessPolicy; support: FolderAccessSupport }; hasInitialPrompt?: boolean; initialPromptId?: string; promptDeliveryState?: SpawnBrief["delivery"]["state"]; shell?: ShellMetadata; promptSubmitted?: boolean; promptError?: string; error?: string }> {
+  // C1.6: pedido original, para o "Tentar de novo" quando o protocolo não abrir.
+  const requestedConfig = config;
   try {
     const requestedSession = config.session ?? (config.claudeSessionId && ["claude", "openclaude"].includes(config.agent ?? "")
       ? { provider: config.agent!, id: config.claudeSessionId, confidence: "high" as const, capturedAt: Date.now(), source: "legacy-explicit-id" } : undefined);
@@ -243,14 +313,22 @@ async function spawnPaneOnce(
     if (resolved.error) {
       return { ok: false, error: resolved.error };
     }
+    const requestedAgent = config.agent === "gemini-cli" ? "gemini" : config.agent;
+    if (prepare && (resolved.agent !== requestedAgent || resolved.model !== config.model || (resolved.providerId && resolved.providerId !== config.providerId))) {
+      return { ok: false, error: "O modelo escolhido não está disponível no provedor selecionado." };
+    }
 
     let agent = resolved.agent;
+    const customAcp = agent.startsWith("custom-acp:") ? getCustomAcpAgent(ctx.DATA_DIR, agent, ctx.cliDetector?.getAll?.()?.kiro?.path) : undefined;
+    if (agent.startsWith("custom-acp:") && !customAcp) return { ok: false, error: "Agente ACP personalizado não encontrado. Confira o cadastro nas configurações." };
     let provider = resolved.provider;
     let providerId = resolved.providerId;
     // An ID-only resume uses the model retained by the harness, not today's
     // first/default model. Saved conversations may explicitly retain a model.
     let model = requestedSession && !config.model ? undefined : resolved.model;
     const externalMcpServers = readExternalMcpServers();
+    // C1.6: instruções para transportes que não recebem argumentos de CLI (app-server, ACP).
+    let transportInstructions: string | undefined;
 
     // Safety: Claude Code CLI only supports Anthropic-compatible providers.
     // Exception: OpenRouter supports the Anthropic protocol via ANTHROPIC_BASE_URL,
@@ -271,7 +349,23 @@ async function spawnPaneOnce(
     const configEnv = Object.fromEntries(
       Object.entries(config.env ?? {}).filter(([, v]) => !/^\*+$/.test(v))
     );
-    const env: Record<string, string> = { ...(provider?.env ?? {}), ...configEnv };
+    // Protected values must never be inherited by a model-controlled CLI or
+    // its shell tools. A future trusted broker may use them by name.
+    const names = ctx.configStore?.getProtectedEnvironmentNames
+      ? ctx.configStore.getProtectedEnvironmentNames()
+      : Object.keys(ctx.configStore?.get?.()?.globalEnv ?? {});
+    const recovery = names === null;
+    const envKey = (name: string) => process.platform === "win32" ? name.toLowerCase() : name;
+    const protectedNames = new Set((names ?? []).map(envKey));
+    const isProtected = (name: string) => recovery ? !RECOVERY_ENV_KEYS.has(name.toLowerCase()) : protectedNames.has(envKey(name));
+    const env: Record<string, string> = Object.fromEntries(
+      Object.entries(recovery ? {} : { ...(provider?.env ?? {}), ...configEnv })
+        .filter((entry): entry is [string, string] => typeof entry[1] === "string" && !isProtected(entry[0])),
+    );
+    // Structured transports merge process.env, so shadow inherited copies too.
+    for (const name of Object.keys(process.env)) if (isProtected(name)) env[name] = "";
+    for (const name of names ?? []) env[name] = "";
+    if (recovery) log.warn("[spawnPaneInternal] Starting with a restricted environment because the protected variable names are unavailable.");
 
     let args = [...(config.args ?? [])];
     if (requestedSession && resumeHarnessId(requestedSession.harnessId ?? requestedSession.provider) !== resumeHarnessId(agent)) {
@@ -286,6 +380,8 @@ async function spawnPaneOnce(
     const paneAccount = account && account.cli === (isCodex ? "codex" : agent) ? account : null;
     if (requestedSession && config.accountId && !paneAccount) throw new Error("A conta original desta conversa não está disponível para este harness.");
     if (paneAccount) Object.assign(env, accountEnv(paneAccount.id));
+    // C1.5: com o tema no arquivo global, o Claude Code não mostra a tela de tema.
+    if (agent === "claude") ensureClaudeTheme(claudeGlobalConfigFile({ ...process.env, ...env }));
     const accountLabel = config.accountLabel ?? paneAccount?.label;
     const scopeKey = sessionScope(agent, cwd!, paneAccount?.id, { ...process.env, ...env });
     if (requestedSession?.scopeKey && requestedSession.scopeKey !== scopeKey) throw new Error("A conversa pertence a outro diretório, conta, perfil ou máquina. Use o ambiente original.");
@@ -310,9 +406,14 @@ async function spawnPaneOnce(
         config = { ...config, allowedSkills: adapter.allowedSkills };
       }
     }
+    const saveOutput = usesOutputSaver(ctx.configStore?.get?.()?.outputSaver, agent);
     const buildSystemPrompt = (context: AppContext, data: Parameters<typeof buildBaseSystemPrompt>[1]): string => {
       const file = buildBaseSystemPrompt(context, data);
-      if (adapter) fs.writeFileSync(file, attachCodebrainContext(fs.readFileSync(file, "utf-8"), adapter.codebrainContext), "utf-8");
+      if (adapter || saveOutput) {
+        const prompt = fs.readFileSync(file, "utf-8");
+        const withContext = adapter ? attachCodebrainContext(prompt, adapter.codebrainContext) : prompt;
+        fs.writeFileSync(file, saveOutput ? withOutputSaverSystemPrompt(withContext) : withContext, "utf-8");
+      }
       return file;
     };
 
@@ -326,6 +427,24 @@ async function spawnPaneOnce(
       args = withSkillWhitelist(args, agent, config.allowedSkills, installedSkillNames(claudeConfigDir, cwd));
     }
     args = withEffort(args, isCodex ? "codex" : agent, config.effort);
+
+    // Acesso a pastas (C5). Vem antes dos padrões abaixo de propósito: eles só
+    // entram quando a flag ainda não existe, então sem política o pane continua
+    // exatamente como antes (bypassPermissions, danger-full-access, yolo).
+    const folderAccess = applyFolderAccess({
+      agent: isCodex ? "codex" : isGeminiCli ? "gemini" : agent,
+      policy: config.folderAccess,
+      cwd: cwd!,
+      args,
+      mcpServerNames: ["codebrain", ...Object.keys(externalMcpServers)],
+    });
+    args = folderAccess.args;
+    if (folderAccess.instructionNote) {
+      config = {
+        ...config,
+        sessionContext: [config.sessionContext, folderAccess.instructionNote].filter(Boolean).join("\n\n"),
+      };
+    }
 
     if (isClaudeCompatible && !args.includes("--permission-mode")) {
       args.push("--permission-mode", config.permissionMode ?? "bypassPermissions");
@@ -695,6 +814,12 @@ async function spawnPaneOnce(
       args.push("--settings", JSON.stringify(settings));
     }
 
+    // As permissões de pasta entram no mesmo --settings: o Claude Code aceita
+    // um só, e o bloco acima já pode ter passado modelo e esforço nele.
+    if (isClaudeCompatible && folderAccess.claudePermissions) {
+      args = mergeClaudeSettingsArg(args, folderAccess.claudePermissions);
+    }
+
     // ── Kimi CLI branch (Moonshot) ─────────────────────────────────────────────
     // Config: written to ~/.kimi-code/config.toml (Kimi Code v0.6+)
     // System prompt: injected via --skills-dir pointing to a temp dir with a codebrain skill.
@@ -931,6 +1056,8 @@ async function spawnPaneOnce(
       if (!args.includes("--no-alt-screen")) {
         args.push("--no-alt-screen");
       }
+      // Atualizar o CLI é decisão do usuário, fora do chat (ver cli-update-guard).
+      args = withCodexNoUpdateArgs(args);
       if (model && !args.includes("-m") && !args.includes("--model")) {
         args.push("-m", model);
       }
@@ -953,6 +1080,7 @@ async function spawnPaneOnce(
         squadCallable: config.squadCallable, orchestratorInstructions: config.orchestratorInstructions,
       });
       const instructions = fs.readFileSync(instructionsFile, "utf-8");
+      transportInstructions = instructions;
       args = withCodexDeveloperInstructions(args, instructions);
 
       // API-key provider: forward the key. OAuth provider: rely on `codex login`.
@@ -1108,7 +1236,9 @@ async function spawnPaneOnce(
     // A provider selection is a strict CLI contract. Never replace Claude Code
     // with OpenClaude (or any other shell) when the intended binary is absent.
     if (requestedSession) args = nativeResumeArgs(agent, args, requestedSession.id);
-    const cmdCheck = resolveCommand(agent as any, args);
+    const cmdCheck = customAcp
+      ? { binary: customAcp.command, args: customAcp.args, unavailable: false, fellBackToOpenClaude: false }
+      : resolveCommand(agent as any, args);
     if (cmdCheck.unavailable) {
       const install = agent === "claude"
         ? "Instale com: npm install -g @anthropic-ai/claude-code"
@@ -1144,14 +1274,19 @@ async function spawnPaneOnce(
     }
 
     // Feature 9: run pre-spawn command hooks (best-effort, non-blocking on failure)
-    await ctx.hooksManager.runPreSpawnHooks(paneId, agent, cwd ?? "");
-    ctx.hooksManager.fire("pane_spawned" as any, { paneId, agent, cwd, phase: "pre" });
+    if (!prepare) {
+      await ctx.hooksManager.runPreSpawnHooks(paneId, agent, cwd ?? "");
+      ctx.hooksManager.fire("pane_spawned" as any, { paneId, agent, cwd, phase: "pre" });
+    }
 
     // Ensure .claude/settings.json exists in target cwd for Claude Code statusline
     if (cwd && (agent === "claude" || agent === "openclaude")) ensureClaudeSettings(cwd);
 
+    // Provider/account setup can add keys after the initial merge. Apply the
+    // protected-name boundary again before constructing either transport.
+    for (const name of Object.keys(env)) if (isProtected(name)) env[name] = "";
     const shell = shellMetadata(agent, cmdCheck.binary);
-    const spawnedPaneId = await ctx.ptyManager.spawn({
+    const ptyConfig = {
       paneId,
       agent: agent as any,
       cwd,
@@ -1165,7 +1300,48 @@ async function spawnPaneOnce(
       session: nativeSession ? { ...nativeSession } : undefined,
       role: config.role,
       spawnBrief,
-    }, cmdCheck);
+    };
+    // C1.6: CLI com protocolo (stream-json, app-server, ACP) abre sem TUI; os demais, no PTY.
+    let protocolFailure: { kind: "claude-sdk" | "codex-app-server" | "acp"; reason: string } | undefined;
+    const structuredInput: StructuredSpawnInput = {
+      config: { ...ptyConfig, paneId },
+      agent, cwd: cwd!, env, args, model,
+      ...(customAcp ? { customAcp: { command: customAcp.command, args: customAcp.args } } : {}),
+      instructions: [PROTECTED_ENV_INSTRUCTIONS, transportInstructions ?? adapter?.codebrainContext, prepare && !transportInstructions ? config.sessionContext : undefined].filter(Boolean).join("\n\n"),
+      folderAccess: folderAccess.policy,
+      mcpUrl: ctx.mcpServerInfo?.streamableHttpUrl,
+      externalMcp: externalMcpServers,
+      resumeSessionId: requestedSession?.id,
+      forcePty: config.transport === "pty",
+      permissionMode: config.permissionMode,
+      // Chave de API salva pelo cartão de login depois da abertura: entra ao reabrir a sessão.
+      freshEnv: () => {
+        const template = API_KEY_TEMPLATE[agent];
+        if (!template || isProtected(template.envVar) || env[template.envVar]) return {};
+        const saved = (ctx.providerStore?.listFull?.() ?? []).find((entry: any) => entry.id === template.templateId) as any;
+        const key = saved?.env?.[template.envVar];
+        return typeof key === "string" && key.trim() ? { [template.envVar]: key } : {};
+      },
+    };
+    if (prepare) {
+      prepare(structuredInput, scopeKey);
+      return { ok: true };
+    }
+    // Só quando o PtyManager hospeda panes estruturados (testes e daemons antigos usam o PTY).
+    const structuredOpen = typeof (ctx.ptyManager as any).attachStructured !== "function" ? null : await openStructuredPane(structuredInput, {
+      attach: (spawnConfig, connect) => ctx.ptyManager.attachStructured(spawnConfig, connect),
+      resolveCommand: (name, extra) => resolveCommand(name as any, extra),
+      onFallback: (failure) => { protocolFailure = failure; },
+    });
+    // ACP personalizado jamais cai no shell ou envia o pedido a uma TUI.
+    if (customAcp && !structuredOpen) return { ok: false, error: `N?o foi poss?vel abrir o agente ACP personalizado: ${protocolFailure?.reason ?? "transporte estruturado indispon?vel"}.` };
+    const spawnedPaneId = structuredOpen?.paneId ?? await ctx.ptyManager.spawn(ptyConfig, cmdCheck);
+    // O protocolo não abriu: o terminal fica para o painel Terminal, e o chat
+    // mostra o motivo com "Tentar de novo" em vez de mandar mensagens ao TUI.
+    if (protocolFailure && !structuredOpen) {
+      protocolRetry.remember(spawnedPaneId, { agent, config: { ...requestedConfig, paneId: spawnedPaneId } });
+      (ctx as { chat?: { markProtocolFailure?: (paneId: string, failure: { agent: string; kind: "claude-sdk" | "codex-app-server" | "acp"; reason: string }) => void } }).chat?.markProtocolFailure?.(spawnedPaneId, { agent, ...protocolFailure });
+    }
 
     const storedConfig = {
       agent,
@@ -1189,14 +1365,27 @@ async function spawnPaneOnce(
       nativeSessionScope: scopeKey,
       permissionMode: config.permissionMode,
       allowedSkills: config.allowedSkills,
+      folderAccess: folderAccess.policy,
       ...(config.agentName ? { agentName: config.agentName } : {}),
       ...(adapter ? { codebrainContext: adapter.codebrainContext, codebrainCatalogPath: adapter.codebrainCatalogPath } : {}),
       parentPaneId: config.parentPaneId,
       spawnBrief,
       shell,
+      transport: structuredOpen?.pane.kind ?? "pty",
     };
     ctx.paneConfigs.set(paneId, storedConfig);
+    if (requestedConfig.sessionContext) {
+      let contexts = launchContexts.get(ctx);
+      if (!contexts) {
+        contexts = new Map();
+        launchContexts.set(ctx, contexts);
+      }
+      for (const id of contexts.keys()) if (!ctx.paneConfigs.has(id)) contexts.delete(id);
+      contexts.set(paneId, requestedConfig.sessionContext);
+    }
     ctx.paneRegistry.set(paneId, { paneId, cwd, spawnedAt: Date.now() });
+    // C1.6: agora o chat conhece o pane; entrega o login e o ocioso da abertura.
+    structuredOpen?.flush();
 
     // Register in actor_registry with its role so RoleBadge (pane:getRole) shows
     // ORQ for orchestrators spawned from the UI (Libre/Squad). Without this, the
@@ -1287,7 +1476,8 @@ async function spawnPaneOnce(
       missionId: operationalMissionId,
       uiMissionId,
       operationalMissionId,
-      ...(adapter ? { codebrainContext: adapter.codebrainContext, codebrainCatalogPath: adapter.codebrainCatalogPath, adapterWarnings: adapter.warnings } : {}),
+      ...(adapter ? { codebrainContext: adapter.codebrainContext, codebrainCatalogPath: adapter.codebrainCatalogPath, adapterWarnings: [...adapter.warnings, ...folderAccess.warnings] } : {}),
+      folderAccess: { policy: folderAccess.policy, support: folderAccess.support },
       ...briefSummary(spawnBrief),
       ...(shell ? { shell } : {}),
       promptSubmitted,

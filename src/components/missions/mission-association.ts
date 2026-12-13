@@ -1,6 +1,7 @@
 import type { PtyInfo } from "../../types/electron";
 import { useMissionsStore } from "../../stores/missions-store";
 import { usePanesStore } from "../../stores/panes-store";
+import { isOpeningSavedAgent } from "../agents/agent-launch";
 
 export type MissionPaneInfo = Partial<PtyInfo> & {
   paneId: string;
@@ -69,7 +70,7 @@ export function ingestMissionPane(info: MissionPaneInfo): void {
   // missionId no objeto; addPane sozinho retorna cedo e perde a reconciliação.
   const targetMission = mission?.id;
   delete config.missionId;
-  if (!existing) panes.addPane({ ...config, ...(targetMission ? { missionId: targetMission } : {}) });
+  if (!existing) panes.addPane({ ...config, background: isOpeningSavedAgent(info.paneId), ...(targetMission ? { missionId: targetMission } : {}) });
   panes.updatePane(info.paneId, config);
   if (targetMission && existing?.missionId !== targetMission) panes.updatePaneMission(info.paneId, targetMission);
 }

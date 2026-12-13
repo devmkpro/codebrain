@@ -9,8 +9,14 @@ function createAccessHandlers(opts = {}) {
     catch { return { ok: false, code: "VAULT_OPERATION_FAILED", error: "Não foi possível concluir a operação segura de acesso." }; }
   }
   return {
-    accessHostList: () => invoke("accessHostList"),
+    accessHostList: (input) => invoke("accessHostList", input),
     accessHostSave: (input) => invoke("accessHostSave", input),
+    accessSecretList: (input) => invoke("accessSecretList", input),
+    accessSecretCreate: (input) => invoke("accessSecretCreate", input),
+    accessSecretCopyEnv: (input) => invoke("accessSecretCopyEnv", input),
+    accessSecretCopyProtected: (input) => invoke("accessSecretCopyProtected", input),
+    accessSecretCompare: (input) => invoke("accessSecretCompare", input),
+    accessSecretCheckGithub: (input) => invoke("accessSecretCheckGithub", input),
     accessSshOpen: (input) => invoke("accessSshOpen", input),
     accessSshTunnelOpen: (input) => invoke("accessSshTunnelOpen", input),
     accessAwsSsoLogin: (input) => invoke("accessAwsSsoLogin", input),

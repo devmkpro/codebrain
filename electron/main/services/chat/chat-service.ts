@@ -1,0 +1,1037 @@
+/**
+ * Chat com o agente (contrato C1 em contracts.md).
+ *
+ * C1.6: CLIs com protocolo (stream-json, app-server, ACP) chegam por
+ * onStructured com eventos tipados: texto em stream, passos, aprovações,
+ * login e fim de turno. Sem tela de TUI para ler.
+ *
+ * Enviar continua sendo o mesmo submit do PTY. Receber lê a sessão nativa do
+ * CLI; sem ela, usa as respostas que o rastreador de turnos já grava no mailbox
+ * a partir do PTY limpo de ANSI. A fila segura mensagens enquanto o agente
+ * trabalha e entrega uma por vez quando ele fica ocioso.
+ */
+import type {
+  ChatApprovalRequest,
+  ChatStep,
+  ChatTransportKind,
+  CliLoginSession,
+  ChatAgentState,
+  ChatAgentStatus,
+  ChatAwaitingReply,
+  ChatCliPrompt,
+  ChatLoginAction,
+  ChatPromptAction,
+  ChatProtocolFailure,
+  ChatLoginRequired,
+  ChatMessage,
+  ChatQueuedMessage,
+  ChatQuote,
+  ChatSendResult,
+  ChatTranscriptKind,
+} from "../../../../src/types/chat";
+import { chatCapabilities, interruptKeys } from "./capabilities";
+import { appendScreenTail, cursorOptionIndex, describeCliPrompt, describeLoginScreen, detectCliPrompt, detectLoginScreen, isPressEnterPrompt, stripCliNoise, themeMenu } from "./cli-screens";
+import { parseTranscript, TranscriptReader } from "./transcript";
+import { quoteOf, readUserMessage, withQuote } from "./message-format";
+import type { AgentDeliveryMode } from "./structured-pane";
+import type { TransportEvent } from "./transports/types";
+
+export const MAX_CHAT_TEXT = 20_000;
+const UPDATE_THROTTLE_MS = 1_500;
+const WORKING_OUTPUT_CHARS = 400;
+const SENT_ECHO_WINDOW_MS = 5 * 60_000;
+const OPERATOR = "operator";
+const AUTO_ENTER_COOLDOWN_MS = 3_000;
+const LOGIN_TAIL_CHARS = 1_500;
+const LOGIN_WATCH_AFTER_SEND_MS = 30_000;
+/** Texto de reserva; o LoginCard traduz (cliLogin.option.account). */
+export const STRUCTURED_LOGIN_OPTION = "Sign in with your account";
+/** Tela de tema: espera esta janela pela mudança antes de reenviar (uma vez) ou devolver ao usuário. */
+export const THEME_RETRY_MS = 5_000;
+const THEME_MAX_ENTERS = 2;
+
+const CLI_NAMES: Record<string, string> = {
+  claude: "Claude Code", openclaude: "OpenClaude", codex: "Codex", gemini: "Gemini CLI", "gemini-cli": "Gemini CLI",
+  kimi: "Kimi", copilot: "GitHub Copilot", kiro: "Kiro", cursor: "Cursor", antigravity: "Antigravity", grok: "Grok", hermes: "Hermes", shell: "Terminal",
+};
+
+export function cliName(agent: string | undefined): string {
+  return (agent && CLI_NAMES[agent]) || agent || "Agente";
+}
+
+export interface MailboxRow {
+  id: string;
+  from_pane: string;
+  to_pane: string;
+  content: string;
+  type: string;
+  parent_id?: string | null;
+  workspace?: string | null;
+  created_at: number;
+}
+
+export interface ChatPaneInfo {
+  agent: string;
+  cwd: string;
+  workspacePath?: string;
+  name?: string;
+}
+
+export interface ChatDeps {
+  submit: (paneId: string, text: string) => void;
+  /** Mensagem de outro agente: entra no turno em andamento. Sem ela, usa `submit`. */
+  deliver?: (paneId: string, text: string) => Promise<AgentDeliveryMode>;
+  isAlive: (paneId: string) => boolean;
+  pane: (paneId: string) => ChatPaneInfo | undefined;
+  livePaneIds: () => string[];
+  /** Arquivo da sessão nativa legível deste pane, quando houver. */
+  transcriptFile: (paneId: string) => string | undefined;
+  readEntries?: (file: string) => unknown[];
+  saveMessage?: (row: { fromPane: string; toPane: string; content: string; type: string; parentId?: string; workspace?: string }) => { ok: boolean; id?: string; error?: string } | undefined;
+  conversation?: (args: { paneId: string; limit: number }) => { ok: boolean; messages?: MailboxRow[] } | undefined;
+  /** Abre o turno no rastreador do PTY, para o fallback sem sessão nativa. */
+  beginTurn?: (args: { paneId: string; parentId?: string; workspace?: string }) => void;
+  emitUpdated: (paneId: string) => void;
+  emitState: (state: ChatAgentState) => void;
+  /** Tecla Enter no PTY, sem colar texto ("Press Enter to continue"). */
+  pressEnter?: (paneId: string) => void;
+  /** Escreve teclas cruas no PTY (interromper o turno). */
+  writeKeys?: (paneId: string, keys: string) => void;
+  emitLogin?: (login: ChatLoginRequired) => void;
+  /** A tela de login sumiu (login concluído ou cancelado): recalcular o estado de login dos CLIs. */
+  onLoginCleared?: (paneId: string, agent: string) => void;
+  openExternal?: (url: string) => void;
+  /** Guarda a chave de API do CLI no armazenamento seguro do Codebrain. */
+  saveApiKey?: (agent: string, apiKey: string) => { ok: boolean; error?: string };
+  /** Atraso entre teclas de um menu, para o TUI ler uma por vez. */
+  keyDelayMs?: number;
+  /** Agenda uma checagem; devolve o cancelamento. Padrão: setTimeout. */
+  schedule?: (callback: () => void, ms: number) => () => void;
+  now?: () => number;
+  /** C1.6: transporte estruturado do pane, quando houver. */
+  structured?: (paneId: string) => {
+    kind: ChatTransportKind;
+    respondApproval: (id: string, optionId: string) => Promise<{ ok: boolean; error?: string }>;
+    restart: () => Promise<void>;
+    login?: (action: ChatLoginAction) => Promise<{ ok: boolean; error?: string; restartRequired?: boolean }>;
+    steer?: (text: string, id: string) => Promise<void>;
+    interruptTurn?: () => Promise<void>;
+  } | undefined;
+  /** C4.2: login num terminal privado, para o cartão de um pane estruturado. */
+  loginSessions?: {
+    start: (agent: string) => Promise<CliLoginSession>;
+    action: (id: string, action: ChatLoginAction) => Promise<{ ok: boolean; error?: string; restartRequired?: boolean }> | { ok: boolean; error?: string; restartRequired?: boolean };
+    stop: (id: string) => void;
+  };
+  /** C1.6: tokens e custo de um turno estruturado (página Uso). */
+  recordUsage?: (paneId: string, usage: Extract<TransportEvent, { type: "usage" }>) => void;
+}
+
+interface LiveItem {
+  id: string;
+  text: string;
+  thinking: boolean;
+  createdAt: number;
+  final: boolean;
+}
+
+/** O que o agente está fazendo agora, para os outros agentes. */
+export interface AgentActivity {
+  name?: string;
+  status: ChatAgentStatus;
+  /** Passo em andamento: ferramenta e alvo. */
+  doing?: string;
+  /** Último pedido que recebeu. */
+  task?: string;
+  lastSaid?: string;
+  waitingFor?: "login" | "approval" | "the user";
+  secondsSinceActivity?: number;
+}
+
+const PEER_TYPES = new Set(["update", "question", "task", "result"]);
+const AGENT_MESSAGE_HEADER = /(^|\n)\[MESSAGE from /;
+
+interface PaneRuntime {
+  status: ChatAgentStatus;
+  /** Mensagens de agentes seguradas enquanto o TUI mostra login ou uma escolha: Enter ali responderia à tela. */
+  heldFromAgents?: string[];
+  previousRuntimeMessages?: ChatMessage[];
+  directingMessage?: string;
+  queue: ChatQueuedMessage[];
+  sent: ChatMessage[];
+  outputSinceIdle: number;
+  lastActivityAt?: number;
+  lastUpdateAt: number;
+  preview?: string;
+  screen: string;
+  login?: ChatLoginRequired;
+  cliPrompt?: ChatCliPrompt;
+  lastAutoEnterAt: number;
+  lastDeliveryAt: number;
+  /** C1.6 */
+  live: Map<string, LiveItem>;
+  liveSteps: Map<string, ChatStep>;
+  approvals: ChatApprovalRequest[];
+  turnParentId?: string;
+  loginSessionId?: string;
+  /** Enters automáticos já mandados na tela de tema (no máximo THEME_MAX_ENTERS). */
+  themeEnters: number;
+  /** Última tela de tema lida, para o cartão e o cursor quando a escolha volta ao usuário. */
+  themeScreen: string;
+  cancelThemeCheck?: () => void;
+  /** C1.6: protocolo não abriu; o chat não fala com o TUI. */
+  protocolFailure?: ChatProtocolFailure;
+}
+
+function mailboxTime(value: number): number {
+  return value < 10_000_000_000 ? value * 1000 : value;
+}
+
+function previewOf(text: string): string {
+  const line = text.replace(/[#*_`>]+/g, "").replace(/\s+/g, " ").trim();
+  return line.length > 140 ? `${line.slice(0, 139)}…` : line;
+}
+
+function sameText(left: string, right: string): boolean {
+  return left.replace(/\s+/g, " ").trim() === right.replace(/\s+/g, " ").trim();
+}
+
+function replyFields(value: { replyTo?: string; quote?: ChatQuote }): Pick<ChatMessage, "replyTo" | "quote"> {
+  return { ...(value.replyTo ? { replyTo: value.replyTo } : {}), ...(value.quote ? { quote: value.quote } : {}) };
+}
+
+function peerType(type: string): Pick<ChatMessage, "peerType"> {
+  return PEER_TYPES.has(type) ? { peerType: type as NonNullable<ChatMessage["peerType"]> } : {};
+}
+
+/** A sessão nativa guarda a mensagem de outro agente como se fosse do usuário; o mailbox já a mostra com o remetente. */
+function isAgentEcho(message: ChatMessage, rows: readonly MailboxRow[]): boolean {
+  if (rows.some((row) => sameText(message.text, row.content))) return true;
+  if (!AGENT_MESSAGE_HEADER.test(message.text)) return false;
+  const text = message.text.replace(/\s+/g, " ");
+  return rows.some((row) => text.includes(row.content.replace(/\s+/g, " ").trim()));
+}
+
+let sequence = 0;
+function localId(prefix: string, now: number): string {
+  sequence = (sequence + 1) % 1_000_000;
+  return `${prefix}_${now.toString(36)}_${sequence.toString(36)}`;
+}
+
+export class ChatService {
+  private panes = new Map<string, PaneRuntime>();
+  private readonly transcripts = new TranscriptReader();
+  private readonly parsed = new Map<string, { entries: unknown[]; agent: string; messages: ChatMessage[] }>();
+
+  constructor(private readonly deps: ChatDeps) {}
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
+  }
+
+  private runtime(paneId: string): PaneRuntime {
+    let runtime = this.panes.get(paneId);
+    if (!runtime) {
+      runtime = { status: this.deps.isAlive(paneId) ? "starting" : "exited", queue: [], sent: [], outputSinceIdle: 0, lastUpdateAt: 0, screen: "", lastAutoEnterAt: 0, lastDeliveryAt: 0, live: new Map(), liveSteps: new Map(), approvals: [], themeEnters: 0, themeScreen: "" };
+      this.panes.set(paneId, runtime);
+    }
+    return runtime;
+  }
+
+  private mailbox(paneId: string): MailboxRow[] {
+    try {
+      const result = this.deps.conversation?.({ paneId, limit: 500 });
+      return result?.ok && Array.isArray(result.messages) ? result.messages : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private nativeMessages(paneId: string): ChatMessage[] | null {
+    const pane = this.deps.pane(paneId);
+    const file = this.deps.transcriptFile(paneId);
+    if (!pane || !file) return null;
+    if (this.deps.readEntries) return parseTranscript(pane.agent, this.deps.readEntries(file), paneId).map(readUserMessage);
+    const entries = this.transcripts.read(file);
+    const known = this.parsed.get(paneId);
+    if (known && known.entries === entries && known.agent === pane.agent) return known.messages;
+    const messages = parseTranscript(pane.agent, entries, paneId).map(readUserMessage);
+    this.parsed.set(paneId, { entries, agent: pane.agent, messages });
+    return messages;
+  }
+
+  private name(paneId: string): string | undefined {
+    return this.deps.pane(paneId)?.name;
+  }
+
+  history(paneId: string, limit = 200): { messages: ChatMessage[]; transcript: ChatTranscriptKind } {
+    const safeLimit = Math.max(1, Math.min(Number(limit) || 200, 500));
+    const runtime = this.runtime(paneId);
+    const native = this.nativeMessages(paneId);
+    const rows = this.mailbox(paneId);
+    const previous = runtime.previousRuntimeMessages ?? [];
+    const fromPeers = rows.filter((row) => row.to_pane === paneId && row.from_pane !== OPERATOR && !row.from_pane.startsWith("codebrain:") && row.content.trim());
+    const messages: ChatMessage[] = [...previous, ...(native ?? [])].filter((message) => message.role !== "user" || !isAgentEcho(message, fromPeers));
+    let terminalReplies = 0;
+
+    for (const row of rows) {
+      const createdAt = mailboxTime(row.created_at);
+      const fromOperator = row.from_pane === OPERATOR;
+      if (fromOperator && row.to_pane === paneId) {
+        const sent = readUserMessage({ id: row.id, paneId, role: "user", text: row.content, createdAt, source: "mailbox", status: "sent", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
+        if (native || previous.some((message) => message.role === "user" && sameText(message.text, sent.text) && Math.abs(message.createdAt - createdAt) < 5_000)) continue;
+        messages.push(sent);
+      } else if (row.from_pane === paneId && row.to_pane === OPERATOR) {
+        if (row.type === "answer" && (native || previous.some((message) => message.role === "agent" && sameText(message.text, stripCliNoise(row.content)) && Math.abs(message.createdAt - createdAt) < 5_000))) continue;
+        const text = row.type === "answer" ? stripCliNoise(row.content) : row.content;
+        if (!text) continue;
+        if (row.type === "answer") terminalReplies += 1;
+        messages.push({ id: row.id, paneId, role: "agent", text, createdAt, source: row.type === "answer" ? "terminal" : "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
+      } else if (row.to_pane === paneId && row.from_pane.startsWith("codebrain:")) {
+        // Só o início e o fim do CLI aparecem, traduzíveis; o resto é evento interno.
+        const agent = this.deps.pane(paneId)?.agent ?? "";
+        if (row.type === "session_started") {
+          messages.push({ id: row.id, paneId, role: "system", text: `${cliName(agent)} iniciado`, createdAt, source: "mailbox", event: { kind: "cli-started", agent } });
+        } else if (row.type === "session_ended") {
+          const exitCode = Number(/(-?\d+)\s*$/.exec(row.content)?.[1]);
+          messages.push({ id: row.id, paneId, role: "system", text: `${cliName(agent)} encerrado`, createdAt, source: "mailbox", event: { kind: "cli-exited", agent, ...(Number.isFinite(exitCode) ? { exitCode } : {}) } });
+        }
+      } else if (row.from_pane === paneId && !row.to_pane.startsWith("codebrain:")) {
+        // O que este agente mandou para outro: entra no grupo "mensagens com agentes".
+        if (!row.content.trim()) continue;
+        messages.push({ id: row.id, paneId, role: "peer", direction: "outgoing", authorPaneId: paneId, toPaneId: row.to_pane, toName: this.name(row.to_pane), ...peerType(row.type), text: row.content, createdAt, source: "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
+      } else if (row.to_pane === paneId) {
+        messages.push({ id: row.id, paneId, role: "peer", authorPaneId: row.from_pane, authorName: this.name(row.from_pane), ...peerType(row.type), text: row.content, createdAt, source: "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
+      }
+    }
+
+    // Entregue há pouco e ainda não gravada pelo CLI: continua visível.
+    const cutoff = this.now() - SENT_ECHO_WINDOW_MS;
+    runtime.sent = runtime.sent.filter((message) => message.createdAt >= cutoff);
+    for (const sent of runtime.sent) {
+      const echoed = messages.some((message) => message.role === "user" && message.createdAt >= sent.createdAt - 2_000 && sameText(message.text, sent.text));
+      if (!echoed) messages.push(sent);
+    }
+
+    // C1.6: resposta ainda chegando pelo transporte, até a sessão nativa gravar o turno.
+    const liveSteps = [...runtime.liveSteps.values()];
+    const liveItems = [...runtime.live.values()].filter((item) => !item.final || !messages.some((message) => message.role === "agent" && message.createdAt >= item.createdAt - 2_000 && sameText(message.text, item.text)));
+    liveItems.forEach((item, index) => {
+      const last = index === liveItems.length - 1;
+      messages.push({ id: `live:${item.id}`, paneId, role: "agent", text: item.text, createdAt: item.createdAt, source: "native", streaming: true, ...(item.thinking ? { thinking: true } : {}), ...(last && liveSteps.length ? { steps: liveSteps } : {}) });
+    });
+    if (!liveItems.length && liveSteps.length) {
+      messages.push({ id: `live:steps:${paneId}`, paneId, role: "agent", text: "", createdAt: runtime.lastDeliveryAt || this.now(), source: "native", streaming: true, steps: liveSteps });
+    }
+
+    messages.sort((left, right) => left.createdAt - right.createdAt);
+    // Conversa aberta por outro agente: "<nome> iniciou este tópico.", como no OpenBot.
+    const opener = messages.find((message) => message.role !== "system");
+    if (opener?.role === "peer" && opener.direction !== "outgoing") {
+      const byName = opener.authorName ?? opener.authorPaneId ?? "";
+      messages.unshift({ id: `${opener.id}:topic`, paneId, role: "system", text: `${byName} iniciou este tópico.`, createdAt: opener.createdAt, source: "mailbox", event: { kind: "topic-started", byPaneId: opener.authorPaneId, byName } });
+    }
+    for (const queued of runtime.queue) {
+      messages.push(readUserMessage({ id: queued.id, paneId, role: "user", text: queued.text, createdAt: queued.createdAt, source: "mailbox", status: "queued", ...replyFields(queued) }));
+    }
+    const transcript: ChatTranscriptKind = native ? "native" : terminalReplies ? "terminal" : "none";
+    const visible = messages.slice(-safeLimit);
+    const last = [...visible].reverse().find((message) => !message.thinking && message.text && message.role !== "system");
+    if (last) runtime.preview = previewOf(last.text);
+    return { messages: visible, transcript };
+  }
+
+  preserveRuntimeHistory(paneId: string): void {
+    const runtime = this.runtime(paneId);
+    runtime.previousRuntimeMessages = this.history(paneId, 500).messages
+      .filter((message) => message.source === "native" && !message.thinking && message.text)
+      .map((message) => ({ ...message, streaming: false }));
+    runtime.live.clear();
+    runtime.liveSteps.clear();
+    if (runtime.loginSessionId) this.deps.loginSessions?.stop(runtime.loginSessionId);
+    runtime.loginSessionId = undefined;
+    runtime.login = undefined;
+  }
+
+  private awaiting(paneId: string, rows: MailboxRow[]): ChatAwaitingReply[] {
+    const asked = rows.filter((row) => row.from_pane === paneId && row.to_pane !== OPERATOR && !row.to_pane.startsWith("codebrain:") && (row.type === "question" || row.type === "request" || row.type === "task"));
+    return asked.slice(-10).map((row) => {
+      const askedAt = mailboxTime(row.created_at);
+      const answer = rows.find((other) => other.from_pane === row.to_pane && other.to_pane === paneId && (other.parent_id === row.id || mailboxTime(other.created_at) > askedAt));
+      const target = this.panes.get(row.to_pane);
+      const status: ChatAwaitingReply["status"] = answer ? "answered" : target?.status === "working" ? "working" : "requested";
+      return {
+        id: row.id,
+        toPaneId: row.to_pane,
+        toName: this.name(row.to_pane),
+        question: previewOf(row.content),
+        askedAt,
+        status,
+        ...(answer ? { answerPreview: previewOf(answer.content) } : {}),
+      };
+    });
+  }
+
+  state(paneId: string): ChatAgentState {
+    const runtime = this.runtime(paneId);
+    if (!this.deps.isAlive(paneId)) runtime.status = "exited";
+    const rows = this.mailbox(paneId);
+    const waitingOperator = (() => {
+      const lastQuestion = [...rows].reverse().find((row) => row.from_pane === paneId && row.to_pane === OPERATOR && row.type === "question");
+      if (!lastQuestion) return false;
+      return !rows.some((row) => row.from_pane === OPERATOR && row.to_pane === paneId && row.created_at >= lastQuestion.created_at);
+    })();
+    const structured = this.deps.structured?.(paneId);
+    const status: ChatAgentStatus = runtime.status !== "exited" && (runtime.login || runtime.cliPrompt || runtime.approvals.length) ? "waiting" : runtime.status === "idle" && waitingOperator ? "waiting" : runtime.status;
+    if (runtime.preview === undefined) {
+      const last = [...rows].reverse().find((row) => (row.to_pane === paneId || row.from_pane === paneId) && !row.from_pane.startsWith("codebrain:") && Boolean(stripCliNoise(row.content)));
+      if (last) runtime.preview = previewOf(stripCliNoise(last.content));
+    }
+    const transcript: ChatTranscriptKind = this.deps.transcriptFile(paneId) ? "native" : rows.some((row) => row.from_pane === paneId && row.type === "answer") ? "terminal" : "none";
+    return {
+      paneId,
+      status,
+      queued: [...runtime.queue],
+      ...(runtime.lastActivityAt ? { lastActivityAt: runtime.lastActivityAt } : {}),
+      ...(runtime.preview ? { preview: runtime.preview } : {}),
+      awaiting: this.awaiting(paneId, rows),
+      transcript,
+      ...(runtime.login && runtime.status !== "exited" ? { login: { ...runtime.login } } : {}),
+      ...(runtime.cliPrompt && !runtime.login && runtime.status !== "exited" ? { cliPrompt: { ...runtime.cliPrompt } } : {}),
+      agent: this.deps.pane(paneId)?.agent ?? "",
+      capabilities: structured ? { ...chatCapabilities(this.deps.pane(paneId)?.agent), nativeTranscript: true, interrupt: true, queue: true, steer: Boolean(structured.steer), sendQueuedNow: Boolean(structured.interruptTurn) } : chatCapabilities(this.deps.pane(paneId)?.agent),
+      ...(structured ? { transport: structured.kind } : {}),
+      ...(runtime.protocolFailure && !structured && runtime.status !== "exited" ? { protocolFailure: { ...runtime.protocolFailure } } : {}),
+      ...(runtime.approvals.length && runtime.status !== "exited" ? { approvals: runtime.approvals.map((approval) => ({ ...approval, options: [...approval.options] })) } : {}),
+    };
+  }
+
+  /** Retrato do momento para os outros agentes do projeto. */
+  activity(paneId: string): AgentActivity | undefined {
+    const pane = this.deps.pane(paneId);
+    if (!pane || !this.deps.isAlive(paneId)) return undefined;
+    const runtime = this.runtime(paneId);
+    const state = this.state(paneId);
+    const native = this.nativeMessages(paneId) ?? [];
+    const turn = native.map((message) => message.role).lastIndexOf("user");
+    const steps = runtime.liveSteps.size ? [...runtime.liveSteps.values()] : native.slice(turn + 1).flatMap((message) => message.steps ?? []);
+    const step = state.status === "idle" ? undefined : [...steps].reverse().find((entry) => entry.status === "running") ?? steps.at(-1);
+    const rows = this.mailbox(paneId);
+    const request = [...rows].reverse().find((row) => row.to_pane === paneId && !row.from_pane.startsWith("codebrain:") && (row.from_pane === OPERATOR || row.type === "task"));
+    const said = [...runtime.live.values()].filter((item) => !item.thinking && item.text.trim()).at(-1)?.text
+      ?? [...native].reverse().find((message) => message.role === "agent" && !message.thinking && message.text)?.text
+      ?? [...rows].reverse().find((row) => row.from_pane === paneId && row.type === "answer")?.content;
+    const waitingFor = state.status !== "waiting" ? undefined : runtime.login ? "login" : runtime.approvals.length ? "approval" : "the user";
+    return {
+      ...(pane.name ? { name: pane.name } : {}),
+      status: state.status,
+      ...(step ? { doing: [step.name, step.summary].filter(Boolean).join(" ") } : {}),
+      ...(request ? { task: previewOf(request.content) } : {}),
+      ...(said ? { lastSaid: previewOf(stripCliNoise(said)) } : {}),
+      ...(waitingFor ? { waitingFor } : {}),
+      ...(runtime.lastActivityAt ? { secondsSinceActivity: Math.max(0, Math.round((this.now() - runtime.lastActivityAt) / 1000)) } : {}),
+    };
+  }
+
+  /**
+   * Mensagem de outro agente: não entra na fila do chat. Só espera quando o
+   * terminal mostra login ou uma escolha, porque o Enter responderia à tela.
+   */
+  async deliverFromAgent(paneId: string, text: string): Promise<AgentDeliveryMode> {
+    if (!this.deps.isAlive(paneId)) throw new Error("Este agente está encerrado.");
+    const runtime = this.runtime(paneId);
+    if (!this.deps.structured?.(paneId) && (runtime.login || runtime.cliPrompt)) {
+      (runtime.heldFromAgents ??= []).push(text);
+      return "held";
+    }
+    if (!this.deps.structured?.(paneId)) {
+      runtime.status = "working";
+      runtime.outputSinceIdle = 0;
+    }
+    const mode = this.deps.deliver ? await this.deps.deliver(paneId, text) : (this.deps.submit(paneId, text), "now" as const);
+    runtime.lastActivityAt = this.now();
+    this.publish(paneId);
+    this.deps.emitUpdated(paneId);
+    return mode;
+  }
+
+  private releaseHeld(paneId: string, runtime: PaneRuntime): void {
+    if (!runtime.heldFromAgents?.length || runtime.login || runtime.cliPrompt) return;
+    const text = runtime.heldFromAgents.splice(0).join("\n\n");
+    void this.deliverFromAgent(paneId, text).catch(() => { /* pane encerrou */ });
+  }
+
+  states(): ChatAgentState[] {
+    return this.deps.livePaneIds().map((paneId) => this.state(paneId));
+  }
+
+  private publish(paneId: string): void {
+    try { this.deps.emitState(this.state(paneId)); } catch { /* janela fechada */ }
+  }
+
+  private quoteFor(paneId: string, replyTo?: string): ChatQuote | undefined {
+    return replyTo ? quoteOf(this.history(paneId, 500).messages.find((message) => message.id === replyTo)) : undefined;
+  }
+
+  /** O mailbox só conhece as próprias linhas: o id de uma mensagem da sessão nativa não serve de pai. */
+  private mailboxParent(paneId: string, replyTo?: string): string | undefined {
+    return replyTo && this.mailbox(paneId).some((row) => row.id === replyTo) ? replyTo : undefined;
+  }
+
+  private deliver(paneId: string, text: string, replyTo?: string, quote = this.quoteFor(paneId, replyTo)): ChatMessage {
+    const runtime = this.runtime(paneId);
+    const pane = this.deps.pane(paneId);
+    const workspace = pane?.workspacePath ?? pane?.cwd;
+    const wire = withQuote(text, quote);
+    const saved = this.deps.saveMessage?.({ fromPane: OPERATOR, toPane: paneId, content: wire, type: "question", parentId: this.mailboxParent(paneId, replyTo), workspace });
+    if (saved && !saved.ok) throw new Error(saved.error || "Não foi possível registrar a mensagem.");
+    if (this.deps.structured?.(paneId)) runtime.turnParentId = saved?.id;
+    else this.deps.beginTurn?.({ paneId, parentId: saved?.id, workspace });
+    this.deps.submit(paneId, wire);
+    const now = this.now();
+    const message = readUserMessage({ id: saved?.id ?? localId("chat", now), paneId, role: "user", text, createdAt: now, source: "mailbox", status: "sent", ...replyFields({ replyTo, quote }) });
+    runtime.sent.push(message);
+    runtime.lastDeliveryAt = now;
+    runtime.status = "working";
+    runtime.outputSinceIdle = 0;
+    runtime.lastActivityAt = now;
+    runtime.preview = previewOf(text);
+    return message;
+  }
+
+  send(paneId: string, rawText: string, replyTo?: string): ChatSendResult {
+    const text = typeof rawText === "string" ? rawText.trim() : "";
+    if (!paneId) return { ok: false, error: "Escolha um agente." };
+    if (!text) return { ok: false, error: "Escreva uma mensagem." };
+    if (text.length > MAX_CHAT_TEXT) return { ok: false, error: `A mensagem passa de ${MAX_CHAT_TEXT.toLocaleString("pt-BR")} caracteres.` };
+    if (!this.deps.isAlive(paneId)) return { ok: false, error: "Este agente está encerrado. Reinicie-o para conversar." };
+    const runtime = this.runtime(paneId);
+    if (runtime.protocolFailure) {
+      const failure = runtime.protocolFailure;
+      return { ok: false, error: `Não consegui abrir o ${cliName(failure.agent)} pelo protocolo. Motivo: ${failure.reason}. Use "Tentar de novo".` };
+    }
+    try {
+      if (runtime.status === "working" || runtime.login || runtime.cliPrompt || runtime.approvals.length || runtime.queue.length > 0) {
+        const now = this.now();
+        const queued: ChatQueuedMessage = { id: localId("queued", now), paneId, text, createdAt: now, ...replyFields({ replyTo, quote: this.quoteFor(paneId, replyTo) }) };
+        runtime.queue.push(queued);
+        this.publish(paneId);
+        this.deps.emitUpdated(paneId);
+        return { ok: true, queued: true, message: readUserMessage({ id: queued.id, paneId, role: "user", text, createdAt: now, source: "mailbox", status: "queued", ...replyFields(queued) }) };
+      }
+      const message = this.deliver(paneId, text, replyTo);
+      this.publish(paneId);
+      this.deps.emitUpdated(paneId);
+      return { ok: true, queued: false, message };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  cancelQueued(paneId: string, id: string): { ok: boolean; error?: string } {
+    const runtime = this.runtime(paneId);
+    if (runtime.directingMessage === id) return { ok: false, error: "A mensagem está sendo encaminhada." };
+    const before = runtime.queue.length;
+    runtime.queue = runtime.queue.filter((item) => item.id !== id);
+    if (runtime.queue.length === before) return { ok: false, error: "Mensagem já entregue." };
+    this.publish(paneId);
+    this.deps.emitUpdated(paneId);
+    return { ok: true };
+  }
+
+  async sendQueuedNow(paneId: string, id: string, action: "steer" | "interrupt"): Promise<{ ok: boolean; error?: string }> {
+    const runtime = this.runtime(paneId);
+    const queued = runtime.queue.find((message) => message.id === id);
+    const structured = this.deps.structured?.(paneId);
+    if (!queued || runtime.status !== "working" || runtime.login || runtime.cliPrompt || runtime.approvals.length || runtime.directingMessage || !this.deps.isAlive(paneId)) {
+      return { ok: false, error: "O turno ou a fila mudou." };
+    }
+    if (!structured || (action === "steer" ? !structured.steer : !structured.interruptTurn)) {
+      return { ok: false, error: "Este provedor não oferece essa ação." };
+    }
+    runtime.directingMessage = id;
+    try {
+      if (action === "steer") {
+        const wire = withQuote(queued.text, queued.quote);
+        await structured.steer!(wire, id);
+        runtime.queue = runtime.queue.filter((message) => message.id !== id);
+        const pane = this.deps.pane(paneId);
+        const saved = this.deps.saveMessage?.({ fromPane: OPERATOR, toPane: paneId, content: wire, type: "question", parentId: this.mailboxParent(paneId, queued.replyTo), workspace: pane?.workspacePath ?? pane?.cwd });
+        runtime.sent.push(readUserMessage({ ...queued, id: saved?.id ?? id, role: "user", status: "sent", source: "mailbox" }));
+      } else {
+        runtime.queue = [queued, ...runtime.queue.filter((message) => message.id !== id)];
+        await structured.interruptTurn!();
+      }
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    } finally {
+      runtime.directingMessage = undefined;
+      if (this.runtime(paneId).status === "idle") this.onIdle(paneId);
+      else {
+        this.publish(paneId);
+        this.deps.emitUpdated(paneId);
+      }
+    }
+  }
+
+  /** Move o cursor do menu do CLI até a opção e confirma com Enter, uma tecla por vez. */
+  private pickOption(paneId: string, runtime: PaneRuntime, count: number, index: number, invalid: string, cursor?: number): { ok: boolean; error?: string } {
+    const write = this.deps.writeKeys;
+    if (!write || !Number.isInteger(index) || index < 0 || index >= count) return { ok: false, error: invalid };
+    const from = cursor ?? cursorOptionIndex(runtime.screen);
+    const step = index > from ? "\x1b[B" : "\x1b[A";
+    const keys = [...Array(Math.abs(index - from)).fill(step), "\r"];
+    const delay = this.deps.keyDelayMs ?? 60;
+    keys.forEach((key, position) => {
+      if (!delay || position === 0) write(paneId, key);
+      else setTimeout(() => { try { write(paneId, key); } catch { /* pane encerrou */ } }, delay * position);
+    });
+    return { ok: true };
+  }
+
+  /** Cartão de escolha (C4): o usuário decide; o Codebrain só leva a resposta ao terminal. */
+  promptAction(paneId: string, action: ChatPromptAction): { ok: boolean; error?: string } {
+    const runtime = this.runtime(paneId);
+    if (!this.deps.isAlive(paneId)) return { ok: false, error: "Este agente está encerrado." };
+    const prompt = runtime.cliPrompt;
+    if (!prompt) return { ok: false, error: "O agente não está esperando uma escolha agora." };
+    try {
+      if (action.kind === "cancel") {
+        if (!this.deps.writeKeys) return { ok: false, error: "Use o painel Terminal." };
+        this.deps.writeKeys(paneId, "\x1b");
+        return { ok: true };
+      }
+      if (action.kind === "chooseOption") {
+        const cursor = prompt.kind === "theme" ? themeMenu(runtime.themeScreen).cursor : undefined;
+        return this.pickOption(paneId, runtime, prompt.options?.length ?? 0, action.index, "Opção inválida.", cursor);
+      }
+      return { ok: false, error: "Ação desconhecida." };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** Cartão de login (C4): responde ao menu do CLI pelo PTY. Nunca registra código ou chave. */
+  loginAction(paneId: string, action: ChatLoginAction): { ok: boolean; error?: string; restartRequired?: boolean } {
+    const runtime = this.runtime(paneId);
+    const login = runtime.login;
+    if (!this.deps.isAlive(paneId)) return { ok: false, error: "Este agente está encerrado." };
+    if (!login && action.kind !== "saveApiKey") return { ok: false, error: "O agente não está pedindo login agora." };
+    const write = this.deps.writeKeys;
+    try {
+      switch (action.kind) {
+        case "chooseOption":
+          return this.pickOption(paneId, runtime, login?.options?.length ?? 0, action.index, "Opção de login inválida.");
+        case "submitCode": {
+          const code = typeof action.code === "string" ? action.code.trim() : "";
+          if (!code || code.length > 2_000 || /[\r\n]/.test(code)) return { ok: false, error: "Cole o código exibido na página." };
+          this.deps.submit(paneId, code);
+          return { ok: true };
+        }
+        case "openUrl":
+          if (!login?.url || !this.deps.openExternal) return { ok: false, error: "O agente ainda não mostrou um link de login." };
+          this.deps.openExternal(login.url);
+          return { ok: true };
+        case "saveApiKey": {
+          const agent = login?.agent ?? this.deps.pane(paneId)?.agent ?? "";
+          const apiKey = typeof action.apiKey === "string" ? action.apiKey.trim() : "";
+          if (!apiKey || apiKey.length > 500 || /\s/.test(apiKey)) return { ok: false, error: "Cole uma chave de API válida." };
+          const saved = this.deps.saveApiKey?.(agent, apiKey) ?? { ok: false, error: "Este agente não aceita chave de API pelo Codebrain." };
+          if (!saved.ok) return saved;
+          try { this.deps.onLoginCleared?.(paneId, agent); } catch { /* sem ouvinte */ }
+          // O CLI lê a chave ao iniciar: o agente precisa ser reaberto.
+          return { ok: true, restartRequired: true };
+        }
+        case "cancel":
+          if (!write) return { ok: false, error: "Use o painel Terminal." };
+          write(paneId, "\x1b");
+          return { ok: true };
+        default:
+          return { ok: false, error: "Ação de login desconhecida." };
+      }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** Para o turno atual com a tecla do CLI. A fila continua esperando o ocioso. */
+  interrupt(paneId: string): { ok: boolean; error?: string } {
+    const keys = interruptKeys(this.deps.pane(paneId)?.agent);
+    if (!keys || !this.deps.writeKeys) return { ok: false, error: "Este agente não pode ser interrompido pelo chat. Use o painel Terminal." };
+    if (!this.deps.isAlive(paneId)) return { ok: false, error: "Este agente está encerrado." };
+    try {
+      this.deps.writeKeys(paneId, keys);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** C1.6: responde ao ApprovalCard. */
+  async respondApproval(paneId: string, id: string, optionId: string): Promise<{ ok: boolean; error?: string }> {
+    const structured = this.deps.structured?.(paneId);
+    if (!structured) return { ok: false, error: "Este agente pede aprovação no terminal." };
+    const runtime = this.runtime(paneId);
+    const approval = runtime.approvals.find((entry) => entry.id === id);
+    if (!approval) return { ok: false, error: "Este pedido já foi respondido." };
+    if (!approval.options.some((option) => option.id === optionId)) return { ok: false, error: "Opção inválida." };
+    try {
+      const result = await structured.respondApproval(id, optionId);
+      if (result.ok) {
+        runtime.approvals = runtime.approvals.filter((entry) => entry.id !== id);
+        this.publish(paneId);
+      }
+      return result.ok ? { ok: true } : { ok: false, error: result.error || "Não foi possível responder." };
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** Login de um pane estruturado: terminal privado do C4.2, espelhado no cartão do chat. */
+  isStructured(paneId: string): boolean {
+    return Boolean(this.deps.structured?.(paneId));
+  }
+
+  async structuredLoginAction(paneId: string, action: ChatLoginAction): Promise<{ ok: boolean; error?: string; restartRequired?: boolean }> {
+    const runtime = this.runtime(paneId);
+    const agent = runtime.login?.agent ?? this.deps.pane(paneId)?.agent ?? "";
+    if (action.kind === "saveApiKey") {
+      const apiKey = typeof action.apiKey === "string" ? action.apiKey.trim() : "";
+      if (!apiKey || apiKey.length > 500 || /\s/.test(apiKey)) return { ok: false, error: "Cole uma chave de API válida." };
+      const saved = this.deps.saveApiKey?.(agent, apiKey) ?? { ok: false, error: "Este agente não aceita chave de API pelo Codebrain." };
+      if (!saved.ok) return saved;
+      await this.finishStructuredLogin(paneId, agent);
+      return { ok: true };
+    }
+    if (!runtime.login) return { ok: false, error: "O agente não está pedindo login agora." };
+    const nativeLogin = this.deps.structured?.(paneId)?.login;
+    if (nativeLogin) {
+      if (action.kind === "openUrl") {
+        if (!runtime.login.url || !this.deps.openExternal) return { ok: false, error: "O agente ainda não mostrou um link de login." };
+        this.deps.openExternal(runtime.login.url);
+        return { ok: true };
+      }
+      return nativeLogin(action);
+    }
+    const sessions = this.deps.loginSessions;
+    if (!sessions) return { ok: false, error: "O login deste agente est\u00e1 indispon\u00edvel." };
+    if (action.kind === "cancel") {
+      if (runtime.loginSessionId) sessions.stop(runtime.loginSessionId);
+      runtime.loginSessionId = undefined;
+      runtime.login = { ...runtime.login, reason: "not-logged-in", options: [STRUCTURED_LOGIN_OPTION], url: undefined, userCode: undefined, needsCode: undefined };
+      this.publish(paneId);
+      return { ok: true };
+    }
+    if (!runtime.loginSessionId) {
+      const session = await sessions.start(agent);
+      if (session.status === "failed") return { ok: false, error: session.error || "Não foi possível iniciar o login." };
+      runtime.loginSessionId = session.id;
+      this.onLoginSession(session);
+      // Primeiro clique só abre o login; a escolha vale para o menu que aparecer.
+      if (action.kind === "chooseOption" && !session.login?.options?.length) return { ok: true };
+    }
+    return sessions.action(runtime.loginSessionId!, action);
+  }
+
+  private async finishStructuredLogin(paneId: string, agent: string): Promise<void> {
+    const runtime = this.runtime(paneId);
+    if (runtime.loginSessionId) this.deps.loginSessions?.stop(runtime.loginSessionId);
+    runtime.loginSessionId = undefined;
+    runtime.login = undefined;
+    this.publish(paneId);
+    try { this.deps.onLoginCleared?.(paneId, agent); } catch { /* sem ouvinte */ }
+    // O CLI lê a credencial ao abrir: reabre a sessão, que retoma a conversa.
+    await this.deps.structured?.(paneId)?.restart();
+  }
+
+  /** C4.2: telas do terminal de login privado de um pane estruturado. */
+  onLoginSession(session: CliLoginSession): void {
+    for (const [paneId, runtime] of this.panes) {
+      if (runtime.loginSessionId !== session.id || !runtime.login) continue;
+      if (session.status === "done") {
+        void this.finishStructuredLogin(paneId, runtime.login.agent);
+      } else if (session.status === "running") {
+        const screen = session.login;
+        runtime.login = { ...runtime.login, reason: screen?.reason ?? runtime.login.reason, options: screen?.options, url: screen?.url, userCode: screen?.userCode, needsCode: screen?.needsCode };
+        this.publish(paneId);
+      } else {
+        runtime.loginSessionId = undefined;
+        runtime.login = { ...runtime.login, reason: "not-logged-in", options: [STRUCTURED_LOGIN_OPTION], url: undefined, userCode: undefined, needsCode: undefined };
+        this.publish(paneId);
+      }
+    }
+  }
+
+  /** C1.6: evento do transporte estruturado do pane. */
+  onStructured(paneId: string, event: TransportEvent): void {
+    const runtime = this.runtime(paneId);
+    const now = this.now();
+    runtime.lastActivityAt = now;
+    switch (event.type) {
+      case "turn-started":
+        runtime.status = "working";
+        runtime.live.clear();
+        runtime.liveSteps.clear();
+        this.publish(paneId);
+        return;
+      case "message-delta": {
+        const item = runtime.live.get(event.itemId) ?? { id: event.itemId, text: "", thinking: Boolean(event.thinking), createdAt: now, final: false };
+        item.text += event.text;
+        runtime.live.set(event.itemId, item);
+        if (!event.thinking) runtime.preview = previewOf(item.text);
+        this.throttledUpdate(paneId, runtime, now);
+        return;
+      }
+      case "message": {
+        if (event.replay || event.role === "user") return;
+        const item = runtime.live.get(event.itemId) ?? { id: event.itemId, text: "", thinking: Boolean(event.thinking), createdAt: now, final: true };
+        item.text = event.text;
+        item.final = true;
+        runtime.live.set(event.itemId, item);
+        if (!event.thinking) runtime.preview = previewOf(event.text);
+        this.deps.emitUpdated(paneId);
+        return;
+      }
+      case "step":
+        if (event.replay) return;
+        runtime.liveSteps.set(event.step.id, event.step);
+        this.throttledUpdate(paneId, runtime, now);
+        return;
+      case "approval-request":
+        runtime.approvals = [...runtime.approvals.filter((entry) => entry.id !== event.approval.id), event.approval];
+        this.publish(paneId);
+        return;
+      case "approval-resolved":
+        if (!runtime.approvals.some((entry) => entry.id === event.id)) return;
+        runtime.approvals = runtime.approvals.filter((entry) => entry.id !== event.id);
+        this.publish(paneId);
+        return;
+      case "login-required": {
+        const agent = this.deps.pane(paneId)?.agent ?? "";
+        const login: ChatLoginRequired = {
+          paneId, agent, reason: event.reason, detectedAt: runtime.login?.detectedAt ?? now,
+          // Sem menu do protocolo: um botão abre o login privado (C4.2), que mostra o menu do CLI.
+          options: event.options?.length ? event.options : runtime.login?.options ?? [STRUCTURED_LOGIN_OPTION],
+          ...(event.url ? { url: event.url } : {}), ...(event.userCode ? { userCode: event.userCode } : {}),
+          ...(event.acceptsApiKey ? { acceptsApiKey: true } : {}),
+        };
+        runtime.login = login;
+        try { this.deps.emitLogin?.({ ...login }); } catch { /* janela fechada */ }
+        this.publish(paneId);
+        return;
+      }
+      case "login-completed":
+        if (runtime.login) {
+          const agent = runtime.login.agent;
+          runtime.login = undefined;
+          this.publish(paneId);
+          try { this.deps.onLoginCleared?.(paneId, agent); } catch { /* sem ouvinte */ }
+          if (runtime.status === "idle") this.onIdle(paneId);
+        }
+        return;
+      case "usage":
+        try { this.deps.recordUsage?.(paneId, event); } catch { /* uso é melhor esforço */ }
+        return;
+      case "turn-completed": {
+        // Sem sessão nativa legível, a resposta fica no mailbox (como o rastreador do PTY faria).
+        const answer = [...runtime.live.values()].filter((item) => !item.thinking && item.text.trim()).map((item) => item.text.trim()).join("\n\n");
+        if (answer && !this.deps.transcriptFile(paneId)) {
+          const pane = this.deps.pane(paneId);
+          try { this.deps.saveMessage?.({ fromPane: paneId, toPane: OPERATOR, content: answer, type: "answer", parentId: runtime.turnParentId, workspace: pane?.workspacePath ?? pane?.cwd }); } catch { /* mailbox indisponível */ }
+        }
+        if (event.status === "failed" && !runtime.login) {
+          const pane = this.deps.pane(paneId);
+          // Erros do provedor podem conter tokens ou dados de conta; não persistir o texto bruto.
+          try { this.deps.saveMessage?.({ fromPane: paneId, toPane: OPERATOR, content: "Não foi possível concluir a resposta do agente.", type: "error", parentId: runtime.turnParentId, workspace: pane?.workspacePath ?? pane?.cwd }); } catch { /* mailbox indisponível */ }
+        }
+        runtime.turnParentId = undefined;
+        runtime.live.clear();
+        runtime.liveSteps.clear();
+        runtime.approvals = [];
+        this.deps.emitUpdated(paneId);
+        return;
+      }
+      default:
+        return;
+    }
+  }
+
+  private throttledUpdate(paneId: string, runtime: PaneRuntime, now: number): void {
+    if (now - runtime.lastUpdateAt < 250) return;
+    runtime.lastUpdateAt = now;
+    this.deps.emitUpdated(paneId);
+  }
+
+  /** C1.6: o CLI tem protocolo, mas ele não abriu. Mensagens não vão ao TUI. */
+  markProtocolFailure(paneId: string, failure: Omit<ChatProtocolFailure, "at">): void {
+    const runtime = this.runtime(paneId);
+    runtime.protocolFailure = { ...failure, at: this.now() };
+    runtime.queue = [];
+    this.publish(paneId);
+    this.deps.emitUpdated(paneId);
+  }
+
+  clearProtocolFailure(paneId: string): void {
+    const runtime = this.panes.get(paneId);
+    if (!runtime?.protocolFailure) return;
+    runtime.protocolFailure = undefined;
+    this.publish(paneId);
+  }
+
+  /** Saída do PTY. */
+  onOutput(paneId: string, data: string): void {
+    const runtime = this.runtime(paneId);
+    const now = this.now();
+    runtime.lastActivityAt = now;
+    // Tela limpa pelo CLI: o que estava antes não está mais visível.
+    const cleared = Math.max(data.lastIndexOf("\x1b[2J"), data.lastIndexOf("\x1b[3J"), data.lastIndexOf("\x1bc"));
+    // C1.6: o registro de um pane estruturado não tem telas de TUI para ler.
+    if (this.deps.structured?.(paneId)) return;
+    runtime.screen = cleared >= 0 ? appendScreenTail("", data.slice(cleared)) : appendScreenTail(runtime.screen, data);
+    this.watchScreen(paneId, runtime, now);
+    if (runtime.status === "idle") {
+      runtime.outputSinceIdle += data.length;
+      if (runtime.outputSinceIdle >= WORKING_OUTPUT_CHARS) {
+        runtime.status = "working";
+        this.publish(paneId);
+      }
+    }
+    if (runtime.status === "working" && now - runtime.lastUpdateAt >= UPDATE_THROTTLE_MS) {
+      runtime.lastUpdateAt = now;
+      this.deps.emitUpdated(paneId);
+    }
+  }
+
+  /** Tela de login vira estado (o chat não mostra o menu cru); "Press Enter to continue" recebe Enter. */
+  private watchScreen(paneId: string, runtime: PaneRuntime, now: number): void {
+    const tail = runtime.screen.slice(-LOGIN_TAIL_CHARS);
+    // Login só aparece ao abrir o CLI ou logo após um envio (sessão expirada).
+    // Fora disso, a mesma frase numa resposta do agente não é tela de login.
+    const watching = runtime.status === "starting" || runtime.lastDeliveryAt === 0 || Boolean(runtime.login || runtime.cliPrompt) || now - runtime.lastDeliveryAt <= LOGIN_WATCH_AFTER_SEND_MS;
+    const reason = watching ? detectLoginScreen(tail) : null;
+    if (reason) {
+      const agent = this.deps.pane(paneId)?.agent ?? "";
+      const next: ChatLoginRequired = { paneId, agent, reason, detectedAt: runtime.login?.reason === reason ? runtime.login.detectedAt : now, ...describeLoginScreen(tail, agent) };
+      const changed = JSON.stringify({ ...next, detectedAt: 0 }) !== JSON.stringify({ ...(runtime.login ?? {}), detectedAt: 0 });
+      if (changed) {
+        runtime.login = next;
+        try { this.deps.emitLogin?.({ ...next }); } catch { /* janela fechada */ }
+        this.publish(paneId);
+      }
+    } else if (runtime.login) {
+      const agent = runtime.login.agent;
+      runtime.login = undefined;
+      this.publish(paneId);
+      try { this.deps.onLoginCleared?.(paneId, agent); } catch { /* sem ouvinte */ }
+    }
+    const promptKind = reason ? null : detectCliPrompt(tail);
+    if (promptKind && runtime.cliPrompt?.kind !== promptKind) {
+      runtime.cliPrompt = { paneId, agent: this.deps.pane(paneId)?.agent ?? "", kind: promptKind, ...describeCliPrompt(tail), detectedAt: now };
+      this.publish(paneId);
+    } else if (!promptKind && runtime.cliPrompt) {
+      runtime.cliPrompt = undefined;
+      this.publish(paneId);
+    }
+    // Primeiro uso: o tema do terminal não muda nada além das cores, então o chat
+    // aceita a opção já marcada (tema escuro), como o OpenBot faz. Confiar na
+    // pasta, termos, atualização e permissões continuam com o usuário.
+    // Limite: um Enter, mais um se a tela não mudar em 5 s; depois a escolha
+    // volta ao usuário no cartão (C1.5). Nunca um spinner sem fim.
+    if (promptKind === "theme") {
+      runtime.themeScreen = tail;
+      if (runtime.themeEnters === 0) this.pressThemeEnter(paneId, runtime, now);
+      else if (!runtime.cancelThemeCheck && !runtime.cliPrompt?.stuck) this.scheduleThemeCheck(paneId, runtime);
+      return;
+    }
+    // Outra tela ou login: o tema passou. A próxima tela de tema recomeça do zero.
+    if (reason || promptKind || isPressEnterPrompt(tail)) this.resetTheme(runtime);
+    if (!reason && !promptKind && isPressEnterPrompt(tail) && now - runtime.lastAutoEnterAt >= AUTO_ENTER_COOLDOWN_MS && this.deps.pressEnter) {
+      runtime.lastAutoEnterAt = now;
+      runtime.screen = "";
+      try { this.deps.pressEnter(paneId); } catch { /* pane encerrou */ }
+    }
+  }
+
+  private pressThemeEnter(paneId: string, runtime: PaneRuntime, now: number): void {
+    if (!this.deps.pressEnter) return;
+    runtime.themeEnters += 1;
+    runtime.lastAutoEnterAt = now;
+    // A tela seguinte é lida do zero: se o tema for redesenhado, o Enter não passou.
+    runtime.screen = "";
+    try { this.deps.pressEnter(paneId); } catch { /* pane encerrou */ }
+    this.scheduleThemeCheck(paneId, runtime);
+  }
+
+  private scheduleThemeCheck(paneId: string, runtime: PaneRuntime): void {
+    runtime.cancelThemeCheck?.();
+    const schedule = this.deps.schedule ?? ((callback: () => void, ms: number) => {
+      const timer = setTimeout(callback, ms);
+      (timer as { unref?: () => void }).unref?.();
+      return () => clearTimeout(timer);
+    });
+    runtime.cancelThemeCheck = schedule(() => {
+      runtime.cancelThemeCheck = undefined;
+      this.checkTheme(paneId);
+    }, THEME_RETRY_MS);
+  }
+
+  /** 5 s depois do Enter: a tela de tema continua? Reenvia uma vez; depois devolve ao usuário. */
+  private checkTheme(paneId: string): void {
+    const runtime = this.panes.get(paneId);
+    if (!runtime || runtime.status === "exited" || runtime.cliPrompt?.kind !== "theme" || runtime.cliPrompt.stuck) return;
+    if (runtime.themeEnters < THEME_MAX_ENTERS) {
+      this.pressThemeEnter(paneId, runtime, this.now());
+      return;
+    }
+    const screen = runtime.themeScreen;
+    const { options } = themeMenu(screen);
+    runtime.cliPrompt = { ...runtime.cliPrompt, ...describeCliPrompt(screen), ...(options.length ? { options } : {}), stuck: true };
+    // A escolha do usuário lê a tela de novo, sem o resto do Enter anterior.
+    runtime.screen = screen;
+    this.publish(paneId);
+  }
+
+  private resetTheme(runtime: PaneRuntime): void {
+    runtime.cancelThemeCheck?.();
+    runtime.cancelThemeCheck = undefined;
+    runtime.themeEnters = 0;
+    runtime.themeScreen = "";
+  }
+
+  /** Evento de ocioso do PTY: entrega a próxima da fila. */
+  onIdle(paneId: string): void {
+    const runtime = this.runtime(paneId);
+    if (runtime.status === "exited") return;
+    if (!this.deps.isAlive(paneId)) { this.onExit(paneId); return; }
+    runtime.status = "idle";
+    runtime.outputSinceIdle = 0;
+    runtime.lastUpdateAt = this.now();
+    this.releaseHeld(paneId, runtime);
+    const next = runtime.status !== "idle" ? undefined : runtime.login || runtime.cliPrompt || runtime.approvals.length || runtime.directingMessage ? undefined : runtime.queue.shift();
+    if (next) {
+      try {
+        if (!this.deps.isAlive(paneId)) throw new Error("Agente encerrado");
+        this.deliver(paneId, next.text, next.replyTo, next.quote);
+      } catch {
+        runtime.queue.unshift(next);
+        runtime.status = this.deps.isAlive(paneId) ? "idle" : "exited";
+      }
+    }
+    this.publish(paneId);
+    this.deps.emitUpdated(paneId);
+  }
+
+  onExit(paneId: string): void {
+    const runtime = this.runtime(paneId);
+    runtime.status = "exited";
+    this.resetTheme(runtime);
+    this.publish(paneId);
+    this.deps.emitUpdated(paneId);
+  }
+
+  forget(paneId: string): void {
+    this.panes.delete(paneId);
+    this.parsed.delete(paneId);
+  }
+}

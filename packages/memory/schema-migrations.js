@@ -307,6 +307,27 @@ const migrations = [
       }
     },
   },
+  {
+    version: 5,
+    name: "local_task_owner",
+    up(db) {
+      addColumnIfMissing(db, "kanban_tasks", "local_owner_pid", "INTEGER");
+    },
+  },
+  {
+    version: 6,
+    name: "cron_run_history",
+    up(db) {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS cron_job_runs (
+          job_id TEXT NOT NULL REFERENCES cron_jobs(id) ON DELETE CASCADE,
+          scheduled_for INTEGER NOT NULL,
+          status TEXT NOT NULL CHECK(status IN ('started', 'failed', 'skipped')),
+          PRIMARY KEY (job_id, scheduled_for)
+        )
+      `);
+    },
+  },
 ];
 
 module.exports = { migrations, BASELINE_TABLES };

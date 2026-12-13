@@ -1,30 +1,7 @@
 import { ipcMain, Notification, shell } from "electron";
-import * as fs from "node:fs";
-import * as path from "node:path";
 import type { AppContext } from "../context";
 import { getEnhancedProviders } from "../services/providers";
 import { getTokenTracker } from "../services/token-tracker";
-
-/** Read MCP tool names dynamically — single source of truth is packages/mcp/index.js */
-function getMcpToolNames(): string[] {
-  try {
-    const src = fs.readFileSync(
-      path.join(__dirname, "../../../packages/mcp/index.js"),
-      "utf-8"
-    );
-    const matches = src.match(/server\.tool\(\s*["']([^"']+)["']/g) ?? [];
-    return matches.map(m => {
-      const r = m.match(/["']([^"']+)["']\s*$/);
-      return r ? r[1] : "";
-    }).filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
-function getMcpToolCount(): number {
-  return getMcpToolNames().length;
-}
 
 export function registerMiscHandlers(ctx: AppContext): void {
   ipcMain.on("notify", (_event, title: string, body: string) => {
@@ -35,6 +12,7 @@ export function registerMiscHandlers(ctx: AppContext): void {
     await ctx.cliDetector.getAllAsync();
     const mem = process.memoryUsage();
     const panes = ctx.ptyManager.list();
+    const mcpTools = ctx.mcpServerInfo?.listToolNames() ?? [];
     return {
       app: {
         version: require("electron").app.getVersion(),
@@ -54,8 +32,8 @@ export function registerMiscHandlers(ctx: AppContext): void {
         port: ctx.mcpServerInfo?.port ?? null,
         sseUrl: ctx.mcpServerInfo?.sseUrl ?? null,
         streamableHttpUrl: ctx.mcpServerInfo?.streamableHttpUrl ?? null,
-        tools: ctx.mcpServerInfo ? getMcpToolNames() : [],
-        toolCount: ctx.mcpServerInfo ? getMcpToolCount() : 0,
+        tools: mcpTools,
+        toolCount: mcpTools.length,
       },
     };
   });
@@ -64,7 +42,7 @@ export function registerMiscHandlers(ctx: AppContext): void {
     active: !!ctx.mcpServerInfo,
     port: ctx.mcpServerInfo?.port ?? null,
     route: ctx.mcpServerInfo?.streamableHttpUrl ?? null,
-    toolCount: ctx.mcpServerInfo ? getMcpToolCount() : 0,
+    toolCount: ctx.mcpServerInfo?.listToolNames().length ?? 0,
   }));
 
   // Performance HUD snapshot — RSS + CPU per pane

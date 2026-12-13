@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useT } from '../../i18n';
 import { useRemoteBridgeStore } from '../../stores/remote-bridge-store';
 
 /**
@@ -6,6 +8,7 @@ import { useRemoteBridgeStore } from '../../stores/remote-bridge-store';
  * Backend: remoteBridge.js (already ported).
  */
 export function RemotePlaybackPanel() {
+  const t = useT();
   const visible = useRemoteBridgeStore(s => s.visible);
   const status = useRemoteBridgeStore(s => s.status);
   const loading = useRemoteBridgeStore(s => s.loading);
@@ -13,6 +16,8 @@ export function RemotePlaybackPanel() {
   const fetchStatus = useRemoteBridgeStore(s => s.fetchStatus);
   const start = useRemoteBridgeStore(s => s.start);
   const stop = useRemoteBridgeStore(s => s.stop);
+
+  useEffect(() => { if (visible) void fetchStatus(); }, [visible, fetchStatus]);
 
   if (!visible) return null;
 
@@ -43,6 +48,7 @@ export function RemotePlaybackPanel() {
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        {!status && <div role="status">{t('remote.statusUnavailable')}</div>}
         {/* Pairing Code */}
         <div className="p-4 rounded-cb-2 border border-cb-line-1 bg-cb-bg-2 text-center">
           <div className="text-[9px] text-cb-fg-2 uppercase tracking-wider mb-2">Pairing Code</div>
@@ -91,7 +97,7 @@ export function RemotePlaybackPanel() {
       <div className="px-3 py-2 border-t border-cb-line-0 space-y-2">
         <button
           onClick={() => isRunning ? stop() : start()}
-          disabled={loading}
+          disabled={loading || !status}
           className={`w-full py-1.5 rounded-lg text-[10px] font-medium transition-colors disabled:opacity-40 ${
             isRunning
               ? 'bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/20'

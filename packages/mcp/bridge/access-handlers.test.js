@@ -4,6 +4,28 @@ import { createAccessHandlers } from "./access-handlers.js";
 import { createCodebrainMCPServer } from "../index.js";
 
 describe("ferramentas SSH distribuídas com a skill", () => {
+  it("lists environment variable names without values", async () => {
+    const handler = vi.fn(async () => ({ ok: true, names: ["API_KEY"] }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretList: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_list;
+      expect(tool.enabled).toBe(true);
+      const result = await tool.handler(tool.inputSchema.parse({}), {});
+      expect(JSON.parse(result.content[0].text)).toEqual({ ok: true, names: ["API_KEY"] });
+    } finally { await server.close(); }
+  });
+  it("requests creation with a name only and never forwards a value", async () => {
+    const handler = vi.fn(async () => ({ ok: true, created: true }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretCreate: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_create;
+      const args = tool.inputSchema.parse({ name: "API_KEY", value: "fixture-secret" });
+      const response = await tool.handler(args, {});
+      expect(handler).toHaveBeenCalledWith({ name: "API_KEY" });
+      expect(JSON.stringify(response)).not.toContain("fixture-secret");
+      expect(() => tool.inputSchema.parse({ name: "bad=name" })).toThrow();
+    } finally { await server.close(); }
+  });
   it("estão registradas e habilitadas já na primeira sessão", async () => {
     const api = createAccessHandlers();
     const server = createCodebrainMCPServer(api);
@@ -26,7 +48,7 @@ describe("ferramentas SSH distribuídas com a skill", () => {
         password: "must-not-reach-service", allowAgentAccess: true });
       await server._registeredTools.access_host_save.handler(input, {});
       expect(accessHostSave).toHaveBeenCalledWith({ label: "QA", hostname: "192.0.2.1", username: "qa", port: 22, useSshConfig: true });
-      expect(Object.keys(api).some((key) => /secret|password|credential/i.test(key))).toBe(false);
+      expect(Object.keys(api).some((key) => /(?:reveal|read|get)(?:secret|password|credential)/i.test(key))).toBe(false);
     } finally { await server.close(); }
   });
   it("não serializa exceções nativas nem conteúdo de credenciais", async () => {
@@ -46,4 +68,55 @@ describe("ferramentas SSH distribuídas com a skill", () => {
       expect(() => tool.inputSchema.parse({ ...input, listenPort: 0 })).toThrow();
     } finally { await server.close(); }
   });
+  it("checks a GitHub credential using its name only", async () => {
+    const handler = vi.fn(async () => ({ ok: true, result: "accepted" }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretCheckGithub: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_check_github;
+      expect(tool.enabled).toBe(true);
+      const input = tool.inputSchema.parse({ name: "TOKEN", value: "fixture-secret", url: "https://other.invalid" });
+      const result = await tool.handler(input, {});
+      expect(handler).toHaveBeenCalledWith({ name: "TOKEN" });
+      expect(JSON.stringify(result)).not.toContain("fixture-secret");
+    } finally { await server.close(); }
+  });
+  it("copies protected names using only metadata", async () => {
+    const handler = vi.fn(async () => ({ ok: true }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretCopyProtected: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_copy_protected;
+      expect(tool.enabled).toBe(true);
+      const args = tool.inputSchema.parse({ source: "SOURCE", destination: "NEW", value: "do-not-send" });
+      const result = await tool.handler(args, {});
+      expect(handler).toHaveBeenCalledWith({ source: "SOURCE", destination: "NEW" });
+      expect(JSON.stringify(result)).not.toContain("do-not-send");
+    } finally { await server.close(); }
+  });
+  it("encaminha apenas os nomes e retorna somente o resultado da comparação", async () => {
+    const handler = vi.fn(async () => ({ ok: true, equal: false }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretCompare: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_compare;
+      expect(tool.enabled).toBe(true);
+      const args = tool.inputSchema.parse({ left: "ACTIVE_KEY", right: "STAGED_KEY", value: "ignored" });
+      expect(() => tool.inputSchema.parse({ ...args, right: "literal=invalid" })).toThrow();
+      const result = await tool.handler(args, {});
+      expect(handler).toHaveBeenCalledWith({ left: "ACTIVE_KEY", right: "STAGED_KEY" });
+      expect(JSON.parse(result.content[0].text)).toEqual({ ok: true, equal: false });
+    } finally { await server.close(); }
+  });
+
+  it("exposes protected-copy metadata without accepting a secret value", async () => {
+    const handler = vi.fn(async () => ({ ok: true }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretCopyEnv: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_copy_env;
+      expect(tool.enabled).toBe(true);
+      const args = tool.inputSchema.parse({ hostId: "de296b89-f75e-48ac-88ad-905899fdbfb7", name: "TESTE_VAR", remotePath: "/srv/.env", value: "secret-should-be-ignored" });
+      const result = await tool.handler(args, {});
+      expect(handler).toHaveBeenCalledWith({ hostId: args.hostId, name: args.name, remotePath: args.remotePath });
+      expect(JSON.stringify(result)).not.toContain("secret-should-be-ignored");
+    } finally { await server.close(); }
+  });
+
 });

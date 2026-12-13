@@ -1,0 +1,68 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { createPaneHandlers } from "./pane-handlers.js";
+import { deliverHandoff } from "./handoff-handlers.js";
+
+const ACTIVITY = {
+  pane_frontend_1: { name: "Frontend", status: "working", doing: "Edit src/login.ts", task: "Corrigir o login" },
+  pane_qa_2: { name: "QA", status: "idle" },
+  pane_back_3: { name: "Backend", status: "waiting", waitingFor: "approval" },
+  pane_other_4: { name: "Outro projeto", status: "idle" },
+};
+
+function setup(overrides = {}) {
+  const panes = Object.keys(ACTIVITY).map((paneId) => ({ paneId, agent: "claude", cwd: paneId === "pane_other_4" ? "C:\\x" : "C:\\w" }));
+  const pty = Object.assign(new EventEmitter(), { hasPane: () => true, list: () => [...panes, { paneId: "sh", agent: "shell", cwd: "C:\\w" }], submit: vi.fn(), write: vi.fn(), writeSilent: vi.fn() });
+  const opts = {
+    paneConfigs: new Map(panes.map((pane) => [pane.paneId, pane])),
+    roleMap: new Map(), paneLabels: new Map(),
+    deliverToAgent: vi.fn(async () => "mid-turn"),
+    agentActivity: (paneId) => ACTIVITY[paneId],
+    memoryStore: { saveAgentMessage: vi.fn(() => ({ ok: true, id: "m1" })) },
+    ...overrides,
+  };
+  return { pty, opts, api: createPaneHandlers(pty, opts) };
+}
+
+describe("mensagens entre agentes", () => {
+  it("leva o id inteiro de quem mandou e o que cada um do projeto faz agora", () => {
+    const { api } = setup();
+    const text = api.composeAgentMessage({ from: "pane_frontend_1", to: "pane_qa_2", type: "question", content: "Qual rota?", workspace: "c:/w/" });
+    expect(text).toContain("[MESSAGE from Frontend (pane_frontend_1) | QUESTION] Qual rota?");
+    expect(text).toContain("Sender now: working · Edit src/login.ts · task: Corrigir o login");
+    expect(text).toContain("- Backend (pane_back_3): waiting · waiting for approval");
+    expect(text).not.toContain("Outro projeto");
+    expect(text).not.toContain("- QA");
+  });
+
+  it("entrega pelo canal sem fila e diz como chegou", async () => {
+    const { api, opts, pty } = setup();
+    expect(await api.messagePane("pane_qa_2", "oi", true)).toEqual({ ok: true, delivery: "mid-turn" });
+    expect(opts.deliverToAgent).toHaveBeenCalledWith("pane_qa_2", "oi");
+    expect(pty.submit).not.toHaveBeenCalled();
+  });
+
+  it("pane_write de um agente para outro fica registrado como tarefa do remetente, uma vez só", async () => {
+    const { api, opts } = setup();
+    await api.writePane("pane_qa_2", "teste o login", true, { fromPaneId: "pane_frontend_1" });
+    expect(opts.memoryStore.saveAgentMessage).toHaveBeenCalledWith(expect.objectContaining({ fromPane: "pane_frontend_1", toPane: "pane_qa_2", content: "teste o login", type: "task" }));
+    expect(opts.deliverToAgent.mock.calls[0][1]).toContain("[MESSAGE from Frontend (pane_frontend_1) | TASK] teste o login");
+    await api.writePane("pane_qa_2", "já composta", true, { fromPaneId: "pane_frontend_1", recorded: true });
+    expect(opts.memoryStore.saveAgentMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it("mostra a equipe do projeto de quem pergunta", () => {
+    const { api } = setup();
+    const team = api.teamActivity({ callerPaneId: "pane_qa_2" });
+    expect(team.map((member) => [member.name, member.you])).toEqual([["Frontend", undefined], ["QA", true], ["Backend", undefined]]);
+  });
+
+  it("a entrega final do trabalho também não espera o turno do piloto", async () => {
+    const { pty, opts } = setup();
+    opts.paneConfigs.set("pane_qa_2", { ...opts.paneConfigs.get("pane_qa_2"), parentPaneId: "pane_frontend_1" });
+    const result = await deliverHandoff(pty, opts, new Map(), "pane_qa_2", "pronto");
+    expect(result).toMatchObject({ paneId: "pane_frontend_1", delivered: true, via: "mid-turn" });
+    expect(pty.write).not.toHaveBeenCalled();
+  });
+});

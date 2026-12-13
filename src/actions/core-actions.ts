@@ -13,7 +13,6 @@ import { useRemoteBridgeStore } from "../stores/remote-bridge-store";
 import { useSessionHistoryStore } from "../stores/session-history-store";
 import { useTasksStore } from "../stores/tasks-store";
 import { useTerminalSettings } from "../stores/terminal-settings-store";
-import { useSpecStore } from "../stores/spec-store";
 import { useWorkspaceStore } from "../stores/workspace-store";
 import { useOnboardingStore } from "../stores/onboarding-store";
 import { usePaneLauncherStore } from "../stores/pane-launcher-store";
@@ -141,18 +140,6 @@ const coreActions: Action[] = [
     },
   },
 
-  {
-    id: "nav.central",
-    title: "Central",
-    subtitle: "Missão, quem faz cada tarefa, agentes, contas, findings e mídia",
-    group: "navegação",
-    keywords: ["central", "missão", "agêntico", "piloto", "harness", "decisor", "contas", "limites", "findings", "skills", "mídia"],
-    icon: "Gauge",
-    priority: 55,
-    // A rota revela a home sozinha (ver HomePages em ShellV2).
-    run: () => navigate("/central"),
-  },
-
   /* ── Painéis ────────────────────────────────────────────────────────
      Este grupo é o motivo de o palette existir: cada um destes painéis é
      alcançável hoje por um único ícone sem rótulo.                        */
@@ -245,15 +232,6 @@ const coreActions: Action[] = [
     run: () => window.dispatchEvent(new CustomEvent("codebrain:prepare-repository")),
   },
   {
-    id: "workspace.files",
-    title: "Arquivos",
-    group: "workspace",
-    keywords: ["files", "árvore", "explorer", "pasta"],
-    icon: "FolderTree",
-    enabled: inWorkspace,
-    run: () => useNavStore.getState().navigateInActiveTab({ kind: "files" }),
-  },
-  {
     id: "workspace.map",
     title: "Mapa da sessão",
     subtitle: "Topologia dos agentes e quem falou com quem",
@@ -262,16 +240,6 @@ const coreActions: Action[] = [
     icon: "Map",
     enabled: inWorkspace,
     run: () => useNavStore.getState().navigateInActiveTab({ kind: "map" }),
-  },
-  {
-    id: "workspace.specs",
-    title: "Spec Kit",
-    subtitle: "Especificar → planejar → decompor → implementar",
-    group: "workspace",
-    keywords: ["spec", "specify", "plan", "tasks", "requisitos", "feature"],
-    icon: "FileCode2",
-    enabled: inWorkspace,
-    run: () => useSpecStore.getState().toggle(),
   },
 
   /* ── Aparência ─────────────────────────────────────────────────────── */
@@ -320,20 +288,11 @@ const coreActions: Action[] = [
 
   /* ── Sistema ───────────────────────────────────────────────────────── */
   {
-    id: "system.diagnostics",
-    title: "Diagnóstico",
-    subtitle: "Estado do MCP, providers e CLIs",
-    group: "sistema",
-    keywords: ["diagnóstico", "diagnostics", "saúde", "health", "debug", "problema"],
-    icon: "Activity",
-    run: () => useModalsStore.getState().setShowDiag(true),
-  },
-  {
     id: "system.onboarding",
     title: "Tour da nova interface",
-    subtitle: "Terminal-first, workspaces, agentes e Spec Kit",
+    subtitle: "Terminal-first, workspaces e agentes",
     group: "sistema",
-    keywords: ["onboarding", "novidades", "tour", "ajuda", "spec kit", "terminal first"],
+    keywords: ["onboarding", "novidades", "tour", "ajuda", "terminal first"],
     icon: "Sparkles",
     run: () => useOnboardingStore.getState().show(),
   },

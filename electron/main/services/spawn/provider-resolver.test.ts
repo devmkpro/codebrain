@@ -167,12 +167,13 @@ describe("provider resolver compatibility", () => {
     expect(resolveProvider(ctx, {})).toMatchObject({ agent: "kiro", provider: null, providerId: null, model: "claude-opus-5.5" });
   });
 
-  it("rejects removed gemini-cli provider and resolves antigravity as a standalone harness", () => {
+  it("resolves Gemini CLI and Antigravity as distinct standalone harnesses", () => {
     const ctx = context([
       { id: "gemini-cli", host: "gemini-cli", models: ["gemini-3.1-pro-preview"] },
       { id: "antigravity-cli", host: "antigravity", models: ["gemini-4-carbon-high", "gemini-3.8-flash"] },
     ]);
-    expect(resolveProvider(ctx, { providerId: "gemini-cli" }).error).toMatch(/gemini-cli.*removed/i);
+    expect(resolveProvider(ctx, { agent: "gemini", providerId: "gemini-cli", model: "gemini-3.1-pro-preview" })).toMatchObject({ agent: "gemini", provider: null, providerId: null, model: "gemini-3.1-pro-preview" });
+    expect(resolveProvider(ctx, { providerId: "gemini-cli" }).agent).toBe("gemini");
     expect(resolveProvider(ctx, { agent: "antigravity", model: "gemini-3.8-flash" })).toMatchObject({
       agent: "antigravity",
       provider: null,

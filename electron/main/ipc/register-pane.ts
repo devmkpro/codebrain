@@ -55,7 +55,8 @@ export function registerPaneHandlers(ctx: AppContext): void {
     const panes = ctx.ptyManager.list().filter(p => !ctx.detachedPaneIds.has(p.paneId)).map(p => ({ ...p }));
     for (const p of panes) {
       const cfg = ctx.paneConfigs.get(p.paneId);
-      if (cfg) Object.assign(p, { label: cfg.label, taskType: cfg.taskType, effort: cfg.effort, accountLabel: cfg.accountLabel, accountId: cfg.accountId, allowedSkills: cfg.allowedSkills, parentPaneId: cfg.parentPaneId });
+      if (cfg && "sshHostId" in cfg) Object.assign(p, { ssh: true });
+      if (cfg) Object.assign(p, { model: cfg.model ?? p.model, label: cfg.label, taskType: cfg.taskType, effort: cfg.effort, accountLabel: cfg.accountLabel, accountId: cfg.accountId, allowedSkills: cfg.allowedSkills, parentPaneId: cfg.parentPaneId });
       const metadata = paneMissionMetadata(ctx, p.paneId);
       Object.assign(p, Object.fromEntries(Object.entries(metadata).filter(([, value]) => value !== undefined)));
     }
@@ -88,6 +89,9 @@ export function registerPaneHandlers(ctx: AppContext): void {
     // Get workspace path from pane config
     const cfg = ctx.paneConfigs.get(paneId);
     const workspacePath = cfg?.workspacePath ?? cfg?.cwd ?? ctx.currentWorkspacePath;
+
+    const config = ctx.paneConfigs.get(paneId);
+    if (!config || !("sshHostId" in config)) return { ok: false, error: "Only SSH terminals can be detached" };
 
     // Mark as detached so pty:list filters it out of the main window
     ctx.detachedPaneIds.add(paneId);

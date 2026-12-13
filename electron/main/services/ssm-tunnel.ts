@@ -1,5 +1,6 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import * as fs from "node:fs";
+import { createServer } from "node:net";
 import * as path from "node:path";
 import type { SsmTunnelConfig } from "../../../src/types/access-vault";
 import { AccessVaultError } from "./access-vault";
@@ -37,6 +38,24 @@ export async function loginAwsSso(profile: string): Promise<void> {
 const START_TIMEOUT_MS = 25_000;
 const RECONNECT_DELAYS_MS = [2_000, 5_000];
 
+function localPortInUse(): AccessVaultError {
+  return new AccessVaultError("SSM_LOCAL_PORT_IN_USE", "A porta local do túnel SSM já está em uso. Preserve o túnel existente ou configure outra porta local.");
+}
+
+/** Testa a reserva local antes de pedir uma sessão à AWS, sem conectar ao serviço existente. */
+function checkLocalPort(port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const server = createServer((socket) => socket.destroy());
+    server.once("error", (error: NodeJS.ErrnoException) => {
+      reject(error.code === "EADDRINUSE" ? localPortInUse()
+        : new AccessVaultError("SSM_TUNNEL_FAILED", "Não foi possível reservar a porta local do túnel SSM."));
+    });
+    server.listen({ host: "127.0.0.1", port, exclusive: true }, () => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+  });
+}
+
 function tunnelError(output: string): AccessVaultError {
   if (/\bTargetNotConnected\b/i.test(output))
     return new AccessVaultError("SSM_TARGET_NOT_CONNECTED", "A instância ainda está desconectada do AWS Systems Manager. Confira o agente SSM e a conectividade da EC2.");
@@ -49,7 +68,7 @@ function tunnelError(output: string): AccessVaultError {
   if (/SessionManagerPlugin (?:is not found|not found)|session-manager-plugin.*(?:not found|ENOENT)/i.test(output))
     return new AccessVaultError("SSM_PLUGIN_UNAVAILABLE", "Instale o AWS Session Manager Plugin para abrir o túnel.");
   if (/address already in use|only one usage of each socket address|\bEADDRINUSE\b/i.test(output))
-    return new AccessVaultError("SSM_LOCAL_PORT_IN_USE", "A porta local do túnel SSM está em uso. Se o launcher .bat estiver aberto, feche apenas o túnel dessa instância e tente novamente.");
+    return localPortInUse();
   return new AccessVaultError("SSM_TUNNEL_FAILED", "O AWS CLI encerrou a abertura do túnel SSM. Confira o estado da instância e a configuração do Session Manager.");
 }
 
@@ -73,7 +92,10 @@ function startTunnelOnce(config: SsmTunnelConfig, remotePort: number, timeout: n
       else resolve(child);
     };
     const timer = setTimeout(() => {
-      finish(new AccessVaultError("SSM_TUNNEL_TIMEOUT", "O AWS Systems Manager não confirmou a abertura da porta local a tempo."));
+      const diagnostic = tunnelError(`${stderr}\n${stdout}`);
+      finish(diagnostic.code === "SSM_TUNNEL_FAILED"
+        ? new AccessVaultError("SSM_TUNNEL_TIMEOUT", "O AWS Systems Manager não confirmou a abertura da porta local a tempo.")
+        : diagnostic);
       stopSsmTunnel(child);
     }, timeout);
     const ready = new RegExp(`Port ${config.localPort} opened for sessionId`, "i");
@@ -97,6 +119,7 @@ export async function startSsmTunnel(config: SsmTunnelConfig, remotePort: number
   const deadline = Date.now() + START_TIMEOUT_MS;
   for (let attempt = 0; ; attempt++) {
     try {
+      await checkLocalPort(config.localPort);
       return await startTunnelOnce(config, remotePort, Math.max(1, deadline - Date.now()));
     } catch (error) {
       const delay = RECONNECT_DELAYS_MS[attempt];

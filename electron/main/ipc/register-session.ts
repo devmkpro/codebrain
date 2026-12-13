@@ -5,6 +5,7 @@ import log from "electron-log/main.js";
 import type { AppContext } from "../context";
 import { clearTasks, listTasks, watchTaskMutations, type TaskClearRequest } from "../services/todo-manager";
 import { nativeResumeHarnesses } from "../services/spawn/session-resume";
+import type { StartLocalTask } from "../../../src/types/local-task";
 
 export function registerSessionHandlers(ctx: AppContext): void {
   ipcMain.handle("session:resumeHarnesses", () => nativeResumeHarnesses());
@@ -232,6 +233,14 @@ ${panesSummary}
   ipcMain.handle("claude:sessions", async () => []);
   ipcMain.handle("claude:summary", async () => "");
   ipcMain.handle("tasks:list", (_event, opts?: { workspace?: string; mission_id?: string }) => listTasks(ctx, opts));
+  ipcMain.handle("tasks:start", async (event, args?: StartLocalTask) => {
+    const main = ctx.mainWindow?.webContents;
+    if (!main || event.sender !== main || event.senderFrame !== main.mainFrame) return { ok: false, error: "invalid" };
+    try {
+      const { launchLocalTask } = await import("../services/local-task-runtime");
+      return await launchLocalTask(ctx, args);
+    } catch { return { ok: false, error: "start" }; }
+  });
   ipcMain.handle("tasks:clear", (_event, args: TaskClearRequest) => clearTasks(ctx, args));
 
 }

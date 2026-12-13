@@ -1,0 +1,14 @@
+{
+  "projects.picker.title": "Open project",
+  "projects.picker.search": "Search by name or folder",
+  "projects.picker.recent": "Recent",
+  "projects.picker.detected": "Found on this computer",
+  "projects.picker.missing": "This folder no longer exists",
+  "projects.picker.searching": "Looking for projects…",
+  "projects.picker.noMatch": "No project matches \"{query}\".",
+  "projects.picker.none": "No git project in Documents, Desktop, source or projects. Choose the project folder.",
+  "projects.picker.truncated": "Showing the first projects found. Search by name to find another.",
+  "projects.picker.browse": "Browse for another folder…",
+  "projects.picker.browseTitle": "Choose the project folder",
+  "projects.picker.refresh": "Search again"
+}

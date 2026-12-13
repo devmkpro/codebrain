@@ -106,33 +106,59 @@ async function main() {
   const endpoint = await waitForEndpoint(workspace);
   const url = `http://127.0.0.1:${endpoint.port}/mcp`;
   let sessionId = null;
+  let initializeMessage = null;
 
   log(`conectado ao daemon em ${url}`);
 
-  async function forward(message) {
+  function post(message) {
     const headers = {
       Accept: "application/json, text/event-stream",
       "Content-Type": "application/json",
     };
     if (sessionId) headers["mcp-session-id"] = sessionId;
 
-    let response = await fetch(url, {
+    return fetch(url, {
       method: "POST",
       headers,
       body: JSON.stringify(message),
     });
+  }
 
-    // A daemon restart invalidates the old streamable session. Let the MCP
-    // client re-initialize instead of returning an opaque transport failure.
+  async function reconnect() {
+    const response = await post(initializeMessage);
+    const nextSessionId = response.headers.get("mcp-session-id");
+    await response.text();
+    if (!response.ok || !nextSessionId) throw new Error("Não foi possível restabelecer a sessão MCP.");
+    sessionId = nextSessionId;
+    try {
+      const initialized = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+      await initialized.text();
+      if (!initialized.ok) throw new Error("O daemon MCP recusou a nova sessão.");
+    } catch (err) {
+      sessionId = null;
+      throw err;
+    }
+  }
+
+  async function forward(message) {
+    if (message.method === "initialize") {
+      sessionId = null;
+      initializeMessage = null;
+    } else if (!sessionId && initializeMessage) {
+      await reconnect();
+    }
+
+    let response = await post(message);
     if (response.status === 404 && sessionId) {
       sessionId = null;
-      const retryHeaders = { ...headers };
-      delete retryHeaders["mcp-session-id"];
-      response = await fetch(url, {
-        method: "POST",
-        headers: retryHeaders,
-        body: JSON.stringify(message),
-      });
+      // Replay only catalog reads. Other requests report the failure and the
+      // next request opens a new session before dispatch.
+      if (initializeMessage && message.method === "tools/list") {
+        await response.text();
+        await reconnect();
+        response = await post(message);
+        if (response.status === 404) sessionId = null;
+      }
     }
 
     const newSessionId = response.headers.get("mcp-session-id");
@@ -140,9 +166,10 @@ async function main() {
 
     const body = await response.text();
     if (!response.ok) {
-      writeMessage(jsonRpcError(message.id, `Daemon MCP HTTP ${response.status}: ${body || response.statusText}`));
+      if (message.id !== undefined) writeMessage(jsonRpcError(message.id, `Daemon MCP HTTP ${response.status}: ${body || response.statusText}`));
       return;
     }
+    if (message.method === "initialize" && newSessionId) initializeMessage = message;
     if (!body.trim()) return; // JSON-RPC notification / HTTP 202
 
     const contentType = response.headers.get("content-type") || "";

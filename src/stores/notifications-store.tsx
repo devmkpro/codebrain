@@ -35,10 +35,10 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
 
   push: (title, body, level = 'info') => {
     const notif: AppNotification = { id: nanoid(), title, body, level, at: Date.now(), read: false };
-    set(s => ({
-      notifications: [notif, ...s.notifications].slice(0, 100),
-      unreadCount: s.unreadCount + 1,
-    }));
+    set(s => {
+      const dropped = s.notifications.length >= 100 ? s.notifications[99] : undefined;
+      return { notifications: [notif, ...s.notifications].slice(0, 100), unreadCount: s.unreadCount + 1 - (dropped && !dropped.read && !dropped.dbId ? 1 : 0) };
+    });
   },
 
   fetchFromDB: async () => {
@@ -65,7 +65,7 @@ export const useNotificationsStore = create<NotificationsState>((set, get) => ({
       set(s => {
         const localOnly = s.notifications.filter(n => !n.dbId && !dbIds.has(n.id));
         const merged = [...dbNotifs, ...localOnly].slice(0, 100);
-        const unread = countRes?.ok ? (countRes.count || 0) : merged.filter(n => !n.read).length;
+        const unread = countRes?.ok ? (countRes.count || 0) + localOnly.filter(n => !n.read).length : merged.filter(n => !n.read).length;
         return { notifications: merged, unreadCount: unread };
       });
     } catch {}

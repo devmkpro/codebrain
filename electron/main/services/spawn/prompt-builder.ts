@@ -1,3 +1,4 @@
+import { PROTECTED_ENV_INSTRUCTIONS } from "./protected-env-instructions";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -35,7 +36,7 @@ function buildActiveAgentsContext(ctx: AppContext, workspace: string, ownPaneId:
       return paneWorkspace && workspace && path.resolve(paneWorkspace) === path.resolve(workspace);
     });
     if (panes.length === 0) return "";
-    return `\n\n## Active panes\n${panes.map((pane: any) => `- ${pane.label || pane.agent || "agent"} · ${pane.paneId}`).join("\n")}\nUse \`pane_send_message\` for short updates.`;
+    return `\n\n## Active panes\n${panes.map((pane: any) => `- ${pane.label || pane.agent || "agent"} · ${pane.paneId}`).join("\n")}\nThis list is from when you started. \`team_activity({ callerPaneId: "${ownPaneId}" })\` shows what each agent is doing right now: check it before work that may overlap. \`pane_send_message\` reaches an agent immediately, even while it works, so tell the others what affects them (changed contracts, shared files, blockers) and ask directly instead of waiting.`;
   } catch {
     return "";
   }
@@ -73,7 +74,7 @@ function buildDelegatedWorkerContext(paneId: string): string {
 /** Builds the smallest useful system prompt for a pane and writes it to disk. */
 export function buildSystemPrompt(ctx: AppContext, config: PromptBuilderConfig): string {
   const { paneId, cwd, model, role, sessionContext, squadCallable, orchestratorInstructions } = config;
-  let sysPrompt = CODEBRAIN_SYSTEM_PROMPT;
+  let sysPrompt = `${CODEBRAIN_SYSTEM_PROMPT}\n\n${PROTECTED_ENV_INSTRUCTIONS}`;
 
   sysPrompt += `\n\n## Workspace\n\`${cwd}\`\nPane: \`${paneId}\``;
   sysPrompt += buildMemoryContext();

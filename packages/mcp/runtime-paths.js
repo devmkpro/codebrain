@@ -37,7 +37,7 @@ function readPortFile() {
   try {
     const raw = fs.readFileSync(MCP_PORT_FILE, "utf-8").trim();
     const port = parseInt(raw, 10);
-    return Number.isFinite(port) && port > 0 ? port : null;
+    return /^\d+$/.test(raw) && Number.isInteger(port) && port > 0 && port <= 65535 ? port : null;
   } catch {
     return null;
   }
@@ -47,6 +47,13 @@ function writePortFile(port) {
   try {
     ensureCodebrainDir();
     fs.writeFileSync(MCP_PORT_FILE, String(port), "utf-8");
+  } catch {}
+}
+
+// Do not remove the registration of another server that started meanwhile.
+function clearPortFile(port) {
+  try {
+    if (readPortFile() === port) fs.unlinkSync(MCP_PORT_FILE);
   } catch {}
 }
 
@@ -147,7 +154,10 @@ async function findRunningEndpoint({ timeoutMs = 800 } = {}) {
     if (seen.has(port)) continue;
     seen.add(port);
     const health = await probePort(port, timeoutMs);
-    if (health?.ok) return { port, health };
+    if (health?.ok === true && health.service === "codebrain-mcp") {
+      if (filePort !== port) writePortFile(port);
+      return { port, health };
+    }
   }
   return null;
 }
@@ -243,6 +253,7 @@ module.exports = {
   ensureCodebrainDir,
   readPortFile,
   writePortFile,
+  clearPortFile,
   readDaemonState,
   writeDaemonState,
   clearDaemonState,

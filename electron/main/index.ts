@@ -4,7 +4,7 @@
  * Bootstrap only: creates window, registers IPC handlers, wires up PTY events,
  * and starts the MCP server. All domain logic lives in services/ and ipc/.
  */
-import { app, session } from "electron";
+import { app, ipcMain, session } from "electron";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import log from "electron-log/main.js";
@@ -27,6 +27,8 @@ import { ensureClaudeSettings } from "./services/pane-spawn";
 import { setupDiscordRPC, teardownDiscordRPC } from "./discord-rpc";
 import { createSessionWatchers } from "./services/session-watchers";
 import { parseTokenUsage, type TokenUsage } from "./token-parser";
+import { loadModelCosts, resolveCost } from "./services/usage-cost";
+import { structuredPane } from "./ipc/register-chat";
 import { getTokenTracker } from "./services/token-tracker";
 import { installRoleSkills } from "./services/role-skills";
 import { startUsageRefresh } from "./services/accounts";
@@ -34,10 +36,13 @@ import { startUsageRefresh } from "./services/accounts";
 guardConsoleOutput(log.transports.console);
 log.initialize();
 
-const ctx = createAppContext();
+let appContext: ReturnType<typeof createAppContext> | undefined;
 const HEADLESS_MCP = process.argv.includes("--mcp-server") || process.argv.includes("--mcp-daemon");
 
 app.whenReady().then(async () => {
+  // ConfigStore needs safeStorage to be available when it loads encrypted variables.
+  const ctx = createAppContext();
+  appContext = ctx;
   // Enrich PATH on Linux/macOS — GUI-launched Electron has a minimal PATH
   // that doesn't include NVM/FNM/bun/node paths. Must run before any
   // service that spawns child processes (PTY, MCP, CLI detector).
@@ -109,31 +114,10 @@ app.whenReady().then(async () => {
   // observation is persisted. This wires the existing tracker to real pane
   // output instead of waiting for a renderer caller that may never arrive.
   const lastPaneUsage = new Map<string, TokenUsage>();
-  let modelCosts: Record<string, { input?: number; output?: number; cache_read?: number; cache_write?: number }> | null = null;
-  const estimateUsageCostUsd = (model: string | undefined, usage: { input: number; output: number; cacheRead: number; cacheWrite: number }): number => {
-    try {
-      if (!modelCosts) {
-        const costModule = require(path.join(app.getAppPath(), "packages", "mcp", "bridge", "cost-tracker.js"));
-        modelCosts = costModule.DEFAULT_MODEL_COSTS ?? {};
-      }
-      const exact = model ? modelCosts?.[model] : undefined;
-      const match = exact || (model
-        ? Object.entries(modelCosts ?? {}).find(([key]) => model.startsWith(key) || key.startsWith(model))?.[1]
-        : undefined);
-      const costs = match || modelCosts?.default || { input: 3, output: 15 };
-      const perMillion = 1_000_000;
-      return (
-        (usage.input / perMillion) * (costs.input ?? 0) +
-        (usage.output / perMillion) * (costs.output ?? 0) +
-        (usage.cacheRead / perMillion) * (costs.cache_read ?? 0) +
-        (usage.cacheWrite / perMillion) * (costs.cache_write ?? 0)
-      );
-    } catch {
-      return 0;
-    }
-  };
   const recordPaneUsage = (paneId: string) => {
     try {
+      // Pane em protocolo estruturado já grava o uso em register-chat: ler a tela somaria duas vezes.
+      if (structuredPane(ctx, paneId)) return;
       const usage = parseTokenUsage(ctx.ptyManager.read(paneId, 200));
       if (!usage) return;
 
@@ -161,14 +145,16 @@ app.whenReady().then(async () => {
         : current;
       if (delta.input || delta.output || delta.cacheRead || delta.cacheWrite) {
         const paneModel = usage.model || ctx.paneConfigs.get(paneId)?.model;
+        const cost = resolveCost(loadModelCosts(), paneModel, delta);
         getTokenTracker().recordTokens(
           paneId,
           delta.input,
           delta.output,
           delta.cacheRead,
           delta.cacheWrite,
-          estimateUsageCostUsd(paneModel, delta),
+          cost.costUsd,
           ctx.paneConfigs.get(paneId)?.cwd || ctx.currentWorkspacePath,
+          { cli: ctx.paneConfigs.get(paneId)?.agent, providerId: ctx.paneConfigs.get(paneId)?.providerId, model: paneModel, costSource: cost.costSource },
         );
       }
       lastPaneUsage.set(paneId, {
@@ -214,6 +200,15 @@ app.whenReady().then(async () => {
     ptyOutputTimer = setTimeout(() => flushPtyOutput(), PTY_OUTPUT_FLUSH_MS);
     ptyOutputTimer.unref?.();
   }
+
+  ipcMain.handle("pty:replaySshOutput", (event, paneId: string, requestId: string) => {
+    const config = ctx.paneConfigs.get(paneId);
+    if (!config || !("sshHostId" in config) || event.sender !== ctx.mainWindow?.webContents) return false;
+    // Use the live stream so earlier batches arrive before the replay marker.
+    flushPtyOutput();
+    event.sender.send("pty:output", paneId, ctx.ptyManager.readRawText(paneId), false, requestId);
+    return true;
+  });
 
   ctx.ptyManager.on("output", (paneId: string, data: string) => {
     enqueuePtyOutput(paneId, data, false);
@@ -305,6 +300,8 @@ app.on("window-all-closed", () => {
 
 let commandQuitDrain: Promise<void> | null = null;
 app.on("before-quit", async (event) => {
+  const ctx = appContext;
+  if (!ctx) return;
   if (hasRunningCommands(ctx)) {
     event.preventDefault();
     if (!commandQuitDrain) {

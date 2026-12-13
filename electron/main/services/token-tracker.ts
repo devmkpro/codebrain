@@ -21,6 +21,18 @@ export interface TokenRow {
   lastSeen: number;
 }
 
+export interface UsageAmounts { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd: number }
+export interface UsageDay extends UsageAmounts { date: string; costStatus?: "available" | "partial" | "unavailable" }
+export interface UsagePane extends UsageAmounts { paneId: string; workspacePath: string; lastSeen: number }
+export interface UsageWorkspace extends UsageAmounts { workspacePath: string; agents: number }
+export interface UsageReport { totals: UsageAmounts; daily: UsageDay[]; panes: UsagePane[]; workspaces: UsageWorkspace[]; firstSeen: number; lastSeen: number }
+
+/** De onde veio a medição (colunas acrescentadas depois; vazias nos registros antigos). */
+export interface UsageMeta { cli?: string; providerId?: string; model?: string; costSource?: "reported" | "estimated" | "unavailable"; agentId?: string }
+export interface UsageSourceRow extends UsageAmounts { paneId: string; cli: string; providerId: string; costSource: string; lastSeen: number }
+/** Respostas de um pane num dia de idade (0 = últimas 24 h), para o calor do avatar. */
+export interface UsageHeatRow { paneId: string; agentId: string; age: number; turns: number }
+
 const DB_PATH = path.join(os.homedir(), ".codebrain", "token-tracker.db");
 
 export class TokenTracker {
@@ -53,9 +65,16 @@ export class TokenTracker {
       CREATE INDEX IF NOT EXISTS idx_pane_tokens_workspace ON pane_tokens(workspace_path, ts);
     `);
 
+    // Migração só aditiva.
+    const columns = new Set((this.db.prepare("PRAGMA table_info(pane_tokens)").all() as { name: string }[]).map((column) => column.name));
+    for (const column of ["cli", "provider_id", "model", "cost_source", "agent_id"]) {
+      if (!columns.has(column)) this.db.exec(`ALTER TABLE pane_tokens ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+    }
+    this.db.exec("CREATE INDEX IF NOT EXISTS idx_pane_tokens_ts ON pane_tokens(ts)");
+
     this.insertStmt = this.db.prepare(`
-      INSERT INTO pane_tokens (pane_id, workspace_path, ts, input, output, cache_read, cache_write, cost_usd)
-      VALUES (@paneId, @workspacePath, @ts, @input, @output, @cacheRead, @cacheWrite, @costUsd)
+      INSERT INTO pane_tokens (pane_id, workspace_path, ts, input, output, cache_read, cache_write, cost_usd, cli, provider_id, model, cost_source, agent_id)
+      VALUES (@paneId, @workspacePath, @ts, @input, @output, @cacheRead, @cacheWrite, @costUsd, @cli, @providerId, @model, @costSource, @agentId)
     `);
 
     this.aggByPaneStmt = this.db.prepare(`
@@ -93,6 +112,26 @@ export class TokenTracker {
     log.info("[token-tracker] initialized at", dbPath);
   }
 
+  private agentResolver: ((paneId: string) => string | null) | null = null;
+
+  /**
+   * Quem diz de qual agente salvo é um pane. O vínculo pane → agente só
+   * existe em memória enquanto o pane vive, então ele é gravado junto de cada
+   * registro: é o que deixa o calor do avatar sobreviver ao fechamento do pane.
+   */
+  setAgentResolver(resolver: ((paneId: string) => string | null) | null): void {
+    this.agentResolver = resolver;
+  }
+
+  private agentOf(paneId: string, meta: UsageMeta): string {
+    if (meta.agentId) return meta.agentId;
+    try {
+      return this.agentResolver?.(paneId) ?? "";
+    } catch {
+      return "";
+    }
+  }
+
   recordTokens(
     paneId: string,
     input: number,
@@ -100,10 +139,11 @@ export class TokenTracker {
     cacheRead = 0,
     cacheWrite = 0,
     costUsd = 0,
-    workspacePath = ""
+    workspacePath = "",
+    meta: UsageMeta = {}
   ): void {
     try {
-      this.insertStmt.run({ paneId, workspacePath, ts: Date.now(), input, output, cacheRead, cacheWrite, costUsd });
+      this.insertStmt.run({ paneId, workspacePath, ts: Date.now(), input, output, cacheRead, cacheWrite, costUsd, cli: meta.cli ?? "", providerId: meta.providerId ?? "", model: meta.model ?? "", costSource: meta.costSource ?? "", agentId: this.agentOf(paneId, meta) });
     } catch (e: any) {
       log.warn("[token-tracker] recordTokens error:", e.message);
     }
@@ -146,6 +186,65 @@ export class TokenTracker {
       }));
     } catch (e: any) {
       log.warn("[token-tracker] aggregateByWorkspace error:", e.message);
+      return [];
+    }
+  }
+
+  /** Relatório da página Uso: totais, um ponto por dia e somas por agente e por projeto. */
+  usageReport(sinceMs = 0): UsageReport {
+    const empty: UsageReport = { totals: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 }, daily: [], panes: [], workspaces: [], firstSeen: 0, lastSeen: 0 };
+    try {
+      const totals = this.db.prepare(`
+        SELECT COALESCE(SUM(input),0) AS input, COALESCE(SUM(output),0) AS output, COALESCE(SUM(cache_read),0) AS cacheRead,
+               COALESCE(SUM(cache_write),0) AS cacheWrite, COALESCE(SUM(cost_usd),0) AS costUsd, MIN(ts) AS firstSeen, MAX(ts) AS lastSeen
+        FROM pane_tokens WHERE ts >= @sinceMs`).get({ sinceMs }) as any;
+      const daily = this.db.prepare(`
+        SELECT date(ts / 1000, 'unixepoch', 'localtime') AS date, SUM(input) AS input, SUM(output) AS output,
+               SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite, SUM(cost_usd) AS costUsd,
+               CASE WHEN SUM(CASE WHEN cost_source = 'unavailable' THEN 1 ELSE 0 END) = 0 THEN 'available'
+                    WHEN SUM(CASE WHEN cost_source != 'unavailable' THEN 1 ELSE 0 END) = 0 THEN 'unavailable'
+                    ELSE 'partial' END AS costStatus
+        FROM pane_tokens WHERE ts >= @sinceMs GROUP BY date ORDER BY date`).all({ sinceMs }) as UsageDay[];
+      const panes = this.db.prepare(`
+        SELECT pane_id AS paneId, workspace_path AS workspacePath, SUM(input) AS input, SUM(output) AS output,
+               SUM(cache_read) AS cacheRead, SUM(cache_write) AS cacheWrite, SUM(cost_usd) AS costUsd, MAX(ts) AS lastSeen
+        FROM pane_tokens WHERE ts >= @sinceMs GROUP BY pane_id ORDER BY (SUM(input) + SUM(output)) DESC LIMIT 200`).all({ sinceMs }) as UsagePane[];
+      const workspaces = this.db.prepare(`
+        SELECT workspace_path AS workspacePath, SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cacheRead,
+               SUM(cache_write) AS cacheWrite, SUM(cost_usd) AS costUsd, COUNT(DISTINCT pane_id) AS agents
+        FROM pane_tokens WHERE ts >= @sinceMs GROUP BY workspace_path ORDER BY (SUM(input) + SUM(output)) DESC LIMIT 100`).all({ sinceMs }) as UsageWorkspace[];
+      return {
+        totals: { input: totals.input, output: totals.output, cacheRead: totals.cacheRead, cacheWrite: totals.cacheWrite, costUsd: totals.costUsd },
+        daily, panes, workspaces, firstSeen: totals.firstSeen ?? 0, lastSeen: totals.lastSeen ?? 0,
+      };
+    } catch (e: any) {
+      log.warn("[token-tracker] usageReport error:", e.message);
+      return empty;
+    }
+  }
+
+  /** Somas por agente, CLI, provedor e origem do custo: cada registro cai em uma linha só. */
+  usageSources(sinceMs = 0): UsageSourceRow[] {
+    try {
+      return this.db.prepare(`
+        SELECT pane_id AS paneId, cli, provider_id AS providerId, cost_source AS costSource,
+               SUM(input) AS input, SUM(output) AS output, SUM(cache_read) AS cacheRead,
+               SUM(cache_write) AS cacheWrite, SUM(cost_usd) AS costUsd, MAX(ts) AS lastSeen
+        FROM pane_tokens WHERE ts >= @sinceMs GROUP BY pane_id, cli, provider_id, cost_source`).all({ sinceMs }) as UsageSourceRow[];
+    } catch (e: any) {
+      log.warn("[token-tracker] usageSources error:", e.message);
+      return [];
+    }
+  }
+
+  /** Respostas por pane, agente e dia de idade desde `sinceMs`. Um registro é uma resposta do CLI. */
+  heatRows(sinceMs: number, now = Date.now()): UsageHeatRow[] {
+    try {
+      return this.db.prepare(`
+        SELECT pane_id AS paneId, agent_id AS agentId, CAST((@now - ts) / 86400000 AS INTEGER) AS age, COUNT(*) AS turns
+        FROM pane_tokens WHERE ts >= @sinceMs GROUP BY pane_id, agent_id, age`).all({ sinceMs, now }) as UsageHeatRow[];
+    } catch (e: any) {
+      log.warn("[token-tracker] heatRows error:", e.message);
       return [];
     }
   }

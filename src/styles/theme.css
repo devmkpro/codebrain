@@ -76,7 +76,7 @@
 
   /* ── Tipografia ──────────────────────────────────────────────────────── */
   --font-mono:                var(--cb-font-mono);
-  --font-sans:                var(--cb-font-mono);  /* mono em toda parte   */
+  --font-sans:                var(--cb-font-ui);  /* Inter: texto de UI    */
 
   --text-2xs:                 var(--cb-text-2xs);
   --text-xs:                  var(--cb-text-xs);

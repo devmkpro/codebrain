@@ -1,0 +1,126 @@
+/**
+ * Agentes persistentes (contrato C2 em contracts.md).
+ *
+ * Um agente é um registro salvo (nome, avatar, instruções, CLI e modelo,
+ * projeto, acesso a pastas, skills). Um pane é uma sessão viva dele. O
+ * processo main importa estes tipos também: mude só aqui.
+ */
+
+import type { FolderAccessPolicy } from "./folder-access";
+
+/** Cores do avatar. Mesma lista de AvatarColorId em src/components/ui/ob/agent-avatar.ts
+ *  (repetida aqui porque o processo main não compila o renderer). */
+export type AvatarColorId = "brand" | "magenta" | "cyan" | "green" | "yellow" | "blue" | "red" | "violet" | "sand" | "grey";
+
+export type AgentFolderMode = "workspace" | "workspace+folders" | "all";
+export interface AgentFolder {
+  /** Caminho absoluto. */
+  path: string;
+  write: boolean;
+}
+export interface AgentFolderAccess {
+  mode: AgentFolderMode;
+  /** Só vale em "workspace+folders". */
+  folders: AgentFolder[];
+}
+export interface AgentAvatarSpec {
+  style: "plush" | "flat";
+  seed: string;
+  /** null = cor automática pela semente. */
+  color: AvatarColorId | null;
+}
+export interface AgentModelChoice {
+  providerId: string | null;
+  model: string;
+}
+export type AgentStatus = "offline" | "starting" | "ready" | "working" | "waiting";
+
+export interface Agent {
+  /** "agt_" + 12 caracteres. */
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  /** AGENTS.md próprio do agente, em Markdown. */
+  instructions: string;
+  avatar: AgentAvatarSpec;
+  /** Host do CLI: "claude", "codex", "gemini", "openclaude"... */
+  cli: string;
+  providerId: string | null;
+  model: string | null;
+  backupModels: AgentModelChoice[];
+  /** Projeto do agente; cwd do pane. */
+  workspacePath: string | null;
+  /** Seção da sidebar; null = seção do projeto. */
+  section: string | null;
+  folderAccess: AgentFolderAccess;
+  /** IDs dos agentes com quem este agente se comunica. */
+  talksTo: string[];
+  /** Skills liberadas; [] = todas. */
+  skills: string[];
+  /** C6.1: hosts do cofre que este agente usa sem pedir; [] = nenhum. Opcional para dados antigos. */
+  accessHostIds?: string[];
+  /** Suprime notifica??es atribu?das ?s sess?es deste agente. */
+  notificationsMuted?: boolean;
+  templateId: string | null;
+  createdAt: number;
+  updatedAt: number;
+  /** Calculado, não salvo. */
+  status: AgentStatus;
+  /** Panes vivos ligados a ele, calculado. */
+  paneIds: string[];
+}
+
+type Computed = "id" | "createdAt" | "updatedAt" | "status" | "paneIds";
+export type AgentCreateInput = Partial<Omit<Agent, Computed>> & { name: string };
+export type AgentPatch = Partial<Omit<Agent, Computed>>;
+export interface AgentResult {
+  ok: boolean;
+  agent?: Agent;
+  /** Em pt-BR, pronto para a UI. */
+  error?: string;
+}
+export interface AgentSkillInfo {
+  id: string;
+  name: string;
+  description: string;
+  source: "codebrain" | "claude" | "agents" | "codex";
+}
+
+export interface AgentsBridge {
+  list: () => Promise<Agent[]>;
+  get: (args: { id: string }) => Promise<Agent | null>;
+  create: (input: AgentCreateInput) => Promise<AgentResult>;
+  update: (args: { id: string; patch: AgentPatch }) => Promise<AgentResult>;
+  duplicate: (args: { id: string }) => Promise<AgentResult>;
+  remove: (args: { id: string }) => Promise<AgentResult>;
+  restore: (args: { id: string }) => Promise<AgentResult>;
+  attachPane: (args: { agentId: string; paneId: string }) => Promise<{ ok: boolean; error?: string }>;
+  detachPane: (args: { paneId: string }) => Promise<{ ok: boolean }>;
+  skills: () => Promise<AgentSkillInfo[]>;
+  pickFolder: (args?: { title?: string }) => Promise<string | null>;
+  onChanged: (callback: (agents: Agent[]) => void) => () => void;
+}
+
+export const AGENT_LIMITS = {
+  name: 60,
+  title: 80,
+  description: 2_000,
+  instructions: 20_000,
+  backupModels: 5,
+  folders: 32,
+  skills: 500,
+} as const;
+
+/** Lixeira: exclusões ficam recuperáveis por 7 dias. */
+export const AGENT_TRASH_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** C2 → C5: o formato do agente para o `folderAccess` do pty:spawn. */
+export function toFolderAccessPolicy(access: AgentFolderAccess): FolderAccessPolicy {
+  if (access.mode === "all") return { mode: "full", folders: [] };
+  if (access.mode === "workspace") return { mode: "workspace", folders: [] };
+  return {
+    mode: "workspace-plus",
+    folders: access.folders.map((folder) => ({ path: folder.path, access: folder.write ? "write" : "read" })),
+  };
+}

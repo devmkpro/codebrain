@@ -10,6 +10,7 @@ import { ConfigStore } from "./config-store";
 import { CliDetector } from "./cli-detector";
 import { AudioConfigStore } from "./audio-config-store";
 import { HooksManager } from "./services/hooks";
+import type { ChatService } from "./services/chat/chat-service";
 import { createSessionWatchers, type SessionWatcherManager } from "./services/session-watchers";
 import { ConversationTurnTracker } from "./services/conversation-turns";
 import { NativeSessionStore } from "./services/native-session-store";
@@ -25,10 +26,12 @@ export interface McpServerInfo {
   port: number;
   sseUrl: string;
   streamableHttpUrl: string;
+  listToolNames: () => string[];
   close: () => void;
 }
 
 export interface PaneConfig {
+  folderAccess?: import("./services/spawn/folder-access").FolderAccessPolicy;
   session?: NativeSession;
   nativeSessionScope?: string;
   permissionMode?: string;
@@ -150,6 +153,8 @@ export function createAppContext() {
 
     // Singletons
     ptyManager: new PtyManager(),
+    /** Criado em registerChatHandlers. */
+    chat: undefined as ChatService | undefined,
     providerStore: new ProviderStore(PROVIDERS_FILE),
     workspaceConfigStore: new WorkspaceConfigStore(),
     configStore: new ConfigStore(),

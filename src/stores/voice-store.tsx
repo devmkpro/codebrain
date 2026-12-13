@@ -1,6 +1,7 @@
 ﻿import React from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { voiceWav } from "../lib/voice-wav";
 
 export const INITIAL_VOICE_STATS = {
   visible: false,
@@ -216,9 +217,11 @@ export function usePushToTalk({
       try {
         const api = window.codeBrainApp?.audio;
         if (!api) throw new Error("audio ipc unavailable");
+        const bytes = await voiceWav(blob);
+        if (generation !== generationRef.current) return;
         const res = await api.transcribe({
-          bytes: await blob.arrayBuffer(),
-          mimeType: blob.type || "audio/webm",
+          bytes,
+          mimeType: "audio/wav",
           context: transcriptContextRef.current
         });
         if (!res.ok) throw new Error(res.error ?? "transcription failed");
@@ -319,8 +322,6 @@ export function usePushToTalk({
       if (!api) throw new Error("audio ipc unavailable");
       const cfg = await api.getConfig();
       if (!cfg.BrainVoiceAccess.allowed) throw new Error(BrainVoiceAccessMessage(cfg.BrainVoiceAccess.reason));
-      if (cfg.provider === "groq" && !cfg.apiKeySet) throw new Error("configure Groq em Configurações");
-      if (cfg.provider === "local" && !cfg.localReady) throw new Error("configure whisper.cpp local em Configurações");
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("microfone indisponível");
       if (typeof MediaRecorder === "undefined") throw new Error("MediaRecorder indisponível");
       chunkMsRef.current = cfg.chunkMs;

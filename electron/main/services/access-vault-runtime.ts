@@ -1,4 +1,8 @@
-import { app, safeStorage } from "electron";
+import { app, dialog, safeStorage } from "electron";
+import { copyProtectedEnv, sendProtectedEnvOverSsh, type SecretCopyRequest } from "./protected-env-copy";
+import { copyProtectedLocal } from "./protected-env-local";
+import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
+import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -7,10 +11,96 @@ import { promisify } from "node:util";
 import { safeSend, type AppContext } from "../context";
 import { AccessVaultError, createAccessVault, type AccessVault, type SshLaunchPlan } from "./access-vault";
 import { createSsmTunnelManager, type SsmTunnelManager } from "./ssm-tunnel-manager";
+import { createAccessApprover, createApprovalQueue, createAuditLog, maskSecrets } from "./access-grants";
 
 const instances = new WeakMap<AppContext, AccessVault>();
 const tunnels = new WeakMap<AppContext, SsmTunnelManager>();
 const execFileAsync = promisify(execFile);
+
+/* ── C6.1: aprovação por agente e auditoria ──────────────────────────── */
+
+const approvers = new WeakMap<AppContext, ReturnType<typeof createAccessApprover>>();
+const queues = new WeakMap<AppContext, ReturnType<typeof createApprovalQueue>>();
+const audits = new WeakMap<AppContext, ReturnType<typeof createAuditLog>>();
+
+export function getAccessAudit(ctx: AppContext) {
+  let log = audits.get(ctx);
+  if (!log) {
+    const dir = (ctx as { DATA_DIR?: string }).DATA_DIR ?? path.join(os.homedir(), ".codebrain");
+    log = createAuditLog(path.join(dir, "access-audit.jsonl"));
+    audits.set(ctx, log);
+  }
+  return log;
+}
+
+export function getAccessApprovalQueue(ctx: AppContext) {
+  let queue = queues.get(ctx);
+  if (!queue) {
+    queue = createApprovalQueue({
+      send: (request) => {
+        if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
+        safeSend(ctx, "access:approval", request);
+        return true;
+      },
+    });
+    queues.set(ctx, queue);
+  }
+  return queue;
+}
+
+/** O serviço de agentes (C2) é carregado sob demanda: o cofre funciona mesmo sem ele. */
+async function agentsService(ctx: AppContext) {
+  try {
+    const module = await import("../ipc/register-agents");
+    return module.getAgentsService(ctx);
+  } catch {
+    return null;
+  }
+}
+
+/** C6.1: mascara segredos do cofre e tokens conhecidos num texto que vai para a tela (chat, prévias). */
+export async function maskAccessSecrets(ctx: AppContext, text: string): Promise<string> {
+  const secrets = await getAccessVault(ctx).secretsForMasking();
+  const environment = ctx.configStore?.getGlobalEnvironment?.() ?? {};
+  return maskSecrets(text, [...secrets, ...Object.values(environment)]);
+}
+
+/** Hosts concedidos ao agente salvo deste pane; null para agente rápido ou sem pane. */
+export async function accessGrantsForPane(ctx: AppContext, paneId?: string): Promise<string[] | null> {
+  if (!paneId || !/^[A-Za-z0-9_-]{1,160}$/.test(paneId)) return null;
+  const service = await agentsService(ctx);
+  const agentId = service?.agentForPane(paneId);
+  const agent = agentId ? (service?.get(agentId) as { accessHostIds?: string[] } | null) : null;
+  return agent ? agent.accessHostIds ?? [] : null;
+}
+
+function getAccessApprover(ctx: AppContext) {
+  let approver = approvers.get(ctx);
+  if (!approver) {
+    let agents: Awaited<ReturnType<typeof agentsService>> | undefined;
+    const load = async () => (agents === undefined ? (agents = await agentsService(ctx)) : agents);
+    void load();
+    approver = createAccessApprover({
+      agentForPane: async (paneId) => {
+        const service = await load();
+        const agentId = service?.agentForPane(paneId);
+        const agent = agentId ? service?.get(agentId) : null;
+        return agent ? { id: agent.id, name: agent.name, accessHostIds: (agent as { accessHostIds?: string[] }).accessHostIds } : null;
+      },
+      ask: (request) => getAccessApprovalQueue(ctx).ask(request),
+      grantAlways: async (agentId, hostId) => {
+        const service = await load();
+        const agent = service?.get(agentId) as ({ accessHostIds?: string[] } | null | undefined);
+        if (!service || !agent) return;
+        const ids = [...new Set([...(agent.accessHostIds ?? []), hostId])];
+        service.update(agentId, { accessHostIds: ids } as never);
+      },
+      audit: (entry) => getAccessAudit(ctx).append(entry),
+    });
+    approvers.set(ctx, approver);
+  }
+  return approver;
+}
 
 /** Reject forwards inherited from SSH config before starting a requested tunnel. */
 export function validateForwardConfiguration(args: string[], output: string): void {
@@ -47,16 +137,99 @@ function systemSsh(): string {
   return binary;
 }
 
+/** Approval is specific to the two names; the copy never leaves the encrypted store. */
+export async function copyGlobalSecret(ctx: AppContext, input: { source: string; destination: string }): Promise<{ ok: true }> {
+  if (!ctx.mainWindow || ctx.mainWindow.isDestroyed() || ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal e confira as variáveis protegidas.");
+  return copyProtectedLocal(input, {
+    read: () => ctx.configStore.getGlobalEnvironment(),
+    approve: async ({ source, destination }) => {
+      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
+      const decision = await dialog.showMessageBox(ctx.mainWindow, {
+    type: "warning", title: "Copiar variável protegida", message: "Criar uma cópia protegida desta variável?",
+    detail: `Origem: ${source}\nNovo nome: ${destination}\n\nA cópia ficará disponível nas configurações protegidas.`,
+    buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return decision.response === 1;
+    },
+    copy: (source, destination, expected) => { ctx.configStore.copyProtectedEnvironment(source, destination, expected); safeSend(ctx, "appConfig:environmentChanged"); },
+  });
+}
+
+/** Compare two saved values locally after one explicit user decision. */
+export async function compareGlobalSecrets(ctx: AppContext, input: ProtectedEnvComparison) {
+  const window = ctx.mainWindow;
+  if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
+  return compareProtectedEnvironment(input, {
+    read: () => {
+      if (ctx.configStore.getPublic().globalEnvProtected !== true) {
+        throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
+      }
+      return ctx.configStore.getGlobalEnvironment();
+    },
+    approve: async ({ left, right }) => {
+      const decision = await dialog.showMessageBox(window, {
+        type: "question",
+        title: "Comparar variáveis protegidas",
+        message: "Permitir que o agente saiba se os valores são iguais?",
+        detail: `${left} ↔ ${right}`,
+        buttons: ["Cancelar", "Permitir uma vez"],
+        defaultId: 0,
+        cancelId: 0,
+        noLink: true,
+      });
+      return decision.response === 1;
+    },
+  });
+}
+
+/** A fixed, read-only GitHub request; the user approves the credential and recipient. */
+export async function checkGlobalGithubToken(ctx: AppContext, input: { name: string }) {
+  if (!ctx.mainWindow || ctx.mainWindow.isDestroyed() || ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal e confira as variáveis protegidas.");
+  return useProtectedGithubToken(input?.name, {
+    read: () => ctx.configStore.getGlobalEnvironment(),
+    approve: async (name) => {
+      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
+      const decision = await dialog.showMessageBox(ctx.mainWindow, {
+        type: "warning", title: "Verificar token do GitHub", message: "Permitir enviar esta variável ao GitHub para verificar o acesso?",
+        detail: `Variável: ${name}\nDestino: https://api.github.com/user\n\nO GitHub receberá o valor como credencial. A resposta completa não será mostrada ao agente.`,
+        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return decision.response === 1;
+    },
+    check: checkGithubToken,
+  });
+}
+
+/** Each secret transfer requires a fresh, destination-specific human decision. */
+export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopyRequest): Promise<{ ok: true }> {
+  if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
+  if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
+  return copyProtectedEnv(request, {
+    connect: (id) => getAccessVault(ctx).secretTransferConnection(id),
+    readSecret: (name) => ctx.configStore.getGlobalEnvironment()[name],
+    approve: async ({ name, remotePath, target, hostLabel }) => {
+      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
+      const result = await dialog.showMessageBox(ctx.mainWindow, {
+        type: "warning", title: "Copiar segredo", message: "Permitir gravar um segredo neste servidor?",
+        detail: `Variável: ${name}\nServidor: ${hostLabel} (${target})\nArquivo: ${remotePath}\n\nO arquivo remoto terá o valor em texto puro e a variável existente será substituída.`,
+        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return result.response === 1;
+    },
+    transfer: (plan, payload) => sendProtectedEnvOverSsh(systemSsh(), plan, payload),
+  });
+}
+
 export function getAccessVault(ctx: AppContext): AccessVault {
   const existing = instances.get(ctx);
   if (existing) return existing;
   const vault = createAccessVault({
     storagePath: path.join(app.getPath("userData"), "access-vault.enc"),
     safeStorage,
-    // The user's host/credential permission is persistent (bypass). Vault
-    // access checks and revision revalidation still run on every connection.
-    approveAgentConnection: async (host, credential) =>
-      host.allowAgentAccess && (!credential || credential.allowAgentAccess),
+    // C6.1: o cofre continua decidindo primeiro (host e credencial liberados);
+    // um agente salvo só conecta num host concedido a ele ou com o "sim" do
+    // usuário no cartão. Toda decisão vai para a auditoria.
+    approveAgentConnection: (host, credential, meta) => getAccessApprover(ctx)(host, credential, meta ?? {}),
     openSshPane: async (plan: SshLaunchPlan) => {
       if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("SSH_UNAVAILABLE", "Abra a janela principal para usar o terminal SSH.");
       const signature = JSON.stringify([plan.args, plan.ssmTunnel, plan.ssmRemotePort]);
@@ -90,7 +263,7 @@ export function getAccessVault(ctx: AppContext): AccessVault {
       const label = `${plan.tunnel ? "Túnel SSH" : "SSH"} · ${plan.label}`;
       ctx.paneConfigs.set(paneId, { agent: "shell", cwd, workspacePath: cwd, label, args: [], sshHostId: plan.hostId, sshSignature: signature, ...(plan.tunnel ? { sshTunnel: true } : {}), ...(plan.ownerPaneId ? { ownerPaneId: plan.ownerPaneId } : {}) } as any);
       ctx.paneRegistry.set(paneId, { paneId, cwd, spawnedAt: Date.now() });
-      safeSend(ctx, "pane:added", { paneId, agent: "shell", cwd, workspacePath: cwd, label });
+      safeSend(ctx, "pane:added", { paneId, agent: "shell", cwd, workspacePath: cwd, label, ssh: true });
       return { paneId };
     },
   });

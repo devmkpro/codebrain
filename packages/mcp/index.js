@@ -46,6 +46,13 @@ function stripHeavyPaneFields(panes) {
   return panes.map(({ args, session, workspacePath, claudeSessionId, ...rest }) => rest);
 }
 
+function recipientActivity(bridge, paneId) {
+  const recipient = bridge.teamActivity?.({ callerPaneId: paneId })?.find((member) => member.paneId === paneId);
+  if (!recipient) return {};
+  const { you, ...activity } = recipient;
+  return { recipient: activity };
+}
+
 // ── Message Bus (file-based, cross-process) ─────────────────────────────────
 const MESSAGES_DIR = path.join(os.homedir(), ".codebrain", "messages");
 
@@ -517,13 +524,30 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__pane_list ──────────────────────────────────────────────
   server.tool(
     "pane_list",
-    "List all active terminal panes in the current session, including panes created by the user via +Terminal. Returns paneId, label, providerId, model, status, isOrchestrator, and hasAgent (true if the pane has already received a pane_write or user input).",
+    "List all active terminal panes in the current session, including panes created by the user via +Terminal. For agents, `activity` says what each one is doing right now. Returns paneId, label, providerId, model, status, isOrchestrator, and hasAgent (true if the pane has already received a pane_write or user input).",
     {},
     async () => {
       try {
         const panes = await bridge.listPanes();
         const lean = stripHeavyPaneFields(panes);
         return { content: [{ type: "text", text: JSON.stringify(lean, null, 2) }] };
+      } catch (err) {
+        return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
+      }
+    }
+  );
+
+  // ── mcp__codebrain__team_activity ─────────────────────────────────────────
+  server.tool(
+    "team_activity",
+    "See what every agent in your project is doing RIGHT NOW: status, current step (tool and file/command), the task in progress, the last thing it said and what it is waiting for. Call it before starting work that may overlap, before editing a shared file and before asking an agent for status.",
+    {
+      callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Your pane ID. Scopes the answer to your project and marks you in the list."),
+    },
+    async (args) => {
+      try {
+        const agents = bridge.teamActivity?.({ callerPaneId: args.callerPaneId }) ?? [];
+        return { content: [{ type: "text", text: JSON.stringify({ agents }) }] };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
       }
@@ -900,6 +924,44 @@ function createCodebrainMCPServer(bridge) {
   );
 
   // ── mcp__codebrain__agent_list ────────────────────────────────────────────
+  // Saved agents and teams use the desktop services rather than pane history.
+  const organizationCall = async (method, ...args) => {
+    if (typeof bridge[method] !== "function") return { content: [{ type: "text", text: "Organization requires the Codebrain desktop app." }], isError: true };
+    try {
+      const result = await bridge[method](...args);
+      return { content: [{ type: "text", text: JSON.stringify(result) }], isError: result?.ok === false };
+    } catch { return { content: [{ type: "text", text: "Could not update organization. Check the supplied IDs and settings." }], isError: true }; }
+  };
+  const agentFields = {
+    name: z.string().min(1).max(60).optional(), title: z.string().max(80).optional(),
+    avatar: z.object({ style: z.enum(["plush", "flat"]), seed: z.string().max(200), color: z.enum(["brand", "magenta", "cyan", "green", "yellow", "blue", "red", "violet", "sand", "grey"]).nullable() }).strict().optional(),
+    description: z.string().max(2000).optional(), instructions: z.string().max(20000).optional(),
+    cli: z.string().max(100).optional(), providerId: z.string().max(200).nullable().optional(),
+    model: z.string().max(200).nullable().optional(), workspacePath: z.string().max(4096).nullable().optional(),
+    skills: z.array(z.string().max(200)).max(500).optional(),
+    backupModels: z.array(z.object({ providerId: z.string().max(200).nullable(), model: z.string().max(200) }).strict()).max(5).optional(),
+    notificationsMuted: z.boolean().optional(),
+  };
+  server.tool("configuration_catalog", "List detected CLIs and available providers and model IDs. Never returns API keys, environment values, account identifiers or provider URLs.", {}, () => organizationCall("configurationCatalog"));
+  server.tool("saved_agents_list", "List saved Codebrain agents and settings; no credentials.", {}, () => organizationCall("savedAgentsList"));
+  server.tool("saved_agent_skills_list", "List available skill IDs and descriptions to configure a saved agent. An empty skills list on an agent allows all skills.", {}, () => organizationCall("savedAgentSkillsList"));
+  server.tool("saved_agent_create", "Create a saved agent. This does not grant SSH or additional folder access.", { ...agentFields, name: z.string().min(1).max(60) }, (args) => organizationCall("savedAgentCreate", args));
+  server.tool("saved_agent_update", "Update a saved agent's identity, CLI, provider, model, workspace or skills. Cannot change access permissions.", { id: z.string(), patch: z.object(agentFields).strict() }, ({ id, patch }) => organizationCall("savedAgentUpdate", id, patch));
+  server.tool("teams_list", "List sidebar teams and agent assignments.", {}, () => organizationCall("teamLayoutGet"));
+  // Sidebar folders and teams share the same persisted section tree.
+  server.tool("folder_create", "Create an organization folder in the Codebrain sidebar; parentId nests it under another folder. Does not create a filesystem directory.", { name: z.string().min(1).max(80), parentId: z.string().nullable().optional() }, ({ name, parentId }) => organizationCall("teamLayoutMutate", { type: "create", name, parentId: parentId ?? null }));
+  server.tool("folder_move", "Move a sidebar folder to another folder or position.", { id: z.string(), parentId: z.string().nullable(), beforeId: z.string().nullable().optional() }, ({ id, parentId, beforeId }) => organizationCall("teamLayoutMutate", { type: "move", id, parentId, beforeId: beforeId ?? null }));
+  server.tool("folder_rename", "Rename a sidebar folder.", { id: z.string(), name: z.string().min(1).max(80) }, ({ id, name }) => organizationCall("teamLayoutMutate", { type: "rename", id, name }));
+  server.tool("folder_set_collapsed", "Expand or collapse a sidebar folder.", { id: z.string(), collapsed: z.boolean() }, ({ id, collapsed }) => organizationCall("teamLayoutMutate", { type: "collapse", id, collapsed }));
+
+  server.tool("team_create", "Create a team or nested sidebar section.", { name: z.string().min(1).max(80), parentId: z.string().nullable().optional() }, ({ name, parentId }) => organizationCall("teamLayoutMutate", { type: "create", name, parentId: parentId ?? null }));
+  server.tool("team_create_with_agents", "Create a root sidebar team and assign existing unassigned agents in one operation. List agents and teams first; this does not create agents or grant access.", { name: z.string().min(1).max(80), agentIds: z.array(z.string().min(1)).min(1).max(100) }, ({ name, agentIds }) => organizationCall("teamLayoutMutate", { type: "create-with-agents", name, agentIds }));
+  server.tool("team_assign_agent", "Move a saved agent into a team or the project section.", { agentId: z.string(), sectionId: z.string().nullable(), beforeAgentId: z.string().nullable().optional() }, ({ agentId, sectionId, beforeAgentId }) => organizationCall("teamLayoutMutate", { type: "assign", agentId, sectionId, beforeAgentId: beforeAgentId ?? null }));
+  server.tool("team_move", "Move a team or folder to another parent or position.", { id: z.string(), parentId: z.string().nullable(), beforeId: z.string().nullable().optional() }, ({ id, parentId, beforeId }) => organizationCall("teamLayoutMutate", { type: "move", id, parentId, beforeId: beforeId ?? null }));
+  server.tool("agent_request_ssh_access", "Request user approval to grant a saved agent access to an already authorized SSH host. Never accepts or reveals credentials.", { agentId: z.string(), hostId: z.string() }, (args) => organizationCall("configureAgentAccess", args));
+  server.tool("agent_request_folder_access", "Request user approval for a saved agent's project and folder permissions.", { agentId: z.string(), folderAccess: z.object({ mode: z.enum(["workspace", "workspace+folders", "all"]), folders: z.array(z.object({ path: z.string().min(1).max(4096), write: z.boolean() }).strict()).max(32) }).strict() }, (args) => organizationCall("configureAgentAccess", args));
+  server.tool("team_rename", "Rename a sidebar team.", { id: z.string(), name: z.string().min(1).max(80) }, ({ id, name }) => organizationCall("teamLayoutMutate", { type: "rename", id, name }));
+
   server.tool(
     "agent_list",
     "List all active and recently exited agents (panes) with their role, model, and status. Data is persisted in SQLite for session history.",
@@ -945,7 +1007,7 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__pane_send_message ──────────────────────────────────────
   server.tool(
     "pane_send_message",
-    "Persist a complete message (up to 16000 characters) and submit to an AGENT, never a shell/dev server. Updates/questions/results are not silently shortened. The receipt distinguishes stored from submitted-to-stdin; neither proves model receipt. If stored:true, inspect the message before retrying to avoid duplication. For completion use handoff_submit.",
+    "Talk to another AGENT (up to 16000 characters), never a shell/dev server. It arrives right away, even while the recipient works: `delivery` is now, mid-turn (joined the turn in progress), next-step (joins as soon as its current tool ends) or held (the recipient waits for the user to log in or answer a screen). `recipient` says what it is doing. Updates/questions/results are not silently shortened. The receipt distinguishes stored from submitted-to-stdin; neither proves model receipt. If stored:true, inspect the message before retrying to avoid duplication. For completion use handoff_submit.",
     {
       from: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Your pane ID (sender)."),
       to: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).describe("Target pane ID (recipient)."),
@@ -1043,17 +1105,15 @@ function createCodebrainMCPServer(bridge) {
         // which looks delivered but is never seen by the CLI agent.
         let delivery = { ok: false, error: "Recipient runtime unavailable" };
         try {
-          const shortFrom = args.from.slice(0, 8);
-          const typeLabel = msgType.toUpperCase();
+          const wakeMsg = bridge.composeAgentMessage?.({ from: args.from, to: args.to, type: msgType, content: args.content, workspace: bridge.getPaneWorkspacePath?.(args.to) || null })
+            ?? `[MESSAGE from ${args.from} | ${msgType.toUpperCase()}] ${args.content}`;
           if (msgType === "task" && typeof bridge.writePane === "function") {
             // "task" messages wake the recipient — full pane_write with submit
-            const wakeMsg = `[MESSAGE from ${shortFrom} | TASK] ${args.content}`;
-            delivery = await bridge.writePane(args.to, wakeMsg, true, { fromPaneId: args.from }) || { ok: true };
+            delivery = await bridge.writePane(args.to, wakeMsg, true, { fromPaneId: args.from, recorded: true }) || { ok: false, error: "Entrega não confirmada." };
           } else if (typeof bridge.messagePane === "function") {
-            const wakeMsg = `[MESSAGE from ${shortFrom} | ${typeLabel}] ${args.content}`;
-            delivery = await bridge.messagePane(args.to, wakeMsg, true) || { ok: true };
+            delivery = await bridge.messagePane(args.to, wakeMsg, true) || { ok: false, error: "Entrega não confirmada." };
           }
-          bridge.hooksManager?.fire?.(
+          if (delivery.ok === true) bridge.hooksManager?.fire?.(
             "message_received",
             {
               from: args.from,
@@ -1084,7 +1144,7 @@ function createCodebrainMCPServer(bridge) {
         } catch {}
 
         return { content: [{ type: "text", text: JSON.stringify({ ok: delivery.ok === true, stored: true, messageId: id,
-          submitted: delivery.ok === true, ...(delivery.ok === false ? { deliveryError: delivery.error } : {}) }) }], isError: delivery.ok === false };
+          submitted: delivery.ok === true, ...(delivery.delivery ? { delivery: delivery.delivery } : {}), ...recipientActivity(bridge, args.to), ...(delivery.ok === false ? { deliveryError: delivery.error } : {}) }) }], isError: delivery.ok === false };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
       }
@@ -5263,9 +5323,9 @@ function createCodebrainMCPServer(bridge) {
   };
   server.tool(
     "access_host_list",
-    "List registered SSH machines and credential references authorized for agents. Never returns passwords, keys or tokens. Configure access in Central → Acessos.",
-    {},
-    async () => accessResponse(await accessCall("accessHostList")),
+    "List registered SSH machines and credential references authorized for agents. Never returns passwords, keys or tokens. Pass your callerPaneId: each host then says grantedToYou; a host not granted to you asks the user for approval when you open it. Configure access in Acessos.",
+    { callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Your pane ID, so the list shows which machines were granted to you.") },
+    async (args) => accessResponse(await accessCall("accessHostList", args)),
   );
   server.tool(
     "access_host_save",
@@ -5287,6 +5347,46 @@ function createCodebrainMCPServer(bridge) {
     "Start AWS SSO login in the user's browser for an explicitly requested AWS profile; the user must complete authentication.",
     { profile: z.string().regex(/^[a-zA-Z0-9_.@+-]{1,128}$/) },
     async (args) => accessResponse(await accessCall("accessAwsSsoLogin", args)),
+  );
+  server.tool(
+    "access_secret_list",
+    "List names of Codebrain global environment variables, without returning protected values. They apply to newly opened agents.",
+    {},
+    async (args) => accessResponse(await accessCall("accessSecretList", args)),
+  );
+  server.tool(
+    "access_secret_create",
+    "Ask the user to enter a new global environment variable directly in Codebrain. Pass only its name, never its value. The user can cancel; existing variables are never overwritten. The value is not returned to you.",
+    { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
+    async (args) => accessResponse(await accessCall("accessSecretCreate", args)),
+  );
+  server.tool(
+    "access_secret_copy_protected",
+    "With one-time user approval, copy a protected global variable to a new protected name without revealing its value. Existing names cannot be overwritten. Only pass variable names.",
+    { source: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), destination: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
+    async (args) => accessResponse(await accessCall("accessSecretCopyProtected", args)),
+  );
+  server.tool(
+    "access_secret_compare",
+    "With one-time user approval, check whether two saved protected variables have equal values, for example after copying a variable or staging a rotation. Only pass variable names. The result contains a boolean, never either value.",
+    { left: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), right: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
+    async (args) => accessResponse(await accessCall("accessSecretCompare", args)),
+  );
+  server.tool(
+    "access_secret_check_github",
+    "With one-time user approval, send a named protected variable as a bearer token only to GitHub's fixed authenticated-user endpoint to check whether it is accepted. Returns only accepted, rejected, or unavailable. No response body, account details, or token is returned. Never pass a token value.",
+    { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
+    async (args) => accessResponse(await accessCall("accessSecretCheckGithub", args)),
+  );
+  server.tool(
+    "access_secret_copy_env",
+    "Request a one-time user approval to copy a protected variable by name to an absolute .env file on an authorized SSH host. Never pass or request its value. Only direct noninteractive SSH and simple unquoted values are supported; the destination is plaintext.",
+    {
+      hostId: z.string().uuid(),
+      name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
+      remotePath: z.string().min(6).max(1024).describe("Absolute remote .env or .env.NAME path; no shell expansion."),
+    },
+    async (args) => accessResponse(await accessCall("accessSecretCopyEnv", args)),
   );
   server.tool(
     "access_ssh_open",
@@ -5323,6 +5423,7 @@ function createCodebrainMCPServer(bridge) {
     "pane_list",
     "pane_send_message",
     "pane_read_messages",
+    "team_activity",
     "memory_search",
     "memory_write",
     "pattern_list",
@@ -5342,7 +5443,7 @@ function createCodebrainMCPServer(bridge) {
   ]);
   const advancedRefs = new Set(Object.values(advancedToolGroups).flat());
   const groupForTool = (name) => {
-    if (name.startsWith("pane_") || name.startsWith("finding_")) return "coordination";
+    if (name.startsWith("pane_") || name.startsWith("finding_") || name === "team_activity") return "coordination";
     if (name.startsWith("actor_") || name.startsWith("agent_") || name.startsWith("handoff_"))
       return "coordination";
     // `ledger_record` acompanha o trabalho real, que é quando `coordination`
@@ -5400,7 +5501,7 @@ function createCodebrainMCPServer(bridge) {
     // Browser tools are discoverable from the first MCP tools/list response.
     // See the registration note above: disabling them here would leave an
     // agent with an "active" group but no callable browser_* schema.
-    if (coreToolNames.has(name) || name.startsWith("browser_")) {
+    if (coreToolNames.has(name) || name.startsWith("browser_") || name === "configuration_catalog" || name.startsWith("saved_agent") || name.startsWith("team_") || name.startsWith("folder_") || name.startsWith("agent_request_")) {
       ref.enable();
       continue;
     }

@@ -1,0 +1,89 @@
+/* "Abrir projeto": só o que search-picker.css não cobre. */
+.cb-project-picker {
+  background: var(--openbot-bg-sidebar);
+  color: var(--foreground);
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.cb-project-picker-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.cb-project-picker-header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-project-picker-body { min-height: 0; }
+.cb-project-list {
+  min-height: 160px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.cb-project-list ul { list-style: none; margin: 0; padding: 0; }
+.cb-project-group {
+  margin: 8px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--openbot-text-muted, #979797);
+}
+.cb-project-option {
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+}
+.cb-project-option:disabled { opacity: 0.55; cursor: default; }
+.cb-project-option:focus-visible { outline: 2px solid var(--ring, #5855e5); outline-offset: -2px; }
+.cb-project-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.cb-project-text .search-picker-name,
+.cb-project-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-project-path {
+  font-size: 12px;
+  color: var(--openbot-text-muted, #979797);
+  direction: ltr;
+  text-align: start;
+}
+.cb-project-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  text-align: center;
+}
+.cb-project-empty svg { width: 24px; height: 24px; color: var(--openbot-text-muted, #979797); }
+.cb-project-empty p { margin: 0; max-width: 40ch; overflow-wrap: anywhere; }
+.cb-project-note { margin: 8px; font-size: 12px; color: var(--openbot-text-muted, #979797); }
+.cb-project-picker-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cb-spin { animation: cb-spin 1s linear infinite; }
+@keyframes cb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .cb-spin { animation: none; } }
+
+/* Linha de duas alturas (nome e caminho): sem altura fixa e com o caminho inteiro. */
+.cb-project-picker .search-picker-option.cb-project-option { height: auto; min-height: 44px; padding-block: 6px; }
+.cb-project-picker .cb-project-path { white-space: normal; overflow: visible; overflow-wrap: anywhere; line-height: 1.35; }

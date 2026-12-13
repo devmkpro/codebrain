@@ -1,0 +1,41 @@
+﻿/* Só o posicionamento do popover, que no OpenBot vem do Popover do Kobalte. A
+   aparência é a de header-controls.css do OpenBot (provider-model-*). */
+.provider-model-picker {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.provider-model-picker.provider-model-picker-field {
+  display: flex;
+  width: 100%;
+}
+
+.provider-model-picker > .provider-model-popover {
+  position: absolute;
+  z-index: var(--openbot-layer-popover, 50);
+  top: calc(100% + 8px);
+  inset-inline-end: 0;
+}
+
+.provider-model-picker-field > .provider-model-popover {
+  inset-inline-start: 0;
+}
+
+.provider-model-description {
+  margin: 0;
+  padding: 0 var(--openbot-space-3) var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.provider-model-popover-floating {
+  position: fixed;
+  z-index: 10000;
+  min-height: 0;
+}
+
+.provider-model-popover-floating .provider-model-layout {
+  min-height: 0;
+  max-height: inherit;
+}

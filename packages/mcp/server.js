@@ -1,9 +1,7 @@
 "use strict";
 
 const http = require("node:http");
-const fs = require("node:fs");
-const path = require("node:path");
-const os = require("node:os");
+const runtimePaths = require("./runtime-paths.js");
 const { randomUUID } = require("node:crypto");
 const { createCodebrainMCPServer, registerBrowserTools, registerFetchTools } = require("./index.js");
 const { createMCPBridge } = require("./bridge.js");
@@ -17,14 +15,6 @@ const SESSION_CLEANUP_INTERVAL_MS = 30 * 1000;   // 30 seconds
  * Persist the active MCP port to ~/.codebrain/mcp-port so CLIs can
  * discover the correct URL even when the port falls back to a random one.
  */
-function saveMcpPort(port) {
-  try {
-    const dir = path.join(os.homedir(), ".codebrain");
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, "mcp-port"), String(port), "utf-8");
-  } catch {}
-}
-
 /**
  * Starts the CodeBrain MCP server on a local HTTP port.
  * Supports both SSE (deprecated) and Streamable HTTP transports.
@@ -49,11 +39,11 @@ async function startMCPServer(ptyManager, opts = {}) {
   // Use CJS require (not ESM import) so it works inside Electron asar in production builds
   const { SSEServerTransport } = require("@modelcontextprotocol/sdk/server/sse.js");
   const { StreamableHTTPServerTransport } = require("@modelcontextprotocol/sdk/server/streamableHttp.js");
-  const { isInitializeRequest } = require("@modelcontextprotocol/sdk/types.js");
+  const { isInitializeRequest, isJSONRPCRequest } = require("@modelcontextprotocol/sdk/types.js");
 
   // ── Tracked session registry (activity timestamps for stale cleanup) ──
-  const transports = {};
-  const sessionActivity = {}; // sid → last activity Date.now()
+  const transports = Object.create(null);
+  const sessionActivity = Object.create(null); // sid → last activity Date.now()
 
   function touchSession(sid) {
     if (sid) sessionActivity[sid] = Date.now();
@@ -121,13 +111,13 @@ async function startMCPServer(ptyManager, opts = {}) {
         } else if (sessionId && !transports[sessionId]) {
           // ── Session ID provided but not found (stale session from old server) ──
           // Return 404 with a hint so the client can re-initialize.
-          console.warn(`[MCP] Stale session ${sessionId} — client should re-initialize`);
+          console.warn("[MCP] Session not found; client should re-initialize");
           if (!res.headersSent) {
             res.writeHead(404, { "Content-Type": "application/json" });
             res.end(JSON.stringify({
               jsonrpc: "2.0",
-              error: { code: -32001, message: "Session not found — server restarted. Re-initialize." },
-              id: null,
+              error: { code: -32001, message: "Session not found. Re-initialize without the Mcp-Session-Id header." },
+              id: isJSONRPCRequest(parsedBody) ? parsedBody.id : null,
             }));
           }
           return;
@@ -148,6 +138,18 @@ async function startMCPServer(ptyManager, opts = {}) {
           const sessionServer = createCodebrainMCPServer(bridge);
           // Browser + Fetch tools lazy-loaded via enable_tool_group
           await sessionServer.connect(transport);
+        } else if (!sessionId && req.method === "POST" && isJSONRPCRequest(parsedBody) && parsedBody.method === "tools/list") {
+          // The default catalog is read-only. Allow discovery without keeping
+          // a session, while existing sessions retain their own enabled groups.
+          const catalogServer = createCodebrainMCPServer(bridge);
+          const catalogTransport = new StreamableHTTPServerTransport({ enableJsonResponse: true });
+          try {
+            await catalogServer.connect(catalogTransport);
+            await catalogTransport.handleRequest(req, res, parsedBody);
+          } finally {
+            await catalogServer.close();
+          }
+          return;
         } else {
           if (!res.headersSent) {
             res.writeHead(400, { "Content-Type": "application/json" });
@@ -226,6 +228,7 @@ async function startMCPServer(ptyManager, opts = {}) {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({
         ok: true,
+        service: "codebrain-mcp",
         tools: toolInfo.names,
         toolsEnabled: toolInfo.enabled,
         toolsTotal: toolInfo.total,
@@ -250,6 +253,7 @@ async function startMCPServer(ptyManager, opts = {}) {
           port: actualPort,
           sseUrl: `http://127.0.0.1:${actualPort}/sse`,
           streamableHttpUrl: `http://127.0.0.1:${actualPort}/mcp`,
+          listToolNames: () => getToolStats(mcpServer).names,
           activeSessions: () => Object.keys(transports).length,
           close: () => {
             const commandDrain = opts.disposeCommands?.();
@@ -260,6 +264,7 @@ async function startMCPServer(ptyManager, opts = {}) {
               try { transports[sid]?.close(); } catch {}
             }
             allSids.forEach(removeSession);
+            runtimePaths.clearPortFile(actualPort);
             server.close();
             return commandDrain;
           },
@@ -268,7 +273,7 @@ async function startMCPServer(ptyManager, opts = {}) {
         console.log(`[MCP]   SSE: ${info.sseUrl}`);
         console.log(`[MCP]   Streamable HTTP: ${info.streamableHttpUrl}`);
         console.log(`[MCP]   Session idle timeout: ${SESSION_IDLE_TIMEOUT_MS / 60000}min`);
-        saveMcpPort(actualPort);
+        runtimePaths.writePortFile(actualPort);
         resolve(info);
       });
       server.on("error", (err) => {
@@ -322,15 +327,6 @@ function readBody(req) {
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf-8")));
     req.on("error", reject);
   });
-}
-
-function getToolNames(mcpServer) {
-  try {
-    const tools = mcpServer._registeredTools || mcpServer._tools || mcpServer.tools || {};
-    return Object.keys(tools);
-  } catch {
-    return [];
-  }
 }
 
 function getToolStats(mcpServer) {

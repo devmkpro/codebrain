@@ -1,0 +1,71 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   REGRA: nome de arquivo CSS único no grafo inteiro de @import.
+   ═══════════════════════════════════════════════════════════════════════════
+   O resolvedor de `@import` do Tailwind descarta, sem erro e sem aviso, o
+   segundo arquivo com o mesmo nome de base que aparecer no grafo. Quem portar
+   CSS novo tem de escolher um nome que não exista em nenhum outro lugar de
+   src/ — nem em src/styles/, nem em src/components/**, nem aqui.
+
+   Foi por isso que três arquivos deste diretório mudaram de nome em relação
+   ao OpenBot (src/styles/ já tinha os três):
+     tokens.css      → brand-tokens.css
+     primitives.css  → ui-primitives.css
+     base.css        → shell-base.css
+   e o settings-modal do renderer virou features/settings-modal-shell.css,
+   porque o do packages/ui já ocupava o nome.
+
+   Sintoma de violação: a classe simplesmente não existe no bundle, e o build
+   passa. Para conferir: npx electron-vite build e procurar a classe em
+   out/renderer/assets/index-*.css.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Camada visual do OpenBot. A ordem repete a de src/renderer/src/styles.css do
+   OpenBot: tokens primeiro, depois primitivas, depois o shell — o app-shell
+   depende das classes `.ui-*` já definidas para poder sobrescrevê-las.
+
+   Nada aqui conhece o Codebrain. A ligação com o tema antigo fica em
+   ../tokens.css, que aponta os `--cb-*` para os `--openbot-*` daqui. */
+
+@import "./brand-tokens.css";
+@import "./brand-tokens-light.css";
+@import "./motion.css";
+@import "./ui-primitives.css";
+@import "./transitions.css";
+@import "./sliding-tabs.css";
+@import "./action-menu.css";
+@import "./confetti.css";
+@import "./shell-base.css";
+@import "./sr-only.css";
+@import "./features/auth.css";
+@import "./app-shell.css";
+@import "./settings-panel.css";
+@import "./provider-code-login.css";
+@import "./scroll-edges.css";
+@import "./chart.css";
+@import "./reference-chip.css";
+
+/* ── CSS de feature ────────────────────────────────────────────────────────
+   Portado sob demanda das áreas B e C, um arquivo por tela do OpenBot. Nome
+   único no grafo inteiro de `@import` (ver nota acima), por isso o
+   settings-modal do renderer virou `settings-modal-shell.css`. Vem depois do
+   app-shell, como no OpenBot, para poder sobrescrevê-lo. */
+@import "./features/search-picker.css";
+@import "./features/side-panel.css";
+@import "./features/panel-layout.css";
+@import "./features/settings-modal.css";
+@import "./features/settings-modal-shell.css";
+@import "./features/page-header.css";
+@import "./features/page-rail.css";
+@import "./features/window.css";
+@import "./features/library.css";
+@import "./features/terminal.css";
+@import "./features/marketplace.css";
+@import "./features/dashboard.css";
+@import "./features/dashboard-page.css";
+@import "./features/agent-usage-report.css";
+@import "./features/usage-savings.css";
+@import "./features/usage-machine-meter.css";
+@import "./features/usage-page.css";
+@import "./features/custom-providers.css";

@@ -1,6 +1,7 @@
 import React from "react";
-import { BridgeUnavailable, useAction, useResource, whenFixturesReady } from "./api";
+import { BridgeUnavailable, useResource, whenFixturesReady } from "./api";
 import { Btn, Select, Tag, type SelectOption } from "./primitives";
+import { useInstallWithAdmin } from "../settings/useInstallWithAdmin";
 
 /* Toda escolha de CLI passa por aqui. A lista vem do registro do app; enquanto
    ele não existir, cai no cli.detect(), que sabe o que está instalado mas não
@@ -183,24 +184,11 @@ export function CliNote({
   entry: CliEntry | undefined;
   onInstalled?: () => void;
 }) {
-  const action = useAction();
+  const action = useInstallWithAdmin(onInstalled);
   if (!entry || (entry.found && entry.verified !== false)) return null;
 
-  const install = () =>
-    action.run(async () => {
-      const api = (
-        window as unknown as {
-          codeBrainApp?: {
-            cli?: { installCli?: (id: string) => Promise<{ ok?: boolean; error?: string }> };
-          };
-        }
-      ).codeBrainApp?.cli;
-      if (!api?.installCli)
-        throw new Error("Esta versão do app não instala CLIs. Instale pelo terminal.");
-      const result = await api.installCli(entry.id);
-      if (!result?.ok) throw new Error(result?.error || "A instalação falhou.");
-      onInstalled?.();
-    });
+  const install = () => void action.install(entry.label, (options) =>
+    window.codeBrainApp?.cli?.installCli?.(entry.id, options));
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-2xs" style={{ color: "var(--cb-fg-2)" }}>
@@ -222,6 +210,8 @@ export function CliNote({
           {action.error}
         </span>
       )}
+      {action.notice && <span role="status">{action.notice}</span>}
+      {action.dialog}
     </div>
   );
 }

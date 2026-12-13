@@ -1,0 +1,155 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   CODEBRAIN — COLA DAS PRIMITIVAS `ob`
+   ═══════════════════════════════════════════════════════════════════════════
+
+   O CSS de src/styles/openbot/ é cópia do OpenBot e fica intocado. O que as
+   primitivas React precisam *a mais* vive aqui, porque é consequência da
+   reescrita de Solid para React, não parte do original:
+
+   • `.ob-floating-anchor` — o Kobalte envolve tooltip, menu e select num
+     popper posicionado. Sem ele, cada primitiva `ob` ancora o próprio
+     conteúdo flutuante nesta camada.
+   • transição do polegar do switch — no OpenBot o movimento vem de uma mola
+     em requestAnimationFrame; aqui o estado é só 0 ou 1, então a transição
+     é do CSS.
+
+   Só tokens --openbot-*. Nada aqui conhece componente do Codebrain.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.ob-floating-anchor {
+  position: fixed;
+  z-index: var(--openbot-layer-tooltip);
+  pointer-events: none;
+}
+
+/* Menu e select precisam receber ponteiro: só o tooltip é decorativo. */
+.ob-floating-anchor[data-interactive] {
+  z-index: var(--openbot-layer-popover);
+  pointer-events: auto;
+}
+
+/* O painel do menu e a lista do select recebem foco por código, para o
+   teclado funcionar. O item destacado já mostra onde o foco está, como no
+   OpenBot (onde o foco fica no Kobalte); o anel global do container só
+   duplicaria isso, com um contorno azul em volta do painel inteiro. */
+.ob-floating-anchor .ui-action-menu:focus-visible,
+.ob-floating-anchor .ui-select-listbox:focus-visible {
+  outline: none;
+}
+
+/* Motivo de uma opção desligada no Select, ao lado do nome. A opção toda
+   já fica esmaecida pelo CSS do OpenBot; o motivo fica legível por cima. */
+.ob-select-item-reason {
+  margin-inline-start: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+}
+
+.ui-switch-thumb {
+  transition:
+    transform var(--openbot-duration-normal) var(--openbot-ease-out),
+    background-color var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-switch-thumb {
+    transition: none;
+  }
+}
+
+.reduced-motion .ui-switch-thumb {
+  transition: none;
+}
+
+/* ── Avatar ──────────────────────────────────────────────────────────────
+   No OpenBot cada lugar dá a sua classe ao avatar (`agent-avatar`,
+   `person-avatar`), definida em CSS de feature. A primitiva `ob` precisa de
+   uma superfície neutra própria; os valores são os tokens do OpenBot.      */
+.ob-avatar {
+  width: var(--openbot-control-md);
+  height: var(--openbot-control-md);
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-control);
+  box-shadow: inset 0 0 0 1px var(--openbot-border-strong);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: 1;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.ob-avatar[data-size="sm"] {
+  width: var(--openbot-control-xs);
+  height: var(--openbot-control-xs);
+  font-size: var(--openbot-glyph-sm);
+}
+
+.ob-avatar[data-size="lg"] {
+  width: var(--openbot-control-xl);
+  height: var(--openbot-control-xl);
+  font-size: var(--openbot-text-sm);
+}
+
+.ob-avatar > img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+/* ── Pilha de toasts ─────────────────────────────────────────────────────
+   No OpenBot quem posiciona a pilha é o sonner; o CSS portado só cuida da
+   aparência de cada toast. A primitiva `ob` traz a própria fila, então a
+   posição fica aqui.                                                       */
+.ui-toaster[data-ob-toaster] {
+  position: fixed;
+  inset-block-end: var(--openbot-space-4);
+  inset-inline-end: var(--openbot-space-4);
+  display: flex;
+  width: min(360px, calc(100vw - var(--openbot-space-8)));
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  pointer-events: none;
+}
+
+.ui-toaster[data-ob-toaster] > [data-sonner-toast] {
+  pointer-events: auto;
+}
+
+/* Foco neutro nas primitivas, como no OpenBot (src/renderer/AGENTS.md: foco é
+   --openbot-border-focus / --openbot-focus-ring, nunca cor de destaque).
+   O anel global de src/styles/base.css (2px var(--cb-accent)) tem a mesma
+   especificidade zero das regras :where() portadas e vem depois no bundle, então
+   anulava o outline: 0 delas. Aqui a especificidade de classe devolve o desenho
+   do OpenBot: campo muda só a cor da borda; botão usa --openbot-focus-ring. */
+:is(.ui-button, .ui-input, .ui-textarea, .ui-native-select, .ui-select-trigger):focus-visible {
+  outline: 0;
+}
+/* Configurações › CLI padrão: logo, nome, tipo e selo de login na mesma linha. */
+.cb-preferred-option {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+}
+.cb-preferred-logo {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.cb-preferred-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cb-preferred-meta {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  white-space: nowrap;
+}

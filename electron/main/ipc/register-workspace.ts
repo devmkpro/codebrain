@@ -134,7 +134,9 @@ export function registerWorkspaceHandlers(ctx: AppContext): void {
   });
 
   ipcMain.handle("files:saveDropped", async (_event, name: string, bytes: ArrayBuffer) => {
-    const dest = path.join(os.tmpdir(), name);
+    // Pasta nova por arquivo: duas imagens coladas têm o mesmo nome, e o nome não escolhe a pasta.
+    const safeName = path.basename(String(name).replace(/\\/g, "/")).replace(/[<>:"|?*\x00-\x1f]/g, "_") || "arquivo";
+    const dest = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "codebrain-")), safeName);
     fs.writeFileSync(dest, Buffer.from(bytes));
     return dest;
   });
@@ -143,8 +145,10 @@ export function registerWorkspaceHandlers(ctx: AppContext): void {
   ipcMain.handle("workspaceConfig:set", (_event, wsPath: string, cfg: Record<string, unknown>) => {
     ctx.workspaceConfigStore.set(wsPath, cfg);
   });
-  ipcMain.handle("appConfig:get", () => ctx.configStore.get());
+  ipcMain.handle("appConfig:get", () => ctx.configStore.getPublic());
   ipcMain.handle("appConfig:set", (_event, patch: Record<string, unknown>) => {
-    ctx.configStore.set(patch);
+    const { globalEnvRevision, ...update } = patch;
+    ctx.configStore.setWithExpectedEnvironmentRevision(update, globalEnvRevision);
+    if (update.globalEnv !== undefined) ctx.mainWindow?.webContents.send("appConfig:environmentChanged");
   });
 }

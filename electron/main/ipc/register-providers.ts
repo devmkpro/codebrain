@@ -1,3 +1,4 @@
+import { registerCustomAcpHandlers } from "./register-custom-acp";
 import { ipcMain } from "electron";
 import type { AppContext } from "../context";
 import { safeSend } from "../context";
@@ -25,6 +26,7 @@ function replaceHandler(channel: string, listener: Parameters<typeof ipcMain.han
 }
 
 export function registerProviderHandlers(ctx: AppContext): void {
+  registerCustomAcpHandlers(ctx);
   const publicProviders = () =>
     getEnhancedProviders(ctx).map((provider) => ({
       ...provider,

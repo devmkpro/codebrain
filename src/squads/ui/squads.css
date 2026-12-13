@@ -1,0 +1,557 @@
+/* Squads: galeria, instalação e assistente.
+   Base visual: marketplace.css e squad-agent-template.css (portados do
+   OpenBot). Aqui só o que um time de agentes precisa a mais que um agente:
+   a pilha de avatares, a lista de membros e o editor de membros.
+   Nome de arquivo único no grafo de @import (ver src/styles/openbot/openbot.css). */
+
+/* ── Pilha de avatares ───────────────────────────────────────────────── */
+
+.squad-avatar-stack {
+  --squad-avatar-size: 36px;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding-inline-start: calc(var(--squad-avatar-size) * 0.28);
+}
+
+.squad-avatar-stack[data-size="lg"] {
+  --squad-avatar-size: 44px;
+}
+
+.squad-avatar-stack[data-size="xl"] {
+  --squad-avatar-size: 56px;
+}
+
+.squad-avatar-stack > .squad-avatar-slot {
+  display: inline-grid;
+  width: var(--squad-avatar-size);
+  height: var(--squad-avatar-size);
+  margin-inline-start: calc(var(--squad-avatar-size) * -0.16);
+}
+
+.squad-avatar-stack > .squad-avatar-slot > .agent-avatar {
+  width: 100%;
+  height: 100%;
+}
+
+.squad-avatar-more {
+  display: inline-grid;
+  place-items: center;
+  width: var(--squad-avatar-size);
+  height: var(--squad-avatar-size);
+  margin-inline-start: calc(var(--squad-avatar-size) * -0.16);
+  border-radius: 50%;
+  background: var(--openbot-bg-control);
+  box-shadow: 0 0 0 2px var(--openbot-bg-grouped);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Cartões ─────────────────────────────────────────────────────────── */
+
+.squad-card {
+  isolation: isolate;
+  grid-template-rows: auto auto 1fr auto;
+}
+
+.squad-card .marketplace-card-head {
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.squad-card .marketplace-card-head > .squad-avatar-stack {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.squad-card .marketplace-card-action {
+  flex: none;
+  max-width: none;
+}
+
+.squad-card-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--openbot-space-0-5);
+}
+
+.squad-card-name {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+  line-height: var(--openbot-leading-lg);
+  overflow-wrap: anywhere;
+}
+
+.squad-card-meta {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.squad-card .marketplace-card-body {
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+
+.squad-card-foot {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  min-width: 0;
+}
+
+.squad-card-foot > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.squad-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 248px), 1fr));
+  gap: var(--openbot-space-3);
+}
+
+/* ── Galeria compacta (estado vazio do chat) ─────────────────────────── */
+
+.squad-gallery {
+  display: grid;
+  width: min(100%, 880px);
+  gap: var(--openbot-space-4);
+  margin-inline: auto;
+  text-align: start;
+}
+
+.squad-gallery-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+}
+
+.squad-gallery-head h3 {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.squad-gallery-head p {
+  margin: var(--openbot-space-0-5) 0 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+/* ── Página Squads ───────────────────────────────────────────────────── */
+
+.squads-page {
+  --marketplace-inset: var(--openbot-space-6);
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.squads-page-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.squads-page-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+/* ── Diálogo de instalação ───────────────────────────────────────────── */
+
+.squad-install-dialog.agent-template-dialog {
+  width: min(560px, 100%);
+}
+
+.squad-install-dialog .agent-template-identity {
+  gap: var(--openbot-space-1-5);
+}
+
+.squad-install-tagline {
+  max-width: 420px;
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+
+.squad-install-label {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.squad-install-muted {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.squad-install-project {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-grouped);
+  background: var(--openbot-bg-grouped);
+}
+
+.squad-install-project > svg {
+  flex: none;
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  color: var(--openbot-text-muted);
+}
+
+.squad-install-project-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.squad-install-project-name {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.squad-install-project-path {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: start;
+}
+
+.squad-install-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-warning-bg, var(--openbot-bg-control));
+  color: var(--openbot-warning-text, var(--openbot-text-secondary));
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.squad-install-notice > svg {
+  flex: none;
+  width: var(--openbot-icon-sm, 14px);
+  height: var(--openbot-icon-sm, 14px);
+  margin-block-start: 2px;
+}
+
+.squad-member-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-grouped);
+  background: var(--openbot-bg-grouped);
+  list-style: none;
+}
+
+.squad-member + .squad-member {
+  border-top: 1px solid var(--openbot-border-grouped);
+}
+
+.squad-member-head.ui-button {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  grid-template-columns: 36px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  border-radius: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  font: inherit;
+  text-align: start;
+  white-space: normal;
+}
+
+.squad-member-head > .agent-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.squad-member-copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--openbot-space-0-5);
+}
+
+.squad-member-name {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.squad-member-title {
+  overflow: hidden;
+  color: var(--openbot-text-grouped-secondary, var(--openbot-text-muted));
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.squad-member-head > svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  color: var(--openbot-text-muted);
+  transition: transform var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.squad-member-head[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.squad-member-head[aria-expanded="true"]:dir(rtl) > svg {
+  transform: rotate(-90deg);
+}
+
+.squad-member-body {
+  display: grid;
+  gap: var(--openbot-space-4);
+  padding: var(--openbot-space-1) var(--openbot-space-3) var(--openbot-space-4) calc(36px + var(--openbot-space-6));
+}
+
+.squad-member-prose {
+  max-height: 220px;
+  margin: 0;
+  overflow: auto;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control);
+  padding: var(--openbot-space-3);
+  color: var(--openbot-text-secondary);
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.squad-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.squad-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  max-width: 100%;
+  min-height: 22px;
+  padding-inline: var(--openbot-space-2);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.squad-field {
+  display: grid;
+  gap: var(--openbot-space-1);
+  min-width: 0;
+}
+
+.squad-field > .ui-native-select,
+.squad-field > .ui-input,
+.squad-field > .ui-textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+/* ── Assistente (squad personalizado) ────────────────────────────────── */
+
+.squad-builder-dialog.agent-template-dialog {
+  width: min(720px, 100%);
+  height: min(760px, calc(100dvh - 48px));
+}
+
+.squad-builder-dialog .agent-template-body {
+  flex: 1;
+}
+
+.squad-builder-head {
+  display: grid;
+  gap: var(--openbot-space-1);
+  padding-inline-end: var(--openbot-space-8);
+}
+
+.squad-builder-head h2 {
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-xl, 18px);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.squad-builder-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: var(--openbot-space-3);
+}
+
+.squad-builder-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.squad-builder-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-6);
+  border: 1px dashed var(--openbot-border-strong, var(--openbot-border));
+  border-radius: var(--openbot-radius-card);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  text-align: center;
+}
+
+.squad-builder-member-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-0-5);
+}
+
+.squad-builder-member-head {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}
+
+.squad-builder-member-head > .agent-avatar {
+  width: 36px;
+  height: 36px;
+}
+
+.squad-builder-member-body {
+  display: grid;
+  gap: var(--openbot-space-3);
+  padding: 0 var(--openbot-space-3) var(--openbot-space-4);
+}
+
+.squad-builder-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-1-5) var(--openbot-space-3);
+}
+
+.squad-builder-check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  cursor: pointer;
+}
+
+.squad-builder-check input {
+  accent-color: var(--openbot-accent, #5855e5);
+}
+
+.squad-builder-folder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.squad-builder-folder > span {
+  overflow: hidden;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: start;
+}
+
+.squad-builder-error {
+  margin: 0;
+  margin-inline-end: auto;
+  align-self: center;
+  color: var(--openbot-danger-text, var(--openbot-danger));
+  font-size: var(--openbot-text-sm);
+}
+
+.squad-template-menu {
+  z-index: calc(var(--openbot-layer-dialog) + 2);
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+  .squad-builder-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .squad-member-body {
+    padding-inline-start: var(--openbot-space-3);
+  }
+}
+
+.squad-member-head.squad-builder-member-toggle {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  min-height: 40px;
+  padding: 0 var(--openbot-space-2);
+}
+
+.squad-builder-inline {
+  display: flex;
+  gap: var(--openbot-space-1);
+}
+
+.squad-builder-inline > .ui-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.squad-fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.squad-builder-dialog :is(.ui-input, .ui-textarea) {
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}

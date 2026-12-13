@@ -21,12 +21,12 @@ describe("MarketplaceSection", () => {
 
   it("opens online discovery and separates the installed inventory", async () => {
     render(<MarketplaceSection />);
-    expect(await screen.findByRole("button", { name: "Descobrir (1)" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "Descobrir (1)" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "PDF" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Local custom" })).toBeNull();
     expect(screen.getByText("Anthropic · online")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver origem de PDF" }).getAttribute("href")).toBe(online.sourceUrl);
-    fireEvent.click(screen.getByRole("button", { name: "Instalados (1)" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Instalados (1)" }));
     expect(screen.getByRole("heading", { name: "Local custom" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "PDF" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Remover Local custom" })).toBeNull();
@@ -50,7 +50,7 @@ describe("MarketplaceSection", () => {
     await screen.findByText("PDF: instalada no CodeBrain.");
     expect(installFromRegistry).toHaveBeenCalledExactlyOnceWith({ id: "anthropic:pdf" });
     expect((screen.getByRole("button", { name: "Instalar PDF" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Instalados (2)" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Instalados (2)" }));
     expect(screen.getByRole("button", { name: "Remover PDF" })).toBeTruthy();
   });
 
@@ -60,17 +60,17 @@ describe("MarketplaceSection", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Instalar PDF" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByText("PDF: instalada no CodeBrain.")).toBeNull();
-    expect(screen.getByRole("button", { name: "Instalados (1)" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Instalados (1)" })).toBeTruthy();
     await waitFor(() => expect((screen.getByRole("button", { name: "Instalar PDF" }) as HTMLButtonElement).disabled).toBe(false));
   });
 
   it("removes only CodeBrain inventory entries using the correct API and local identifier", async () => {
     registryIndex.mockResolvedValue({ ok: true, index: { skills: [online] }, installed: [{ ...local, scope: "codebrain", localId: "my-skill" }], sources });
     render(<MarketplaceSection />);
-    fireEvent.click(await screen.findByRole("button", { name: "Instalados (1)" }));
+    fireEvent.click(await screen.findByRole("tab", { name: "Instalados (1)" }));
     registryIndex.mockResolvedValue({ ok: true, index: { skills: [online] }, installed: [], sources });
     fireEvent.click(screen.getByRole("button", { name: "Remover Local custom" }));
-    await screen.findByRole("button", { name: "Instalados (0)" });
+    await screen.findByRole("tab", { name: "Instalados (0)" });
     expect(uninstallSkill).toHaveBeenCalledExactlyOnceWith({ id: "my-skill" });
   });
 
@@ -79,7 +79,7 @@ describe("MarketplaceSection", () => {
     render(<MarketplaceSection />);
     expect((await screen.findByRole("alert")).textContent).toBe("Sem conexão");
     expect(screen.getByText("Anthropic · indisponível")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Instalados (1)" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Instalados (1)" }));
     expect(screen.getByRole("heading", { name: "Local custom" })).toBeTruthy();
   });
 

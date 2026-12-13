@@ -38,7 +38,15 @@ export function registerCronHandlers(ctx: AppContext): void {
     try {
       const bridge = getBridge();
       if (!bridge?.cronList) return { ok: false, error: "Cron handlers not available" };
-      return await bridge.cronList(args || {});
+      const result = await bridge.cronList(args || {});
+      if (!result?.ok || !ctx.memoryStore) return result;
+      return {
+        ...result,
+        jobs: result.jobs.map((job: { id: string }) => ({
+          ...job,
+          recent_runs: ctx.memoryStore.listRecentCronRuns(job.id),
+        })),
+      };
     } catch (err: any) {
       return { ok: false, error: err?.message || String(err) };
     }

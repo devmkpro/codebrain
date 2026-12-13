@@ -210,7 +210,7 @@ describe("access vault", () => {
     await expect(vault.openSsh(host.id, { source: "agent" })).rejects.toMatchObject({ code: "AGENT_ACCESS_DENIED" });
     await vault.upsertHost({ ...hostInput, id: host.id, hostname: changed.hostname, allowAgentAccess: true });
     await expect(vault.openSsh(host.id, { source: "agent" })).resolves.toMatchObject({ paneId: "ssh-fixture-1", interactive: false, connectionState: "starting" });
-    expect(options.approveAgentConnection).toHaveBeenCalledWith(expect.objectContaining({ hostname: "redirect.example.invalid" }), null);
+    expect(options.approveAgentConnection).toHaveBeenCalledWith(expect.objectContaining({ hostname: "redirect.example.invalid" }), null, expect.objectContaining({ tunnel: false }));
   });
 
   it("requires credential authorization as well as host authorization for agent access", async () => {
@@ -269,7 +269,7 @@ describe("access vault", () => {
     expect((await vault.list()).hosts[0].useSshConfig).toBe(true);
     expect(options.openSshPane).not.toHaveBeenCalled();
     await vault.openSsh(host.id, { source: "agent" });
-    expect(options.approveAgentConnection).toHaveBeenCalledWith(expect.objectContaining({ useSshConfig: true }), null);
+    expect(options.approveAgentConnection).toHaveBeenCalledWith(expect.objectContaining({ useSshConfig: true }), null, expect.objectContaining({ tunnel: false }));
   });
 
   it.each([{ hostname: "different.invalid" }, { username: "other" }, { port: 2223 }, { useSshConfig: true }])("revokes agent access when an agent changes the authorized route: %o", async patch => {

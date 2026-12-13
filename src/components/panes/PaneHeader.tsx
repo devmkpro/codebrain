@@ -4,9 +4,25 @@ import { AlertTriangle, Check, ExternalLink, MoreHorizontal, Pencil, X, XCircle 
 import { CODEBRAIN_PANE_DRAG_TYPE } from "../../lib/pane-drag";
 import { usePanesStore } from "../../stores/panes-store";
 import { ElapsedTime, StatusGlyph } from "../shell/pane-status-glyph";
-import { derivePaneActivity, activityPresentation, formatElapsed } from "../shell/pane-status";
+import { derivePaneActivity, activityPresentation, formatElapsed, type PaneActivity } from "../shell/pane-status";
+import { agentStatus, useChatState } from "../chat/chat-data";
+
+/** O terminal mostra o mesmo estado da conversa e da barra lateral. */
+function headerActivity(pane: any, state: ReturnType<typeof useChatState>): PaneActivity {
+  const derived = derivePaneActivity(pane);
+  if (!state) return derived;
+  const kind = agentStatus(pane, state);
+  if (kind === "waiting" || kind === "login") return "waiting";
+  if (kind === "idle") return derived === "failed" || derived === "blocked" ? derived : "idle";
+  if (kind === "working" || kind === "starting") return derived === "running" ? "running" : "thinking";
+  if (kind === "failed") return "failed";
+  if (kind === "exited") return "done";
+  return derived;
+}
 import { PaneIdBadge } from "./PaneIdBadge";
 import { PaneTitle } from "./PaneTitle";
+import { t } from "@/i18n";
+import "./agent-terminal-pane.css";
 import {
   cliIdentity,
   deliveryBadge,
@@ -145,9 +161,9 @@ function PaneDetails({
         <dd><PaneIdBadge paneId={pane.id} /></dd>
       </dl>
       <div className="cb-pane-details-actions">
-        <button type="button" className="cb-menu-item" onClick={onRename}><Pencil size={11} aria-hidden />Renomear</button>
-        <button type="button" className="cb-menu-item" onClick={onDetach}><ExternalLink size={11} aria-hidden />Destacar em nova janela</button>
-        <button type="button" className="cb-menu-item" data-danger="true" onClick={onKill}><X size={11} aria-hidden />Encerrar terminal</button>
+        <button type="button" className="cb-menu-item" onClick={onRename}><Pencil size={11} aria-hidden />{t("pane.rename")}</button>
+        <button type="button" className="cb-menu-item" onClick={onDetach}><ExternalLink size={11} aria-hidden />{t("pane.detach")}</button>
+        <button type="button" className="cb-menu-item" data-danger="true" onClick={onKill}><X size={11} aria-hidden />{t("pane.kill")}</button>
       </div>
     </div>,
     document.body,
@@ -167,8 +183,9 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
   const [editing, setEditing] = React.useState(false);
   const [detailsAnchor, setDetailsAnchor] = React.useState<DOMRect | null>(null);
   const detailsButton = React.useRef<HTMLButtonElement>(null);
+  const chatState = useChatState(pane.id);
 
-  const activity = derivePaneActivity(pane);
+  const activity = headerActivity(pane, chatState);
   const presentation = activityPresentation(activity);
   const { isDefault } = paneDisplayName(pane);
   const delivery = deliveryBadge(pane);
@@ -189,7 +206,7 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
 
   return (
     <div
-      className="cb-pane-head"
+      className="cb-pane-head agent-terminal-header"
       data-editing={editing}
       draggable={!editing}
       onDragStart={(event) => {
@@ -232,10 +249,10 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
             ref={detailsButton}
             type="button"
             className="cb-pane-action"
-            aria-label="Detalhes do terminal"
+            aria-label={t("pane.details")}
             aria-haspopup="dialog"
             aria-expanded={Boolean(detailsAnchor)}
-            title="Detalhes"
+            title={t("pane.detailsShort")}
             onClick={(event) => {
               stop(event);
               const anchor = event.currentTarget.getBoundingClientRect();
@@ -247,8 +264,8 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
           <button
             type="button"
             className="cb-pane-action cb-pane-detach"
-            aria-label="Destacar terminal em nova janela"
-            title="Destacar em nova janela"
+            aria-label={t("pane.detachLabel")}
+            title={t("pane.detach")}
             onClick={(event) => { stop(event); onDetach(); }}
           >
             <ExternalLink size={11} strokeWidth={1.5} aria-hidden />
@@ -257,8 +274,8 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
             type="button"
             className="cb-pane-action cb-pane-close"
             data-danger="true"
-            aria-label="Encerrar terminal"
-            title="Encerrar (Cmd+W)"
+            aria-label={t("pane.kill")}
+            title={t("pane.killHint")}
             onClick={(event) => { stop(event); onKill(); }}
           >
             <X size={13} strokeWidth={1.5} aria-hidden />

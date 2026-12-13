@@ -1,0 +1,194 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+.conversation-header {
+  display: flex;
+  height: 38px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 0;
+  padding-block: 0;
+  padding-inline: 8px 12px;
+  background: transparent;
+}
+
+.tab-shape {
+  --tab-shape-curve: var(--openbot-radius-md);
+
+  position: absolute;
+  z-index: -1;
+  top: var(--tab-shape-top, 0);
+  left: var(--tab-shape-left, 0);
+  right: var(--tab-shape-right, 100%);
+  display: none;
+  height: var(--tab-shape-height, 0);
+  border: 1px solid var(--openbot-border);
+  border-bottom: 0;
+  border-start-start-radius: var(--openbot-radius-md);
+  border-start-end-radius: var(--openbot-radius-md);
+  background: var(--tab-shape-fill);
+  pointer-events: none;
+  transition:
+    left var(--openbot-duration-overlay) var(--openbot-ease-out) var(--tab-shape-start-delay, 0ms),
+    right var(--openbot-duration-overlay) var(--openbot-ease-out) var(--tab-shape-end-delay, 0ms);
+  -webkit-app-region: initial;
+}
+
+.tab-shape:is([data-hidden], [data-instant]) {
+  transition: none;
+}
+
+.tab-shape[data-hidden] {
+  visibility: hidden;
+}
+
+.tab-shape::before,
+.tab-shape::after {
+  --tab-shape-edge-start: calc(var(--tab-shape-curve) - 0.2px);
+  --tab-shape-edge-end: calc(var(--tab-shape-curve) + 1.2px);
+
+  position: absolute;
+  bottom: 0;
+  width: calc(var(--tab-shape-curve) + 1px);
+  height: calc(var(--tab-shape-curve) + 1px);
+  background:
+    radial-gradient(
+      circle at var(--tab-shape-corner-x) 0,
+      transparent var(--tab-shape-edge-start),
+      var(--openbot-border) calc(var(--tab-shape-curve) + 0.2px) calc(var(--tab-shape-curve) + 0.8px),
+      transparent var(--tab-shape-edge-end)
+    ),
+    radial-gradient(
+      circle at var(--tab-shape-corner-x) 0,
+      transparent var(--tab-shape-edge-start),
+      var(--tab-shape-fill) calc(var(--tab-shape-curve) + 0.2px)
+    );
+  content: "";
+}
+
+.tab-shape::before {
+  --tab-shape-corner-x: 0%;
+
+  right: 100%;
+}
+
+.tab-shape::after {
+  --tab-shape-corner-x: 100%;
+
+  left: 100%;
+}
+
+.conversation-heading-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.chat-search {
+  position: absolute;
+  z-index: 13;
+  top: 19px;
+  inset-inline-end: 16px;
+  display: flex;
+  width: min(308px, calc(100% - 32px));
+  height: 34px;
+  align-items: center;
+  border: 1px solid var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-control);
+  box-shadow: var(--openbot-shadow-raised);
+  color: var(--openbot-text-muted);
+}
+
+.chat-search-icon {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  flex: 0 0 auto;
+  margin-inline-start: 11px;
+}
+
+.chat-search .chat-search-input {
+  min-width: 0;
+  height: var(--openbot-control-md);
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0 8px;
+  box-shadow: none;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+}
+
+.chat-search .chat-search-input:focus {
+  border: 0;
+  box-shadow: none;
+  outline: 0;
+}
+
+.chat-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.chat-search-position {
+  min-width: 38px;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.chat-search-separator {
+  width: 1px;
+  height: 20px;
+  flex: 0 0 auto;
+  background: var(--openbot-border);
+}
+
+.chat-search .chat-search-button {
+  width: 26px;
+  height: var(--openbot-control-md);
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: inherit;
+  padding: 0;
+}
+
+.chat-search-button svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.chat-search .chat-search-close {
+  margin-inline-end: 3px;
+}
+
+::highlight(openbot-chat-search-results) {
+  background: var(--openbot-accent-soft);
+}
+
+::highlight(openbot-chat-search-current) {
+  background: var(--openbot-warning);
+  color: var(--openbot-paper-text);
+}
+
+.conversation-title[aria-label="View agent settings"]:hover {
+  color: var(--openbot-text-primary);
+}
+
+.browser-panel {
+  position: absolute;
+  z-index: 14;
+  top: 0;
+  inset-inline-end: 0;
+  bottom: 0;
+  display: flex;
+  width: var(--browser-panel-width, 380px);
+  flex-direction: column;
+  border-inline-start: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-primary);
+  transition:
+    border-color var(--openbot-duration-slow) ease,
+    box-shadow var(--openbot-duration-slow) ease;
+}

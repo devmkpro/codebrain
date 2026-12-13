@@ -8,6 +8,7 @@ import { sortModelIds, type ModelReleaseInfo } from "../../lib/model-catalog-ord
 import { useNavStore } from "../../stores/nav-store";
 import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
 import { usePanesStore } from "../../stores/panes-store";
+import { useWorkspaceStore } from "../../stores/workspace-store";
 import { useProvidersStore } from "../../stores/providers-store";
 import { navigateHome } from "../shell/shell-navigation";
 import { NativeConversations } from "../session/NativeConversations";
@@ -32,7 +33,26 @@ export function PaneLauncher() {
   const addPane = usePanesStore((state: any) => state.addPane);
   const tabs = useNavStore((state: any) => state.tabs) as Array<{ workspacePath: string }>;
   const activeTabIndex = useNavStore((state: any) => state.activeTabIndex) as number;
-  const workspace = tabs[activeTabIndex]?.workspacePath;
+  // O agente inicia no projeto ativo. Na Home não há aba ativa, então vale o
+  // último projeto aberto (workspace-store) e, por fim, o mais recente.
+  const storedWorkspace = useWorkspaceStore((state: any) => state.path) as string | null;
+  const [recentWorkspace, setRecentWorkspace] = useState<string | null>(null);
+  const workspace = tabs[activeTabIndex]?.workspacePath || storedWorkspace || tabs[tabs.length - 1]?.workspacePath || recentWorkspace || undefined;
+  useEffect(() => {
+    if (!open || tabs[activeTabIndex]?.workspacePath || storedWorkspace) return;
+    let cancelled = false;
+    window.codeBrainApp?.workspaces?.recent?.().then((list) => {
+      if (!cancelled && Array.isArray(list) && list[0]) setRecentWorkspace(list[0]);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [open, activeTabIndex, tabs, storedWorkspace]);
+  const openProject = async () => {
+    const selected = await window.codeBrainApp?.workspace?.open?.();
+    if (!selected) return;
+    (useWorkspaceStore.getState() as any).setPath(selected);
+    (useNavStore.getState() as any).openWorkspace(selected);
+    await Promise.allSettled([window.codeBrainApp.workspace.set(selected), window.codeBrainApp.workspaces.touch(selected)]);
+  };
   const [providerId, setProviderId] = useState<string | null>(null);
   const [spawning, setSpawning] = useState<string | null>(null);
   const [refreshingModels, setRefreshingModels] = useState(false);
@@ -143,9 +163,8 @@ export function PaneLauncher() {
         } else {
           notify("Terminal aberto, mas o prompt não foi enviado", result.promptError ?? "A CLI não ficou pronta a tempo.", "error");
         }
-      } else {
-        notify("Pane aberto", `${provider.label ?? provider.id} · ${target.model}`, "success");
       }
+      // Abrir um agente comum não gera notificação: ele já aparece na lista.
     } catch (spawnError) {
       setError(spawnError instanceof Error ? spawnError.message : String(spawnError));
     } finally {
@@ -216,7 +235,7 @@ export function PaneLauncher() {
 
       <div className="cb-scroll overflow-auto p-4">
         {mode === "resume" && workspace ? <NativeConversations workspacePath={workspace} addPane={addPane} onResumed={close} /> : <>
-        {!workspace ? <div className="py-12 text-center"><p className="text-sm text-cb-fg-1">Abra um workspace antes de criar um pane.</p><p className="mt-1 text-2xs text-cb-fg-3">O agente sempre inicia no projeto ativo.</p></div> : !provider ? <>
+        {!workspace ? <div className="py-12 text-center"><p className="text-sm text-cb-fg-1">Escolha o projeto em que o agente vai trabalhar.</p><button type="button" className="ui-button ui-button-variant-default ui-button-size-default mt-3" onClick={() => void openProject()}>Abrir projeto</button></div> : !provider ? <>
           <div className="mb-3"><div className="cb-label">providers disponíveis</div><p className="mt-1 text-2xs text-cb-fg-3">Cada provider abre somente a CLI e os modelos que ele suporta.</p></div>
           {availableProviders.length === 0 ? <div className="py-12 text-center"><Bot size={24} className="mx-auto mb-2 text-cb-fg-3"/><p className="text-xs text-cb-fg-1">Nenhum provider com modelos configurado.</p><p className="mt-1 text-2xs text-cb-fg-3">Configure um provider em Configurações → Providers.</p></div> : visibleProviders.length === 0 ? <div className="py-12 text-center"><Search size={20} className="mx-auto mb-2 text-cb-fg-3"/><p className="text-xs text-cb-fg-1">Nenhum provider ou modelo para “{query}”.</p></div> : <div className="grid grid-cols-2 gap-2">
             {visibleProviders.map((item) => <button key={item.id} onClick={() => { selectedHost.current = item.host; setProviderId(item.id); setQuery(""); }} className="group min-h-24 p-3 text-left border border-cb-line-1 rounded-cb-1 bg-cb-bg-0 hover:border-cb-accent/60 hover:bg-cb-accent/5 transition-colors">

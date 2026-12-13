@@ -1,0 +1,119 @@
+/* C4: ajustes do cartão de login dentro do chat, sobre provider-code-login.css
+   (src/styles/openbot). Só tokens --openbot-*. */
+
+.provider-code-login-dialog.cb-login-card {
+  width: min(480px, 100%);
+  max-height: none;
+  margin-inline: auto;
+  border: 1px solid var(--openbot-border);
+  font-family: var(--openbot-font-sans);
+}
+
+.cb-login-card .provider-code-login-header {
+  padding-inline-end: 0;
+}
+
+.cb-login-card .provider-code-login-body {
+  margin-top: var(--openbot-space-4);
+}
+
+.cb-login-options {
+  display: grid;
+  gap: var(--openbot-space-2);
+}
+
+.cb-login-card .ui-button.cb-login-option {
+  height: auto;
+  min-height: var(--openbot-control-lg);
+  justify-content: flex-start;
+  padding-block: var(--openbot-space-2);
+  white-space: normal;
+  text-align: start;
+}
+
+.cb-login-card .ui-button > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.cb-login-card .provider-code-login-pending {
+  flex-wrap: wrap;
+  padding: var(--openbot-space-4) 0;
+  color: var(--openbot-text-muted);
+}
+
+.cb-login-secondary {
+  align-self: flex-start;
+}
+
+.cb-login-error {
+  margin: 0;
+  color: var(--openbot-danger-text, var(--openbot-danger));
+  font-size: var(--openbot-text-md);
+}
+
+.cb-login-actions {
+  display: flex;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--openbot-border);
+  padding-top: var(--openbot-space-3);
+}
+
+.cb-login-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-warning);
+  box-shadow: 0 0 0 2px var(--openbot-bg-sidebar);
+}
+
+.cb-prompt-screen {
+  max-height: 140px;
+  margin: 0;
+  overflow: auto;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cb-prompt-option-detail {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.cb-login-done {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.cb-login-done > svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  color: var(--openbot-success);
+}
+
+/* Login no navegador: abrir e copiar o link; sem link em 10 s, ações. */
+.cb-login-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--openbot-space-2, 8px);
+}
+
+.cb-login-stalled {
+  display: grid;
+  gap: var(--openbot-space-3, 12px);
+  color: var(--openbot-text-secondary);
+  text-align: center;
+}

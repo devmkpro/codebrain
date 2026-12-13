@@ -1,0 +1,223 @@
+/* Agentes (C2): só o que o CSS portado do OpenBot não cobre. Tokens do tema. */
+
+/* "Novo agente" ocupa a área do app, como a tela de criar agente do OpenBot. */
+.cb-new-agent-dialog {
+  position: fixed;
+  inset: 24px;
+  max-width: 1180px;
+  max-height: calc(100vh - 48px);
+  margin: auto;
+  display: flex;
+  overflow: hidden;
+  border-radius: 16px;
+  border: 1px solid var(--border, rgb(255 255 255 / 0.08));
+  background: var(--background, #0b0b0f);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.45);
+}
+.cb-new-agent-dialog > .first-agent-setup-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cb-color-auto {
+  background: conic-gradient(#5855e5, #b78cff, #58e6e6, #5ef2a0, #ffcc66, #ff5f6a, #5855e5);
+}
+
+.cb-agent-setup-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 720px) {
+  .cb-agent-setup-row { grid-template-columns: 1fr; }
+}
+.cb-agent-setup-row .ui-select-trigger,
+.cb-agent-setup-row button[aria-haspopup] {
+  width: 100%;
+  min-width: 0;
+}
+
+.cb-agent-setup-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground, #979797);
+}
+
+.cb-agent-project {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.cb-agent-project-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted-foreground, #979797);
+  direction: ltr;
+}
+.cb-agent-project .ui-button { flex: none; }
+
+/* Painel de configurações do agente */
+.cb-agent-settings .agent-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 16px;
+}
+.cb-row-value {
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.cb-path { max-width: 160px; direction: ltr; }
+.cb-group-empty { padding: 10px 12px; margin: 0; }
+.cb-danger-row .settings-link-text,
+.cb-danger-row .settings-link-icon { color: var(--destructive, #ff5f6a); }
+.cb-text-danger { color: var(--destructive, #ff5f6a); }
+
+.cb-agent-settings .agent-settings-avatar-picker {
+  width: 100%;
+  height: auto;
+  justify-items: center;
+}
+
+.cb-avatar-editor-inline {
+  position: static;
+  width: min(100%, 320px);
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, rgb(255 255 255 / 0.08));
+  background: var(--popover, var(--card, transparent));
+}
+.cb-avatar-editor-inline .avatar-face-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, 40px);
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.cb-avatar-editor-inline .avatar-editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cb-avatar-editor-inline .avatar-editor-divider {
+  height: 1px;
+  margin: 12px 0;
+  background: var(--border, rgb(255 255 255 / 0.08));
+}
+.cb-avatar-editor-inline .agent-avatar-choice {
+  width: 40px;
+  height: 40px;
+}
+.cb-avatar-editor-inline .avatar-color-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.cb-avatar-editor-inline .avatar-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--foreground, #fff);
+}
+.cb-avatar-editor-inline .avatar-color-swatch[aria-pressed="true"] {
+  border-color: var(--foreground, #fff);
+}
+.cb-avatar-editor-inline .avatar-color-swatch:focus-visible,
+.cb-folder-mode:focus-within {
+  outline: 2px solid var(--ring, #5855e5);
+  outline-offset: 2px;
+}
+
+.cb-instructions-input { min-height: 280px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12.5px; }
+
+.cb-folder-modes { display: flex; flex-direction: column; gap: 8px; }
+.cb-folder-mode {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border, rgb(255 255 255 / 0.08));
+  cursor: pointer;
+}
+.cb-folder-mode[data-checked] { border-color: var(--ring, #5855e5); background: color-mix(in srgb, var(--ring, #5855e5) 10%, transparent); }
+.cb-folder-mode input { margin-top: 3px; accent-color: var(--ring, #5855e5); }
+.cb-folder-mode span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cb-folder-mode strong { font-size: 13px; font-weight: 550; }
+.cb-folder-mode small { font-size: 12px; color: var(--muted-foreground, #979797); }
+.cb-folder-note[data-level="none"] { color: var(--warning, #ffcc66); }
+.cb-folder-controls { display: inline-flex; align-items: center; gap: 4px; }
+
+.cb-skill-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cb-skill-label strong { font-weight: 550; font-size: 13px; }
+.cb-skill-label small {
+  font-size: 12px;
+  color: var(--muted-foreground, #979797);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+
+.cb-agent-delete { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 16px 8px; }
+.cb-agent-delete p { margin: 0; overflow-wrap: anywhere; }
+.cb-agent-delete-actions { display: flex; gap: 8px; margin-top: 8px; }
+
+/* Tela de criar agente: correções pedidas na revisão (13/12).
+   1) Cores numa linha só: sem quebra; se faltar espaço, rola na horizontal. */
+.first-agent-setup-panel .first-agent-color-options {
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  padding: 2px;
+  max-width: 100%;
+}
+.first-agent-setup-panel .first-agent-color-options::-webkit-scrollbar { display: none; }
+.first-agent-setup-panel .first-agent-face-options { flex-wrap: wrap; }
+
+/* 2) Modelos em grade que quebra linha: nenhum cartão cortado na borda. */
+.first-agent-setup-panel .first-agent-suggestion-viewport::before,
+.first-agent-setup-panel .first-agent-suggestion-viewport::after { display: none; }
+.first-agent-setup-panel .first-agent-suggestion-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  overflow: visible;
+  cursor: default;
+  user-select: auto;
+}
+.first-agent-setup-panel .first-agent-suggestion-item { width: auto; flex: none; min-width: 0; }
+.first-agent-setup-panel .ui-button.first-agent-suggestion-card { cursor: pointer; height: auto; min-height: 88px; }
+.first-agent-setup-panel .first-agent-suggestion-card strong,
+.first-agent-setup-panel .first-agent-suggestion-card small { overflow-wrap: anywhere; }
+
+/* 3) Squads prontos abaixo dos modelos, na mesma coluna. */
+.first-agent-setup-panel .cb-first-agent-squads { margin-top: var(--openbot-space-5, 20px); }
+.first-agent-setup-panel .first-agent-setup-content { grid-template-rows: auto auto; }
+
+.cb-agent-project-hint { margin: 4px 0 0; font-size: 12px; color: var(--muted-foreground, #979797); }
+.cb-agent-project-path[data-suggested] { font-style: italic; }
+
+/* Caminho do projeto inteiro, em duas linhas se precisar: nunca cortado. */
+.first-agent-setup-panel .cb-agent-project-path { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-width: 0; }

@@ -10,6 +10,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getHarness } from "./spawn/cli-registry";
 import { collectClaudeUsage, readCodexRateLimits, type UsageWindow } from "./account-usage";
+import { readAntigravityQuota, readCodexLiveLimits, type QuotaGroup } from "./live-quota";
 
 interface AccountCliSpec {
   label: string;
@@ -22,6 +23,15 @@ interface AccountCliSpec {
   /** A conta padrão guarda o token no Keychain do macOS, não em arquivo. */
   defaultUsesKeychain?: boolean;
   collectUsage?: (configDir: string) => Promise<UsageWindow[]>;
+  /** Maior quando a leitura abre um processo do CLI. */
+  usageTtlMs?: number;
+}
+
+/** Ao vivo, como o `/usage`; sem resposta, o último registro das sessões. */
+async function collectCodexUsage(configDir: string): Promise<UsageWindow[]> {
+  const live = await readCodexLiveLimits(configDir).catch(() => []);
+  if (live.length) return live.map((window) => ({ ...window, origin: "provider" }));
+  return (await readCodexRateLimits(configDir)).map((window) => ({ ...window, origin: "session" }));
 }
 
 /** Suportar outra CLI com variável de diretório é acrescentar uma linha aqui. */
@@ -39,7 +49,8 @@ const ACCOUNT_CLI_SPECS = {
     defaultDir: ".codex",
     configDirEnv: "CODEX_HOME",
     credentialFiles: ["auth.json"],
-    collectUsage: (configDir) => readCodexRateLimits(configDir),
+    collectUsage: collectCodexUsage,
+    usageTtlMs: 5 * 60_000,
   },
 } satisfies Record<string, AccountCliSpec>;
 
@@ -55,7 +66,11 @@ export interface CliAccount {
   isDefault: boolean;
 }
 
-export interface AccountStatus extends CliAccount {
+export interface AccountStatus extends Omit<CliAccount, "cli"> {
+  /** "antigravity" só informa cota: não tem várias contas nem trava. */
+  cli: AccountCli | "antigravity";
+  /** Limites separados por família de modelos na mesma conta. */
+  modelGroup?: boolean;
   locked: boolean;
   loggedIn: boolean;
   windows: UsageWindow[];
@@ -232,7 +247,7 @@ function refreshUsage(): Promise<void> {
     for (const account of listAccounts()) {
       if (!isLoggedIn(account)) continue;
       const cached = usageCache.get(account.id);
-      if (cached && Date.now() - cached.at < USAGE_TTL_MS) continue;
+      if (cached && Date.now() - cached.at < (specOf(account.cli).usageTtlMs ?? USAGE_TTL_MS)) continue;
       try {
         usageCache.set(account.id, { at: Date.now(), windows: await collectUsage(account) });
       } catch {
@@ -245,6 +260,38 @@ function refreshUsage(): Promise<void> {
   return refreshing;
 }
 
+const ANTIGRAVITY_TTL_MS = 5 * 60_000;
+let antigravity: { at: number; groups: QuotaGroup[] } = { at: 0, groups: [] };
+let readingAntigravity: Promise<void> | null = null;
+
+function refreshAntigravity(): Promise<void> {
+  if (Date.now() - antigravity.at < ANTIGRAVITY_TTL_MS) return Promise.resolve();
+  readingAntigravity ??= readAntigravityQuota()
+    // CLI ausente, sem sessão ou sem resposta: sem cota, nunca um valor velho.
+    .catch(() => [])
+    .then((groups) => {
+      antigravity = { at: Date.now(), groups };
+    })
+    .finally(() => {
+      readingAntigravity = null;
+    });
+  return readingAntigravity;
+}
+
+const antigravityStatus = (): AccountStatus[] =>
+  antigravity.groups.map((group) => ({
+    id: `antigravity-${group.id}`,
+    cli: "antigravity",
+    label: `Antigravity · ${group.name}`,
+    configDir: "",
+    isDefault: true,
+    modelGroup: true,
+    locked: false,
+    loggedIn: true,
+    windows: group.windows,
+    usedPct: usedPctOf(group.windows),
+  }));
+
 function usedPctOf(windows: UsageWindow[]): number | null {
   const known = windows
     .map((window) =>
@@ -255,9 +302,9 @@ function usedPctOf(windows: UsageWindow[]): number | null {
 }
 
 export async function listAccountStatus(): Promise<AccountStatus[]> {
-  await refreshUsage();
+  await Promise.all([refreshUsage(), refreshAntigravity()]);
   const { accounts, locked } = readState();
-  return accounts.map((account) => {
+  const statuses = accounts.map((account): AccountStatus => {
     const windows = usageCache.get(account.id)?.windows ?? [];
     return {
       ...account,
@@ -267,6 +314,7 @@ export async function listAccountStatus(): Promise<AccountStatus[]> {
       usedPct: usedPctOf(windows),
     };
   });
+  return [...statuses, ...antigravityStatus()];
 }
 
 /** Percentual conhecido manda; sem ele, compara tokens gastos nas 5 horas. */
@@ -312,6 +360,7 @@ let refreshTimer: ReturnType<typeof setInterval> | null = null;
 export function startUsageRefresh(): void {
   if (refreshTimer) return;
   void refreshUsage();
+  void refreshAntigravity();
   refreshTimer = setInterval(() => void refreshUsage(), USAGE_TTL_MS);
   refreshTimer.unref?.();
 }

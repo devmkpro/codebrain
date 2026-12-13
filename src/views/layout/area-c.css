@@ -1,0 +1,738 @@
+/* Área C (páginas, painéis e modais): ajustes do Codebrain sobre o CSS portado
+   do OpenBot. Só usa tokens `--openbot-*`; as classes `.ui-*` vêm de
+   src/styles/openbot. Cada bloco cita o padrão do OpenBot que segue. */
+
+/* ── Painel deslizante (settings-panel) ─────────────────────────────────── */
+
+.cb-side-panel {
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-md);
+  max-width: 100%;
+  box-shadow: var(--openbot-shadow-overlay, none);
+}
+
+.cb-side-panel > .settings-panel-content {
+  flex: 1 1 auto;
+  padding: var(--openbot-space-4) 15px var(--openbot-space-6);
+}
+
+.cb-side-panel .settings-panel-header {
+  gap: var(--openbot-space-2);
+}
+
+.cb-side-panel .settings-panel-header h2 {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-side-panel-toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  border-bottom: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-2) 15px;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-side-panel-footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  border-top: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-3) 15px;
+}
+
+.cb-side-panel-footer > .ui-button {
+  flex: 1 1 auto;
+}
+
+.cb-side-panel-section {
+  display: grid;
+  gap: var(--openbot-space-1-5);
+  margin-bottom: var(--openbot-space-6);
+}
+
+.cb-side-panel-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+/* Cartão de item dentro do painel: settings-link-group-inset. */
+.cb-panel-card {
+  display: grid;
+  gap: var(--openbot-space-1);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-3);
+  color: var(--openbot-text-primary);
+}
+
+.cb-panel-card + .cb-panel-card {
+  margin-top: var(--openbot-space-2);
+}
+
+.cb-panel-card-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-panel-card-meta {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.cb-panel-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-8) var(--openbot-space-4);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  text-align: center;
+}
+
+.cb-panel-empty > svg {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+  color: var(--openbot-text-dim);
+}
+
+/* Etiqueta de estado, no tom dos z-badge light do OpenBot. */
+.cb-ob-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  height: 20px;
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-bg-control);
+  padding: 0 var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-xs);
+  font-weight: var(--openbot-weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cb-ob-tag[data-tone="success"] {
+  background: var(--openbot-success-soft);
+  color: var(--openbot-success-text);
+}
+
+.cb-ob-tag[data-tone="warning"] {
+  background: var(--openbot-warning-soft);
+  color: var(--openbot-warning-text);
+}
+
+.cb-ob-tag[data-tone="danger"] {
+  background: var(--openbot-danger-soft);
+  color: var(--openbot-danger-text);
+}
+
+.cb-ob-tag[data-tone="accent"] {
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-accent-text);
+}
+
+/* ── Diálogo (ui-dialog-content + ui-confirm-dialog) ───────────────────── */
+
+.cb-dialog-overlay {
+  font-family: var(--openbot-font-sans);
+}
+
+.ui-dialog-content.cb-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 2 * var(--openbot-space-6));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: 0;
+  border: 1px solid var(--openbot-dialog-ring);
+  border-radius: var(--openbot-radius-xl);
+  background: var(--openbot-bg-sidebar);
+  color: var(--openbot-text-primary);
+  box-shadow: none;
+  font-size: var(--openbot-text-md);
+  animation: ui-confirm-dialog-in var(--openbot-duration-slow) var(--openbot-ease-out);
+}
+
+.cb-dialog-header {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  gap: var(--openbot-space-4);
+  padding: var(--openbot-space-6) var(--openbot-space-6) var(--openbot-space-4);
+}
+
+.cb-dialog-heading {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--openbot-space-1);
+  padding-top: var(--openbot-space-1);
+}
+
+.cb-dialog-icon {
+  flex: none;
+}
+
+.cb-dialog[data-tone="destructive"] .cb-dialog-icon {
+  background: var(--openbot-danger-soft);
+  color: var(--openbot-danger-text);
+}
+
+.cb-dialog-close {
+  flex: none;
+  margin: calc(-1 * var(--openbot-space-1)) calc(-1 * var(--openbot-space-2)) 0 0;
+}
+
+.cb-dialog-toolbar {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--openbot-dialog-ring);
+  padding: 0 var(--openbot-space-6) var(--openbot-space-3);
+}
+
+.cb-dialog-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 var(--openbot-space-6) var(--openbot-space-6);
+  color: var(--openbot-text-secondary);
+}
+
+.cb-dialog-body-flush {
+  padding: 0;
+}
+
+.cb-dialog-footer {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ── Páginas (Dashboard, Workspaces, Central) ──────────────────────────── */
+
+.cb-ob-page {
+  --marketplace-inset: var(--openbot-space-6);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  background: var(--openbot-bg-canvas);
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-ob-page-topbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+  min-height: 48px;
+  border-bottom: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-2) var(--openbot-space-3) var(--openbot-space-2) var(--marketplace-inset);
+}
+
+.cb-ob-page-topbar > .page-header {
+  flex: 1 1 auto;
+}
+
+.cb-ob-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.cb-ob-page-body {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.cb-ob-page-frame {
+  display: grid;
+  width: min(100%, 1080px);
+  align-content: start;
+  gap: var(--openbot-space-8);
+  margin-inline: auto;
+  padding: var(--openbot-space-8) var(--marketplace-inset) var(--openbot-space-8);
+}
+
+.cb-ob-page-frame[data-width="wide"] {
+  width: min(100%, 1360px);
+}
+
+.cb-ob-section {
+  display: grid;
+  gap: var(--openbot-space-3);
+}
+
+.cb-ob-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.cb-ob-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+}
+
+.cb-ob-section-count {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-ob-section-description {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+
+/* Cartões de métrica, na linha de marketplace-card. */
+.cb-ob-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--openbot-space-3);
+}
+
+.cb-ob-stat {
+  display: grid;
+  gap: var(--openbot-space-1);
+  border: 1px solid var(--openbot-border-grouped);
+  border-radius: var(--openbot-radius-card);
+  background: var(--openbot-bg-grouped);
+  padding: var(--openbot-space-4);
+}
+
+.cb-ob-stat-label {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-ob-stat-value {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-2xl);
+  font-weight: var(--openbot-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lista em grupo, como ui-item-group dos ajustes. */
+.cb-ob-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-card);
+}
+
+.cb-ob-list > * + * {
+  border-top: 1px solid var(--openbot-border);
+}
+
+.cb-ob-list-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+  color: var(--openbot-text-primary);
+}
+
+button.cb-ob-list-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  button.cb-ob-list-row:hover,
+  .cb-ob-list-row[data-interactive]:hover {
+    background: var(--openbot-bg-control-hover);
+  }
+}
+
+.cb-ob-list-row-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--openbot-space-0-5);
+}
+
+.cb-ob-list-row-title {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-ob-list-row-meta {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-ob-mark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control);
+  color: var(--openbot-text-secondary);
+}
+
+.cb-ob-mark > svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+/* ── Configurações (SettingsModal em página) ───────────────────────────── */
+
+.cb-settings-host {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  place-items: center;
+  overflow: auto;
+  background: var(--openbot-bg-frame, var(--openbot-bg-canvas));
+  padding: var(--openbot-space-6);
+  font-family: var(--openbot-font-sans);
+}
+
+.cb-settings-host > .settings-modal {
+  width: min(1040px, 100%);
+  height: min(760px, 100%);
+}
+
+.settings-modal .cb-settings-sidebar {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  overflow-y: auto;
+  border-inline-end: 1px solid var(--openbot-border);
+  background: var(--openbot-bg-sidebar);
+  padding: var(--openbot-space-4) var(--openbot-space-3);
+}
+
+.settings-modal .cb-settings-sidebar .settings-modal-nav-heading:first-child {
+  margin-top: 0;
+}
+
+.cb-settings-status {
+  display: grid;
+  gap: var(--openbot-space-1);
+  margin: auto 0 0;
+  border-top: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-3) var(--openbot-space-2) 0;
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-settings-status > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+}
+
+.cb-settings-status dt {
+  color: var(--openbot-text-muted);
+}
+
+.cb-settings-status dd {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cb-settings-status [data-state="ok"] {
+  color: var(--openbot-success-text);
+}
+
+.cb-settings-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+}
+
+/* Conteúdo livre dentro do cartão: mesmo recuo das linhas `.ui-item`. */
+.settings-modal-card > :not(.ui-item, .ui-switch-field) {
+  padding: var(--openbot-space-3) var(--openbot-space-4);
+}
+
+.settings-modal .ui-item.settings-modal-row {
+  align-items: center;
+}
+
+.settings-modal .ui-item-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.settings-modal .cb-settings-field {
+  display: grid;
+  gap: var(--openbot-space-1-5);
+}
+
+.settings-modal .cb-settings-field > :is(label, .cb-settings-label) {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.settings-modal .cb-settings-note {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  line-height: var(--openbot-leading-md);
+}
+
+.settings-modal .cb-settings-note code,
+.settings-modal .cb-settings-mono {
+  font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-sm);
+}
+
+.settings-modal input[type="range"] {
+  width: 100%;
+  accent-color: var(--openbot-accent);
+}
+
+/* Itens da grade não crescem além do cartão; textos longos quebram. */
+.settings-modal-card > * {
+  min-width: 0;
+}
+
+.settings-modal .ui-item-content {
+  min-width: 0;
+}
+
+.settings-modal .ui-item-title {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-modal-card :is(.font-mono, code, .cb-settings-mono) {
+  overflow-wrap: anywhere;
+}
+
+.settings-modal-card .truncate {
+  max-width: 100%;
+}
+
+/* Opção com título e explicação (antigo cb-choice), no estilo do provider-picker. */
+.settings-modal .ui-button.cb-settings-choice {
+  display: block;
+  height: auto;
+  min-height: var(--openbot-control-lg);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  white-space: normal;
+  text-align: start;
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-regular);
+}
+
+.settings-modal .ui-button.cb-settings-choice.text-center {
+  text-align: center;
+}
+
+.settings-modal .ui-button.cb-settings-choice[aria-pressed="true"] {
+  border-color: var(--openbot-accent);
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-text-primary);
+}
+
+.settings-modal .ui-button.cb-settings-choice > * {
+  min-width: 0;
+}
+
+.settings-modal .cb-settings-label {
+  display: block;
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+  font-weight: var(--openbot-weight-medium);
+}
+
+/* Campos portados sem data-size ficam no tamanho "md" do OpenBot. */
+:where(.ui-input, .ui-native-select):not([data-size]) {
+  height: var(--openbot-control-md);
+  padding-inline: var(--openbot-space-3);
+}
+
+:where(.ui-native-select):not([data-size]) {
+  padding-inline-end: var(--openbot-space-6);
+}
+
+/* Logo do provider (provider-logo-shape do OpenBot) no quadro da linha. */
+.cb-ob-mark.cb-provider-mark > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--openbot-text-primary);
+}
+
+.cb-ob-mark.cb-provider-mark > svg[data-provider="claude"] {
+  color: #d97757;
+}
+
+/* Em telas estreitas, as ações da linha descem em vez de espremer o texto. */
+.settings-modal .ui-item.settings-modal-row.cb-row-wrap {
+  flex-wrap: wrap;
+}
+
+.settings-modal .ui-item.settings-modal-row.cb-row-wrap > .ui-item-content {
+  flex: 1 1 240px;
+}
+
+/* Marketplace dentro das Configurações (classes marketplace-* do OpenBot). */
+.cb-market-body {
+  display: grid;
+  gap: var(--openbot-space-3);
+}
+
+.cb-market-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--openbot-space-2);
+}
+
+.cb-market-search-icon {
+  position: absolute;
+  top: 50%;
+  inset-inline-start: var(--openbot-space-3);
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  color: var(--openbot-text-muted);
+  transform: translateY(-50%);
+}
+
+.settings-modal .ui-input.cb-market-search-input {
+  padding-inline-start: calc(var(--openbot-space-3) * 2 + var(--openbot-icon-sm));
+}
+
+.cb-market-list.marketplace-app-list {
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.cb-market-copy .marketplace-app-row-name {
+  margin: 0;
+}
+
+.cb-market-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  pointer-events: auto;
+}
+
+.cb-market-meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  color: var(--openbot-accent-text, var(--openbot-accent));
+}
+
+.cb-market-meta svg {
+  width: 12px;
+  height: 12px;
+}
+
+.cb-market-path {
+  overflow-wrap: anywhere;
+}
+
+/* Chips de skill sem fonte mono (pedido do Orquestrador). */
+.settings-modal .cb-skill-chip {
+  font-family: var(--openbot-font-sans);
+}
+
+/* Coluna estreita (1024 com a barra de agentes aberta): descrição em cima,
+   controle embaixo, em vez de espremer o texto em várias linhas. */
+.settings-modal .settings-modal-tab-panel {
+  container-type: inline-size;
+}
+
+@container (max-width: 640px) {
+  .settings-modal .ui-item.settings-modal-row {
+    flex-wrap: wrap;
+    row-gap: var(--openbot-space-2, 8px);
+  }
+
+  .settings-modal .ui-item.settings-modal-row > .ui-item-content {
+    flex: 1 1 100%;
+  }
+
+  .settings-modal .ui-item.settings-modal-row > .ui-item-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+/* Variáveis de ambiente: nome, valor mascarado e ações numa linha. */
+.cb-env-row {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2, 8px);
+}
+
+.cb-env-row > .ui-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.cb-settings-providers-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -1,0 +1,193 @@
+import React from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { __resetRouter, getLocation, navigate } from "../../lib/router";
+import { useNavStore } from "../../stores/nav-store";
+import { usePanesStore } from "../../stores/panes-store";
+import { useChatViewStore } from "../chat/chat-view-store";
+import { useAgentsUi } from "../agents/use-agents";
+import { ingestMissionPane } from "../missions/mission-association";
+import { ShellV2, chatPaneFor } from "./ShellV2";
+
+const stub = vi.hoisted(() => (name: string) => () => React.createElement("div", { "data-testid": name }));
+vi.mock("../terminal/TerminalPane", () => ({
+  TerminalPane: ({ pane }: { pane: { id: string } }) => <div data-testid={`terminal-${pane.id}`} />,
+}));
+vi.mock("../workspace/WorkspaceView", () => ({
+  WorkspaceView: ({ workspacePath }: { workspacePath: string }) => {
+    return <div data-testid={`view-${workspacePath}`} />;
+  },
+}));
+vi.mock("../../views/usage/UsagePage", () => ({ UsagePage: stub("dashboard") }));
+vi.mock("../../views/home/SettingsPage", () => ({ SettingsPage: stub("settings") }));
+vi.mock("../../views/home/CentralPage", () => ({ CentralPage: stub("central") }));
+vi.mock("../clarify/ClarifyPrompt", () => ({ ClarifyPrompt: stub("clarify") }));
+vi.mock("../panes/PaneLauncher", () => ({ PaneLauncher: stub("launcher") }));
+vi.mock("../palette/CommandPalette", () => ({ CommandPalette: stub("palette") }));
+vi.mock("../recipe/RecipeSuggestionPanel", () => ({ default: stub("recipes") }));
+vi.mock("../remote/RemotePlaybackPanel", () => ({ RemotePlaybackPanel: stub("remote") }));
+vi.mock("../session/SessionHistoryPanel", () => ({ SessionHistoryPanel: stub("sessions") }));
+// Tarefas, Rotinas, Memória, Skills, Findings e Spec moram em src/pages (FAZ TUDO 2).
+vi.mock("../../pages", () => ({ PageRoutes: stub("page-routes"), PagesHost: stub("pages-host") }));
+vi.mock("../ui/AppHeader", () => ({ GlobalModalsHost: stub("modals") }));
+vi.mock("./McpRouteStatus", () => ({ McpRouteStatus: stub("mcp") }));
+vi.mock("../ui/MissionsMenu", () => ({ MissionsMenu: stub("missions") }));
+vi.mock("../../squads", () => ({ SquadGallery: stub("squad-gallery"), SquadsPage: stub("squads-page"), SquadDialogsHost: stub("squad-dialogs") }));
+vi.mock("../panes/pane-runtime", () => ({ usePaneRuntime: () => {} }));
+
+const nav = () => useNavStore.getState() as any;
+
+beforeEach(() => {
+  __resetRouter();
+  useNavStore.setState({ tabs: [], activeTabIndex: 0, onHome: true, history: [] } as any);
+  usePanesStore.setState({ panes: [], activePaneId: null } as any);
+  useChatViewStore.setState({ sidePanel: null, maximized: false });
+  useAgentsUi.getState().closeNewAgent();
+});
+afterEach(cleanup);
+
+describe("ShellV2", () => {
+  it("redireciona a Central legada para o início", () => {
+    render(<ShellV2 appVersion={null} />);
+    act(() => navigate("/central", { query: { s: "diario" } }));
+    expect(getLocation().path).toBe("/");
+    expect(screen.queryByTestId("central")).toBeNull();
+  });
+  it("abre projetos na barra lateral em vez da página legada", () => {
+    render(<ShellV2 appVersion={null} />);
+    act(() => { nav().goHome(); navigate("/workspaces"); });
+    expect(screen.getByRole("tab", { name: "Projetos" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("button", { name: "Abrir projeto" })).toBeTruthy();
+    expect(screen.queryByTestId("workspaces")).toBeNull();
+  });
+  it("abre novo agente na área principal, sem sobrepor a conversa, e permite cancelar", () => {
+    act(() => {
+      nav().openWorkspace("D:/a");
+      usePanesStore.setState({ panes: [{ id: "p1", agent: "claude", label: "Revisor", cwd: "D:/a" }], activePaneId: "p1" } as any);
+    });
+    const { container } = render(<ShellV2 appVersion={null} />);
+    expect(screen.getByRole("main", { name: "Conversa com Revisor" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("complementary", { name: "Barra lateral" })).getByRole("button", { name: "Novo agente" }));
+    expect(container.querySelector(".cb-shell-main .first-agent-setup-panel[data-mode='additional']")).toBeTruthy();
+    expect(screen.queryByRole("main", { name: "Conversa com Revisor" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Novo agente" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.getByRole("main", { name: "Conversa com Revisor" })).toBeTruthy();
+  });
+
+  it("volta ao início pelo logo sem encerrar a conversa e permite reabri-la", () => {
+    act(() => {
+      nav().openWorkspace("D:/a");
+      usePanesStore.setState({ panes: [{ id: "p1", agent: "claude", label: "Revisor", cwd: "D:/a" }], activePaneId: "p1" } as any);
+    });
+    const { container } = render(<ShellV2 appVersion={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Início" }));
+    expect(container.querySelector(".cb-first-run")).toBeTruthy();
+    expect(screen.queryByRole("main", { name: "Conversa com Revisor" })).toBeNull();
+    expect(usePanesStore.getState().panes).toHaveLength(1);
+    fireEvent.click(screen.getByRole("tab", { name: "Todos" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Revisor\./ }));
+    expect(screen.getByRole("main", { name: "Conversa com Revisor" })).toBeTruthy();
+  });
+  it("monta a janela do OpenBot: trilho de páginas, barra lateral e o primeiro agente no centro", () => {
+    const { container } = render(<ShellV2 appVersion="2.0.16" />);
+    const windowEl = container.querySelector(".app-window") as HTMLElement;
+    expect(windowEl.querySelector(":scope > .window-rail")).toBeTruthy();
+    expect(windowEl.querySelector(":scope > .app-frame #agent-sidebar.sidebar")).toBeTruthy();
+    expect(windowEl.querySelector(".server-rail")).toBeNull();
+    // Sem agentes: o primeiro agente do C2 e os times prontos no centro.
+    expect(container.querySelector(".cb-first-run .first-agent-setup-panel")).toBeTruthy();
+    expect(screen.getByTestId("squad-gallery")).toBeTruthy();
+    expect(screen.queryByText(/timeline ·/)).toBeNull();
+    for (const id of ["pages-host", "remote", "recipes", "sessions", "palette", "clarify", "launcher", "modals"]) {
+      expect(screen.getByTestId(id)).toBeTruthy();
+    }
+  });
+
+  it("monta somente o terminal SSH selecionado e fecha ao voltar para o agente", () => {
+    act(() => {
+      nav().openWorkspace("D:/a");
+      usePanesStore.setState({ panes: [
+        { id: "p1", agent: "claude", label: "Revisor", cwd: "D:/a" },
+        { id: "server", agent: "shell", ssh: true, cwd: "D:/a" },
+      ], activePaneId: "p1" } as any);
+    });
+    render(<ShellV2 appVersion={null} />);
+    expect(screen.getByRole("main", { name: "Conversa com Revisor" })).toBeTruthy();
+    act(() => useChatViewStore.getState().openSshTerminal("p1"));
+    expect(screen.queryByRole("complementary", { name: "Terminal SSH" })).toBeNull();
+    expect(screen.queryByTestId("terminal-p1")).toBeNull();
+
+    act(() => useChatViewStore.getState().openSshTerminal("server"));
+    expect(screen.getByRole("complementary", { name: "Terminal SSH" })).toBeTruthy();
+    expect(screen.getByTestId("terminal-server")).toBeTruthy();
+    expect(screen.queryByTestId("terminal-p1")).toBeNull();
+    expect(screen.getByRole("main", { name: "Conversa com Revisor" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar Terminal SSH" }));
+    expect(screen.queryByTestId("terminal-server")).toBeNull();
+  });
+
+  it("mantém o painel de arquivos da conversa aberto", () => {
+    act(() => {
+      nav().openWorkspace("D:/a");
+      usePanesStore.setState({ panes: [{ id: "p1", agent: "claude", cwd: "D:/a" }], activePaneId: "p1" } as any);
+    });
+    render(<ShellV2 appVersion={null} />);
+    expect(screen.queryByTestId("view-D:/a")).toBeNull();
+    act(() => useChatViewStore.getState().setSidePanel("files"));
+    expect(screen.queryByTestId("view-D:/a")).toBeNull();
+    expect(useChatViewStore.getState().sidePanel).toBe("files");
+    expect(screen.getByRole("complementary", { name: "Arquivos" })).toBeTruthy();
+    expect(screen.queryByTestId("terminal-p1")).toBeNull();
+  });
+
+  it("permite acompanhar e reabrir o SSH iniciado fora da interface", () => {
+    act(() => {
+      nav().openWorkspace("D:/a");
+      usePanesStore.setState({ panes: [
+        { id: "p1", agent: "claude", label: "Primeiro agente", cwd: "D:/a" },
+        { id: "p2", agent: "codex", label: "Agente atual", cwd: "D:/a" },
+      ], activePaneId: "p2" });
+    });
+    render(<ShellV2 appVersion={null} />);
+    expect(screen.queryByRole("button", { name: "Terminal SSH" })).toBeNull();
+
+    act(() => ingestMissionPane({ paneId: "first-ssh", agent: "shell", ssh: true, label: "SSH · Teste A", cwd: "D:/a" }));
+    expect(screen.getByRole("main", { name: "Conversa com Agente atual" })).toBeTruthy();
+    expect(usePanesStore.getState().activePaneId).toBe("p2");
+    expect(screen.queryByTestId("terminal-first-ssh")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Terminal SSH" }));
+    expect(screen.getByTestId("terminal-first-ssh")).toBeTruthy();
+    expect(screen.getByRole("main", { name: "Conversa com Agente atual" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar Terminal SSH" }));
+
+    act(() => ingestMissionPane({ paneId: "second-ssh", agent: "shell", ssh: true, label: "SSH · Teste B", cwd: "D:/a" }));
+    fireEvent.click(screen.getByRole("button", { name: "Terminal SSH" }));
+    fireEvent.click(screen.getByRole("button", { name: "SSH · Teste B" }));
+    expect(screen.getByTestId("terminal-second-ssh")).toBeTruthy();
+    expect(screen.queryByTestId("terminal-first-ssh")).toBeNull();
+    expect(screen.getByRole("main", { name: "Conversa com Agente atual" })).toBeTruthy();
+  });
+
+  it("em Configurações a navegação da página ocupa o lugar da barra lateral", () => {
+    const { container } = render(<ShellV2 appVersion={null} />);
+    act(() => {
+      nav().goHome();
+      navigate("/settings");
+    });
+    const frame = container.querySelector(".app-frame") as HTMLElement;
+    expect(frame.className).toContain("app-frame-sidebar-closed");
+    expect(screen.getByTestId("settings")).toBeTruthy();
+  });
+
+  it("escolhe a conversa pelo pane ativo, depois pelo projeto, depois o primeiro", () => {
+    const panes = [
+      { id: "a", workspacePath: "D:/x" },
+      { id: "b", workspacePath: "D:/y" },
+    ];
+    expect(chatPaneFor(panes, "b", null)?.id).toBe("b");
+    expect(chatPaneFor(panes, null, "D:/y")?.id).toBe("b");
+    expect(chatPaneFor(panes, "zz", null)?.id).toBe("a");
+    expect(chatPaneFor([], null, null)).toBeNull();
+  });
+});

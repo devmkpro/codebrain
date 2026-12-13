@@ -1,3 +1,5 @@
+import { ChatWindowView } from "../components/chat/ChatWindowView";
+import { useAgentsStore } from "../stores/agents-store";
 ﻿import React from "react";
 
 // App, FatalScreen, AppErrorBoundary
@@ -21,9 +23,11 @@ import { useWhatsNewStore } from "../stores/whats-new-store";
 import { DetachedPaneView } from "../components/terminal/DetachedPaneView";
 import { ingestMissionPane } from "../components/missions/mission-association";
 import { reconcileStartupMissions } from "../lib/startup-missions";
+import { StartupLoading } from "./StartupLoading";
 
 // Detect detached pane mode from URL search params
 const _urlParams = new URLSearchParams(window.location.search);
+const CHAT_WINDOW_PANE_ID = _urlParams.get("chatPane");
 const DETACHED_PANE_ID = _urlParams.get("detachedPane");
 const DETACHED_WORKSPACE = _urlParams.get("workspace") || "";
 
@@ -31,6 +35,7 @@ function basename(p: string): string {
   return p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() ?? p;
 }
 export function App() {
+  if (CHAT_WINDOW_PANE_ID) return <AuthGate><ChatWindowView paneId={CHAT_WINDOW_PANE_ID} /></AuthGate>;
   // Detached pane mode: render a single terminal in its own window
   if (DETACHED_PANE_ID) {
     return <AuthGate>
@@ -109,6 +114,8 @@ export function App() {
       const pane = usePanesStore.getState().panes.find((item: any) => item.id === _paneId);
       if (!pane) return;
       usePanesStore.getState().updatePane(_paneId, { status: "exited", exitCode, endedAt: Date.now() });
+      const agent = useAgentsStore.getState().agents.find(item => item.id === pane.agentId);
+      if (agent?.notificationsMuted) return;
       const workspaceName = basename(pane.workspacePath || pane.cwd || "workspace");
       useNotificationsStore.getState().push(
         "Sessão finalizada",
@@ -340,12 +347,7 @@ export function App() {
   if (!navHydrated) {
     return <React.Fragment>
         <AuthGate>
-          <div className="flex flex-col h-full bg-[#0B0B0E] items-center justify-center">
-            <div className="flex items-center gap-3">
-              <div className="w-1.5 h-1.5 rounded-full bg-[#5855e5] animate-pulse" />
-              <span className="font-mono text-[10px] text-slate-400 uppercase tracking-widest">Carregando…</span>
-            </div>
-          </div>
+          <StartupLoading />
         </AuthGate>
       </React.Fragment>;
   }

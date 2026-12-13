@@ -32,14 +32,11 @@ import { useRecipeStore } from '../../stores/recipe-store';
 import { useCronStore } from '../../stores/cron-store';
 import { useRemoteBridgeStore } from '../../stores/remote-bridge-store';
 import { ProvidersModal } from '../providers/ProvidersModal';
-import { SquadModal, SquadWizard } from '../squads/SquadModal';
-import { DiagnosticsModal } from '../diagnostics/DiagnosticsModal';
 import { MissionsMenu } from './MissionsMenu';
 import { NotificationsBell } from './NotificationsPanel';
 import { useNotificationsStore } from '../../stores/notifications-store';
 import { notify } from '../../lib/notify';
 import { PerfHUD } from './PerfHUD';
-import { LibreWizard } from '../squads/LibreWizard';
 import { resolveSpawnTarget, HOST_LABELS } from '../../lib/resolve-spawn-target';
 import { resumeSavedPane, resumeIdentity } from '../../lib/native-resume';
 import { NativeResumeForm } from '../session/NativeResumeForm';
@@ -69,8 +66,6 @@ function useModals() {
       showSquadWizard: state.showSquadWizard,
       setShowSquadWizard: state.setShowSquadWizard,
       squadWizardPreset: state.squadWizardPreset,
-      showDiag: state.showDiag,
-      setShowDiag: state.setShowDiag,
       showPerfHUD: state.showPerfHUD,
       setShowPerfHUD: state.setShowPerfHUD,
       showLibreWizard: state.showLibreWizard,
@@ -467,7 +462,6 @@ function AccountDropdown({ profile, authEmail, activeWorkspace, modals: m, onClo
   const rows = [
     ...(activeWorkspace ? [{ label: '⬡ Squad', action: () => { onClose(); m.setShowSquad(true); }, icon: <Users size={11} /> }] : []),
     { label: '⚙ Configurações', action: () => { onClose(); goHome(); navigate('/settings'); }, icon: <Settings size={11} /> },
-    { label: '⚡ Diagnóstico', action: () => { onClose(); m.setShowDiag(true); }, icon: <Activity size={11} /> },
     { label: 'Sair', action: () => { onClose(); (window as any).codeBrainApp?.auth?.logout?.(); }, danger: true },
   ];
 
@@ -501,85 +495,18 @@ function AccountDropdown({ profile, authEmail, activeWorkspace, modals: m, onClo
 
 // ─── Modals renderer (shared) ─────────────────────────────────────────────────
 function Modals({ modals: m, activeWorkspace }: { modals: ReturnType<typeof useModals>; activeWorkspace?: string }) {
-  const handleSpawnSquad = useWorkspaceSquadSpawner();
-
   React.useEffect(() => {
     const handleOpenProviders = () => m.openProviders('list');
     document.addEventListener('open-providers-modal', handleOpenProviders);
     return () => document.removeEventListener('open-providers-modal', handleOpenProviders);
   }, [m]);
 
-  const addPane = usePanesStore(s => s.addPane);
-  const providers = useProvidersStore(s => s.providers) as any[];
-  const permMode = localStorage.getItem('codebrain.permissionMode') ?? 'bypassPermissions';
-
-  const handleLibreSpawn = React.useCallback(async (payload: { orchestrator: { providerId: string; model: string }; workers: any[] }) => {
-    const workspace = activeWorkspace;
-    if (!workspace) return;
-    const pty = (window as any).codeBrainApp?.pty;
-    if (!pty) return;
-    const activityId = nanoid(8);
-    const preferredAgent = (() => { try { return localStorage.getItem('codebrain.preferredAgent') || undefined; } catch { return undefined; } })();
-    const providerDefaultModels: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem('codebrain.providerDefaultModels') ?? '{}'); } catch { return {}; } })();
-
-    // ── Spawn workers first ──
-    const workerIds: string[] = [];
-    for (const slot of payload.workers) {
-      for (let i = 0; i < slot.count; i++) {
-        const target = resolveSpawnTarget({
-          providerId: slot.providerId,
-          model: slot.model,
-          providers,
-          preferredAgent,
-          providerDefaultModels,
-        });
-        const r = await pty.spawn({
-          agent: target.agent,
-          cwd: workspace,
-          activityId,
-          providerId: target.providerId,
-          model: target.model,
-          permissionMode: permMode,
-          role: 'worker',
-        });
-        if (r?.ok && r.paneId) {
-          workerIds.push(r.paneId);
-          addPane({ id: r.paneId, agent: target.agent, cwd: workspace, workspacePath: workspace, activityId, providerId: target.providerId, model: target.model, externallySpawned: true });
-        }
-      }
-    }
-
-    // ── Spawn orchestrator with role=orchestrator + SQUAD_WORKER_IDS ──
-    if (workerIds.length > 0) {
-      const orchTarget = resolveSpawnTarget({
-        providerId: payload.orchestrator.providerId,
-        model: payload.orchestrator.model,
-        providers,
-        preferredAgent,
-        providerDefaultModels,
-      });
-      const orchRes = await pty.spawn({
-        agent: orchTarget.agent,
-        cwd: workspace,
-        activityId,
-        providerId: orchTarget.providerId,
-        model: orchTarget.model,
-        permissionMode: permMode,
-        role: 'orchestrator',
-        env: { SQUAD_WORKER_IDS: workerIds.join(','), SQUAD_ACTIVITY_ID: activityId },
-      });
-      if (orchRes?.ok && orchRes.paneId)
-        addPane({ id: orchRes.paneId, agent: orchTarget.agent, cwd: workspace, workspacePath: workspace, activityId, providerId: orchTarget.providerId, model: orchTarget.model, externallySpawned: true });
-    }
-  }, [activeWorkspace, addPane, permMode, providers]);
-
+  // Squads (SquadModal, SquadWizard e LibreWizard) saíram daqui: a galeria,
+  // a instalação e o assistente vivem em src/squads, montados pelo shell
+  // (SquadDialogsHost), que também atende os flags antigos do modals-store.
   return (
     <>
       <ProvidersModal open={m.showProviders} initialStep={m.providersStep} onClose={m.closeProviders} />
-      <SquadModal open={m.showSquad} onClose={() => m.setShowSquad(false)} onSpawn={handleSpawnSquad} />
-      <SquadWizard open={m.showSquadWizard} onClose={() => m.setShowSquadWizard(false)} onSpawn={handleSpawnSquad} preset={m.squadWizardPreset} />
-      <DiagnosticsModal open={m.showDiag} activeWorkspace={activeWorkspace} onClose={() => m.setShowDiag(false)} />
-      <LibreWizard open={m.showLibreWizard} onClose={() => m.setShowLibreWizard(false)} onSpawn={handleLibreSpawn} activeWorkspace={activeWorkspace} />
       <PerfHUD visible={m.showPerfHUD} />
     </>
   );
@@ -594,84 +521,6 @@ export function GlobalModalsHost() {
   });
   useModalShortcuts();
   return <Modals modals={modals} activeWorkspace={activeWorkspace} />;
-}
-
-// ─── Squad spawner (shared logic) ────────────────────────────────────────────
-function useWorkspaceSquadSpawner() {
-  const addPane = usePanesStore(s => s.addPane);
-  const providers = useProvidersStore(s => s.providers) as any[];
-  const activeWorkspace = useNavStore(s => {
-    const tabs = s.tabs as any[];
-    const tab = tabs[s.activeTabIndex];
-    return tab?.workspacePath as string | undefined;
-  });
-  const permMode = localStorage.getItem('codebrain.permissionMode') ?? 'bypassPermissions';
-
-  const resolveValidModel = React.useCallback((providerId: string, requestedModel?: string): string | undefined => {
-    const provider = providers.find(p => p.id === providerId);
-    if (!provider) return undefined;
-    const models = provider.models ?? [];
-    if (models.length === 0) return undefined;
-    if (requestedModel && models.includes(requestedModel)) return requestedModel;
-    return models[0];
-  }, [providers]);
-
-  return React.useCallback(async (squad: any) => {
-    // Use workspacePath from squad (selected in SquadModal), fallback to activeWorkspace
-    const workspace = squad.workspacePath ?? activeWorkspace;
-    if (!workspace) return;
-    const activityId = nanoid(8);
-    const pty = (window as any).codeBrainApp?.pty;
-    const preferredAgent = (() => { try { return localStorage.getItem('codebrain.preferredAgent') || undefined; } catch { return undefined; } })();
-    const providerDefaultModels: Record<string, string> = (() => { try { return JSON.parse(localStorage.getItem('codebrain.providerDefaultModels') ?? '{}'); } catch { return {}; } })();
-
-    // ── Detect role from worker label ──
-    const detectRole = (label: string): string => {
-      const l = (label ?? '').toLowerCase();
-      if (l.includes('tester') || l.includes('test')) return 'ui-tester';
-      return 'worker';
-    };
-
-    // ── Spawn workers first ──
-    const workers = squad.workers ?? (squad.worker ? [squad.worker] : []);
-    const workerIds: string[] = [];
-    for (const w of workers) {
-      const target = resolveSpawnTarget({
-        providerId: w.providerId,
-        model: resolveValidModel(w.providerId, w.model),
-        providers,
-        preferredAgent,
-        providerDefaultModels,
-      });
-      const role = detectRole(w.role ?? '');
-      const r = await pty.spawn({ agent: target.agent, cwd: workspace, activityId, providerId: target.providerId, model: target.model, permissionMode: permMode, role });
-      if (!r?.ok || !r.paneId) continue;
-      workerIds.push(r.paneId);
-      addPane({ id: r.paneId, agent: target.agent, cwd: workspace, workspacePath: workspace, activityId, providerId: target.providerId, model: target.model, externallySpawned: true });
-    }
-    if (!workerIds.length) return;
-
-    // ── Spawn orchestrator with role=orchestrator ──
-    const orchTarget = resolveSpawnTarget({
-      providerId: squad.orchestrator.providerId,
-      model: resolveValidModel(squad.orchestrator.providerId, squad.orchestrator.model),
-      providers,
-      preferredAgent,
-      providerDefaultModels,
-    });
-    const orchRes = await pty.spawn({
-      agent: orchTarget.agent, cwd: workspace, activityId,
-      providerId: orchTarget.providerId, model: orchTarget.model,
-      permissionMode: permMode, role: 'orchestrator',
-      env: { SQUAD_WORKER_IDS: workerIds.join(','), SQUAD_ACTIVITY_ID: activityId }
-    });
-    if (orchRes?.ok && orchRes.paneId)
-      addPane({ id: orchRes.paneId, agent: orchTarget.agent, cwd: workspace, workspacePath: workspace, activityId, providerId: orchTarget.providerId, model: orchTarget.model, externallySpawned: true });
-
-    // Switch to the workspace tab after spawning
-    const tabIdx = useNavStore.getState().tabs.findIndex((t: any) => t.workspacePath === workspace);
-    if (tabIdx >= 0) useNavStore.getState().setActiveTab(tabIdx);
-  }, [activeWorkspace, providers, addPane, permMode, resolveValidModel]);
 }
 
 // ─── Files navbar (path breadcrumb) ──────────────────────────────────────────

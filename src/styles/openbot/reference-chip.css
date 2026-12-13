@@ -1,0 +1,82 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+.reference-chip,
+.composer-mention-token {
+  display: inline-flex;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  height: var(--openbot-space-6);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--openbot-space-1);
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--openbot-radius-sm);
+  background: var(--openbot-border);
+  padding-block: var(--openbot-space-1);
+  padding-inline: var(--openbot-space-1) var(--openbot-space-1-5);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  font-weight: 500;
+  line-height: var(--openbot-space-4);
+  vertical-align: middle;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.reference-chip[data-kind="dashboard"],
+.reference-chip[data-kind="mcp"],
+.reference-chip[data-kind="plugin"],
+.reference-chip[data-kind="skill"] {
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-accent-text);
+}
+
+.reference-chip:is([data-kind="tab"], [data-kind="thread"], [data-kind="dashboard"]) {
+  max-width: min(260px, 100%);
+}
+
+button.reference-chip[data-kind="dashboard"]:hover {
+  background: color-mix(in srgb, var(--openbot-accent-text) 22%, transparent);
+}
+
+.reference-chip[data-kind="quote"] {
+  max-width: min(240px, 100%);
+  font-weight: 450;
+}
+
+.reference-chip[data-kind="agent"]:hover,
+button.reference-chip:is([data-kind="quote"], [data-kind="tab"], [data-kind="thread"]):hover {
+  background: var(--openbot-border-strong);
+  color: var(--openbot-text-primary);
+}
+
+.reference-chip .reference-chip-icon {
+  display: inline-grid;
+  width: var(--openbot-space-4);
+  height: var(--openbot-space-4);
+  flex: 0 0 var(--openbot-space-4);
+  place-items: center;
+  overflow: hidden;
+  border-radius: var(--openbot-radius-xs);
+  color: inherit;
+}
+
+.reference-chip-icon > img,
+.reference-chip-icon > svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+:is(.message-reference-chip, .composer-mention-token) .reference-chip-icon > svg.lucide {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+.reference-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -411,10 +411,11 @@ COMMANDS = {
 
 def main() -> None:
     emit({"event": "ready", "protocol": 1, "pid": os.getpid()})
-    for raw_line in sys.stdin:
+    # Node sends UTF-8 JSONL even when Windows uses a different locale.
+    for raw_line in sys.stdin.buffer:
         request_id = None
         try:
-            request = json.loads(raw_line)
+            request = json.loads(raw_line.decode("utf-8"))
             request_id = request.get("id")
             command = request.get("command")
             handler = COMMANDS.get(command)

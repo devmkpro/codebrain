@@ -17,6 +17,7 @@ export interface CronJob {
   last_error: string | null;
   created_at: number;
   updated_at: number;
+  recent_runs?: { scheduled_for: number; status: "started" | "failed" | "skipped" }[];
 }
 
 export interface CronCreateInput {

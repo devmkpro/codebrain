@@ -1,0 +1,174 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+.backup-model-logo {
+  display: inline-flex;
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.backup-model-logo svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  overflow: visible;
+  fill: var(--openbot-provider-current);
+}
+
+.backup-model-option {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.backup-models-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+}
+
+.backup-models-intro {
+  margin: 0;
+  padding-inline: var(--openbot-space-1);
+}
+
+.backup-models-empty {
+  margin: 0;
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}
+
+.backup-models-list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.backup-models-row {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  padding-block: var(--openbot-space-1);
+  padding-inline: var(--openbot-space-3) var(--openbot-space-2);
+}
+
+.backup-models-number {
+  width: var(--openbot-icon-sm);
+  flex: none;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.backup-models-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.backup-models-name {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+  overflow-wrap: anywhere;
+}
+
+.backup-models-state {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.backup-models-row:not([data-state="ready"]) .backup-model-logo svg {
+  opacity: 0.44;
+}
+
+.backup-models-row:not([data-state="ready"]) .backup-models-name {
+  color: var(--openbot-text-muted);
+  text-decoration: line-through;
+}
+
+.backup-models-row[data-picker] .backup-models-state {
+  padding-inline-start: var(--openbot-space-1);
+}
+
+.backup-models-row[data-picker] .provider-model-field-label {
+  display: none;
+}
+
+.backup-models-row[data-picker] .provider-model-popover {
+  width: 340px;
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-field {
+  justify-content: flex-start;
+  height: auto;
+  min-height: 40px;
+  padding-block: var(--openbot-space-1);
+  padding-inline: var(--openbot-space-1) var(--openbot-space-2);
+  background: transparent;
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-name {
+  color: var(--openbot-text-primary);
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-value {
+  display: grid;
+  flex: 1;
+  max-width: none;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--openbot-space-2);
+  row-gap: 0;
+  margin-inline-start: 0;
+  text-align: start;
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-value .ui-swap {
+  overflow: hidden;
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-mark {
+  grid-row: span 2;
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-effort {
+  grid-column: 2;
+  font-size: var(--openbot-text-sm);
+}
+
+.backup-models-row[data-picker] .provider-model-trigger-effort::before {
+  display: none;
+}
+
+.backup-models-actions {
+  display: inline-flex;
+  flex: none;
+}
+
+.usage-limit-ask-card {
+  max-width: 560px;
+  margin: var(--openbot-space-4) 0 0;
+}
+
+.usage-limit-ask-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+  cursor: pointer;
+}
+
+.usage-limit-ask-error {
+  margin: 0;
+  color: var(--openbot-danger);
+  font-size: var(--openbot-text-sm);
+}

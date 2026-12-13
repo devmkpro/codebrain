@@ -1,0 +1,760 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+/* O que a conversa do Codebrain tem e o OpenBot não: a aba Terminal, a fila
+   de envio do pane, o textarea no lugar do editor rico e o painel de
+   informações do agente. O resto vem de ./styles (CSS do OpenBot). */
+
+.cb-shell-main > .conversation-panel {
+  position: absolute;
+  inset: 0;
+}
+
+.conversation-panel.side-panel-docked {
+  padding-inline-end: var(--side-panel-width, 340px);
+}
+
+.conversation-panel > .conversation-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+
+/* Cabeçalho: as abas encolhem antes do seletor de modelo, que corta. */
+.conversation-panel > .conversation-header {
+  container-type: inline-size;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.conversation-panel > .conversation-header > .conversation-heading-group {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.conversation-panel > .conversation-header > .conversation-header-actions {
+  min-width: 0;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.conversation-title .conversation-agent-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Abas do agente. */
+.agent-threads-header[data-mode="tabs"] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.agent-threads-tabs {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  align-items: center;
+  gap: 2px;
+}
+
+.agent-threads-tab.cb-terminal-tab {
+  gap: var(--openbot-space-1-5);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+.agent-threads-tab[data-selected] {
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+}
+
+.agent-threads-tab.cb-terminal-tab svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.agent-threads-new svg,
+.header-panel-toggle svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.provider-model-trigger {
+  display: inline-flex;
+  max-width: min(300px, 40cqw);
+  min-width: 0;
+  height: var(--openbot-control-sm);
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  padding-inline: var(--openbot-space-2) var(--openbot-space-1-5);
+  color: var(--openbot-text-secondary);
+  font: inherit;
+  font-size: var(--openbot-text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.provider-model-trigger:hover,
+.provider-model-trigger[aria-expanded="true"] {
+  background: var(--openbot-bg-control-hover);
+  color: var(--openbot-text-primary);
+}
+
+.provider-model-trigger:focus-visible {
+  outline: 0;
+  box-shadow: var(--openbot-focus-ring);
+}
+
+.provider-model-trigger > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.provider-model-trigger-value {
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Cabeçalho estreito: o seletor vira só o ícone, e a aba do agente fica inteira. */
+@container (max-width: 520px) {
+  /* Fica a marca do provedor (ícone); somem o nome e a seta. */
+  .provider-model-trigger-name,
+  .provider-model-trigger-effort,
+  .provider-model-chevron {
+    display: none;
+  }
+
+  .provider-model-trigger {
+    padding-inline: var(--openbot-space-1-5);
+  }
+}
+
+.provider-model-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Fila: a mensagem enviada com o agente ocupado espera a vez. */
+.cb-pending-send {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-pending-send svg {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+}
+
+.cb-pending-send[data-failed] {
+  color: var(--openbot-danger);
+}
+
+.cb-pending-cancel {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--openbot-radius-sm);
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+}
+
+.cb-pending-cancel:hover {
+  background: var(--openbot-bg-control-hover);
+  color: var(--openbot-text-primary);
+}
+
+.ui-bubble[data-status="queued"] {
+  opacity: 0.72;
+}
+
+.cb-system-message {
+  margin: var(--openbot-space-2) auto;
+  max-width: 560px;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-align: center;
+}
+
+.cb-thinking-text {
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+/* Composer: textarea simples com a cara do editor do OpenBot. */
+.cb-composer-textarea {
+  display: block;
+  width: 100%;
+  max-height: 240px;
+  min-height: 24px;
+  resize: none;
+  overflow-y: auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--openbot-text-primary);
+  font: inherit;
+  font-size: var(--openbot-text-lg);
+  line-height: 1.5;
+  outline: none;
+}
+
+/* O foco aparece na moldura do composer, como no OpenBot. */
+.cb-composer-textarea:focus-visible {
+  outline: none !important;
+}
+
+.cb-composer-textarea::placeholder {
+  color: var(--openbot-text-dim);
+}
+
+.cb-composer-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  border: 1px solid color-mix(in srgb, var(--openbot-danger) 40%, transparent);
+  border-radius: var(--openbot-radius-lg);
+  background: color-mix(in srgb, var(--openbot-danger) 12%, var(--openbot-bg-surface));
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-composer-error svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+/* Painel de informações do agente (até o AgentSettingsPanel da Área C). */
+.cb-agent-info-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--openbot-space-4);
+  overflow-y: auto;
+  padding: var(--openbot-space-4);
+}
+
+.cb-agent-info-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-3);
+}
+
+.cb-agent-info-identity > div {
+  display: grid;
+  min-width: 0;
+}
+
+.cb-agent-info-identity strong {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-agent-info-identity span {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-agent-info-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--openbot-space-2) var(--openbot-space-4);
+  margin: 0;
+  font-size: var(--openbot-text-md);
+}
+
+.cb-agent-info-list dt {
+  color: var(--openbot-text-muted);
+}
+
+.cb-agent-info-list dd {
+  overflow: hidden;
+  margin: 0;
+  color: var(--openbot-text-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Primeiro agente. */
+.cb-first-agent {
+  min-height: 100%;
+  justify-content: center;
+}
+
+.cb-first-agent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-4);
+}
+
+.cb-first-agent-actions .ui-button svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+/* Aba do agente: nunca corta antes do seletor de modelo. */
+.conversation-panel > .conversation-header > .conversation-heading-group {
+  flex: 0 1 auto;
+}
+
+.agent-threads-tab.conversation-title {
+  max-width: 100%;
+  flex: none;
+}
+
+.conversation-title .conversation-agent-name {
+  max-width: 240px;
+}
+
+.conversation-panel.cb-workspace-docked {
+  padding-inline-end: min(56%, 820px);
+}
+
+/* Avisos acima do composer (ComposerNotice / PendingSendStatus do OpenBot). */
+.cb-composer-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-composer-notice[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--openbot-warning) 35%, transparent);
+  background: var(--openbot-warning-soft);
+  color: var(--openbot-warning-text);
+}
+
+.cb-composer-notice[data-tone="danger"] {
+  border-color: color-mix(in srgb, var(--openbot-danger) 40%, transparent);
+  background: color-mix(in srgb, var(--openbot-danger) 12%, var(--openbot-bg-surface));
+  color: var(--openbot-text-primary);
+}
+
+.cb-composer-notice-icon {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  flex: none;
+}
+
+.cb-composer-notice-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.cb-composer-notice-meta {
+  color: var(--openbot-text-muted);
+}
+
+.cb-composer-notice .ui-button svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+/* Cartões de login e de escolha do CLI na timeline. */
+.virtual-chat-row.cb-chat-card {
+  padding-block: var(--openbot-space-2);
+}
+
+/* Anexos no composer. */
+.cb-composer-attachment {
+  display: inline-flex;
+  max-width: 240px;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  padding: 2px 2px 2px var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-composer-attachment > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-composer-attachment svg {
+  width: var(--openbot-icon-xs);
+  height: var(--openbot-icon-xs);
+  flex: none;
+}
+
+.composer-button svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+/* Estado vazio: título em cor primária, como o AgentChatEmptyState. */
+.agent-chat-empty-title,
+.agent-chat-empty-ready {
+  color: var(--openbot-text-primary);
+}
+
+.cb-empty-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  margin: var(--openbot-space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cb-first-agent {
+  gap: var(--openbot-space-6);
+  padding-block: var(--openbot-space-8, 32px);
+  /* Conteúdo maior que a janela rola; as seções nunca encolhem nem se sobrepõem. */
+  height: auto;
+  min-height: 100%;
+  justify-content: safe center;
+}
+
+.cb-first-agent > * {
+  flex-shrink: 0;
+}
+
+.cb-first-agent-section {
+  width: min(760px, 100%);
+  margin-inline: auto;
+}
+
+.cb-first-agent-heading {
+  margin: 0 0 var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  font-weight: var(--openbot-weight-semibold);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.cb-template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--openbot-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cb-template-card {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--openbot-space-3);
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-3);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--openbot-duration-hover) ease, background-color var(--openbot-duration-hover) ease;
+}
+
+.cb-template-card:hover:not(:disabled) {
+  border-color: var(--openbot-border-strong);
+  background: var(--openbot-bg-control-hover);
+}
+
+.cb-template-card:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cb-template-card:focus-visible {
+  outline: 0;
+  box-shadow: var(--openbot-focus-ring);
+}
+
+.cb-template-copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.cb-template-copy strong {
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: 500;
+}
+
+.cb-template-copy span {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+/* Lançador do painel com a coluna de agentes à direita (AgentDockShelf). */
+.cb-side-launcher {
+  flex-direction: row;
+  align-items: center;
+}
+
+.cb-side-launcher > .side-panel-launcher {
+  flex: 1;
+}
+
+.cb-agent-dock-shelf {
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  margin: 0;
+  border-inline-start: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-2);
+  list-style: none;
+}
+
+.cb-agent-dock-shelf .agent-dock-result,
+.cb-agent-dock-shelf .agent-dock-shelf-more {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--openbot-radius-pill);
+  padding: 0;
+}
+
+.cb-agent-dock-shelf .agent-dock-result[aria-pressed="true"] {
+  background: var(--openbot-bg-control-active);
+}
+
+.cb-agent-dock-shelf .agent-dock-shelf-more svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+/* Painel de configurações: caminho da pasta com copiar. */
+.cb-agent-info-path {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.cb-agent-info-path > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Navegador do agente. */
+.cb-agent-browser-bar {
+  gap: var(--openbot-space-1);
+}
+
+.cb-agent-browser-form {
+  min-width: 0;
+  flex: 1;
+}
+
+.cb-agent-browser-address {
+  width: 100%;
+  height: 28px;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  padding-inline: var(--openbot-space-2);
+  color: var(--openbot-text-primary);
+  font: inherit;
+  font-size: var(--openbot-text-md);
+  outline: none;
+}
+
+.cb-agent-browser-address:focus-visible {
+  box-shadow: var(--openbot-focus-ring);
+}
+
+.cb-agent-browser-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.cb-agent-browser-view {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  border: 0;
+  background: #fff;
+}
+
+.cb-agent-browser-empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  padding: var(--openbot-space-6);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  text-align: center;
+}
+
+.cb-agent-browser-empty svg {
+  width: 28px;
+  height: 28px;
+}
+
+.conversation-panel[data-side-panel="browser"] {
+  padding-inline-end: min(56%, 820px);
+}
+
+.conversation-panel[data-side-panel="browser"] > .cb-agent-browser {
+  width: min(56%, 820px);
+}
+
+.cb-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.cb-agent-info-save {
+  display: grid;
+  gap: var(--openbot-space-2);
+  border-top: 1px solid var(--openbot-border);
+  padding-top: var(--openbot-space-4);
+}
+
+.cb-agent-info-save > p {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-agent-info-save > .cb-agent-info-error {
+  color: var(--openbot-danger);
+}
+
+.cb-login-header {
+  color: var(--openbot-warning-text);
+}
+
+/* ── Mensagens entre agentes ───────────────────────────────────────────── */
+.cb-peer-text {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 320px;
+  margin-top: var(--openbot-space-1);
+  overflow: auto;
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.chat-action-history-entry.cb-peer-entry {
+  display: block;
+}
+
+.cb-peer-entry .chat-action-marker {
+  width: 100%;
+}
+
+.cb-peer-entry .chat-action-marker-summary {
+  width: 100%;
+  align-items: stretch;
+}
+.cb-voice-settings {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid var(--openbot-border);
+  border-radius: 12px;
+  background: var(--openbot-bg-canvas);
+}
+.cb-voice-settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.cb-chat-files { padding: 16px; overflow-y: auto; }
+.cb-chat-files-header { display: flex; align-items: center; justify-content: space-between; }
+.cb-chat-files p { color: var(--openbot-text-secondary); font-size: var(--openbot-text-sm); }
+.cb-chat-files ul { list-style: none; margin: 12px 0; padding: 0; }
+.cb-chat-files li { display: flex; align-items: center; gap: 8px; padding: 8px 0; overflow-wrap: anywhere; }
+.cb-chat-files li svg { width: 16px; height: 16px; flex: none; }
+
+/* Lista dentro de item: perto do texto do item, sem a folga de parágrafo. */
+.message-markdown li > :is(ul, ol),
+.message-markdown .message-markdown-task-body > :is(ul, ol) {
+  margin: var(--openbot-space-1) 0 0;
+}
+
+.message-reply-quote .message-markdown > * {
+  margin: 0;
+}
+
+/* Anexos da mensagem e do painel Arquivos. */
+.cb-attachment-list,
+.cb-chat-files-list {
+  margin-inline: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cb-chat-files-list {
+  display: grid;
+  gap: var(--openbot-space-1-5);
+}
+
+/* O indicador de trabalho é só leitura, menos o botão dos passos. */
+.cb-agent-activity .agent-steps-toggle,
+.agent-activity-steps {
+  pointer-events: auto;
+}
+
+/* Menu de "/" e "@": a opção ativa usa o fundo do realce do OpenBot. */
+.cb-mention-option.mention-picker-option-active {
+  background: var(--openbot-hover);
+}
+
+.conversation-panel.side-panel-docked > .chat-search {
+  inset-inline-end: calc(var(--side-panel-width, 340px) + 16px);
+}
+
+.composer-wrap {
+  position: relative;
+}

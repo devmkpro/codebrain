@@ -70,11 +70,17 @@ describe("CLI model discovery", () => {
     ).toEqual(["claude-sonnet-5", "claude-opus-5"]);
     expect(run).toHaveBeenCalledOnce();
   });
-  it("Copilot uses installed --model choices when advertised", async () => {
-    const run = vi.fn(async () => '--model <id> (choices: "gpt-5.9", "gpt-5.10")');
-    expect(
-      (await createCliModelCatalog({ run, cacheFile: null }).refresh("copilot", "copilot")).models
-    ).toEqual(["gpt-5.10", "gpt-5.9"]);
+  it("Copilot uses the ACP session catalog instead of help choices", async () => {
+    const run = vi.fn();
+    const copilotModels = vi.fn(async () => ["gpt-5.9", "gpt-5.10"]);
+    const catalog = createCliModelCatalog({ run, copilotModels, cacheFile: null });
+    expect(await catalog.refresh("copilot", "copilot")).toMatchObject({
+      models: ["gpt-5.10", "gpt-5.9"],
+      source: "copilot-acp",
+      stale: false,
+    });
+    expect(copilotModels).toHaveBeenCalledWith("copilot");
+    expect(run).not.toHaveBeenCalled();
   });
   it.each(["gemini", "kimi", "hermes", "muse", "commandcode", "antigravity"])(
     "%s can discover models when its installed help explicitly advertises --list-models",

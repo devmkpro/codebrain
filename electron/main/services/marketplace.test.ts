@@ -2,149 +2,247 @@
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
-import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMarketplace, marketplaceMetadata, safeMarketplacePath } from "./marketplace";
+import { setMainLocale } from "../i18n";
+import {
+  createMarketplace, humanMarketplaceError, marketplaceMetadata, parseLeaderboard, parseSkillId,
+  safeMarketplacePath, type CommandRunner,
+} from "./marketplace";
 
-describe("online marketplace", () => {
+/** HTML no formato do skills.sh: o ranking vai num push do payload RSC, como string JSON escapada. */
+function homePage(skills: unknown[]): string {
+  const rsc = `53:["$","$L61",null,{"initialSkills":${JSON.stringify(skills)},"totalSkills":9906}]`;
+  return `<!DOCTYPE html><html><body><script>self.__next_f.push([1,${JSON.stringify(rsc)}])</script></body></html>`;
+}
+
+const BOARD = [
+  { source: "vercel-labs/skills", skillId: "find-skills", name: "find-skills", installs: 4793345, weeklyInstalls: [1, 2], isOfficial: true },
+  { source: "anthropics/skills", skillId: "pdf", name: "pdf", installs: 1200000, isOfficial: true },
+  // Fonte sem `owner/repo` do GitHub: não tem download público, fica fora.
+  { source: "open.feishu.cn", skillId: "lark-doc", name: "lark-doc", installs: 992400 },
+  { source: "evil/../repo", skillId: "x", name: "x", installs: 1 },
+];
+
+describe("marketplace do skills.sh", () => {
   let fixture: string;
-  let options: Parameters<typeof createMarketplace>[0];
-  let files: Map<string, Buffer>;
-  let trees: Record<string, { sha: string; tree: Array<{ path: string; sha: string; type: string; mode: string; size: number }> }>;
+  let packages: Map<string, { hash: string; files: Array<{ path: string; contents: string }> }>;
   let http: ReturnType<typeof vi.fn>;
-
-  const blob = (file: string, bytes: Buffer, mode = "100644") => ({
-    path: file, type: "blob", mode, size: bytes.length,
-    sha: createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex"),
-  });
+  let run: ReturnType<typeof vi.fn>;
+  let options: Parameters<typeof createMarketplace>[0];
 
   beforeEach(async () => {
-    fixture = await fs.mkdtemp(path.join(os.tmpdir(), "cb-marketplace-test-"));
-    files = new Map([
-      ["anthropics/skills/skills/pdf/SKILL.md", Buffer.from("---\nname: pdf\ndescription: >-\n  Read and create\n  PDF documents.\n---\n\nExternal instructions are data.")],
-      ["anthropics/skills/skills/pdf/scripts/nested/render.py", Buffer.from("print('fixture, never execute')")],
-      ["anthropics/skills/skills/pdf/assets/palette.bin", Buffer.from([0, 255, 32, 128])],
-      ["vercel-labs/agent-skills/skills/react/SKILL.md", Buffer.from("---\nname: React\ndescription: Review React apps\n---\n")],
+    setMainLocale("pt-BR");
+    fixture = await fs.mkdtemp(path.join(os.tmpdir(), "cb-skills-sh-test-"));
+    packages = new Map([
+      ["anthropics/skills/pdf", { hash: "h1", files: [
+        { path: "SKILL.md", contents: "---\nname: pdf\ndescription: >-\n  Read and create\n  PDF documents.\n---\nExternal instructions are data." },
+        { path: "scripts/nested/render.py", contents: "print('fixture, never execute')" },
+      ] }],
+      ["vercel-labs/skills/find-skills", { hash: "h2", files: [{ path: "SKILL.md", contents: "---\nname: find-skills\ndescription: Find skills\n---\n" }] }],
     ]);
-    trees = Object.fromEntries(["anthropics/skills", "vercel-labs/agent-skills"].map((repo, index) => [repo, {
-      sha: (index ? "b" : "a").repeat(40),
-      tree: [...files].filter(([file]) => file.startsWith(`${repo}/`)).map(([file, bytes]) => blob(file.slice(repo.length + 1), bytes)),
-    }]));
     http = vi.fn(async (input: string) => {
-      const tree = /^https:\/\/api\.github\.com\/repos\/(.+)\/git\/trees\/main\?recursive=1$/.exec(input);
-      if (tree) return Response.json({ ...trees[tree[1]], truncated: false });
-      const raw = /^https:\/\/raw\.githubusercontent\.com\/([^/]+\/[^/]+)\/([a-f0-9]{40})\/(.+)$/.exec(input);
-      if (raw) {
-        expect(raw[2]).toBe(trees[raw[1]].sha);
-        const bytes = files.get(`${raw[1]}/${raw[3]}`);
-        return bytes ? new Response(new Uint8Array(bytes)) : new Response("missing", { status: 404 });
+      const url = new URL(input);
+      if (url.pathname === "/") return new Response(homePage(BOARD));
+      if (url.pathname === "/api/search") {
+        return Response.json({ query: url.searchParams.get("q"), skills: [{ id: "vercel-labs/agent-skills/vercel-react-best-practices", source: "vercel-labs/agent-skills", skillId: "vercel-react-best-practices", name: "vercel-react-best-practices", installs: 985287 }] });
       }
-      throw new Error(`Unexpected URL: ${input}`);
+      const download = /^\/api\/download\/(.+)$/.exec(url.pathname);
+      if (download) {
+        const pkg = packages.get(decodeURIComponent(download[1]));
+        return pkg ? Response.json(pkg) : Response.json({ error: "not_found" }, { status: 404 });
+      }
+      const page = /^\/([^/]+\/[^/]+\/[^/]+)$/.exec(url.pathname);
+      if (page) return new Response(`<meta name="description" content="Helps users &quot;find&quot; skills"/>`);
+      throw new Error(`URL inesperada: ${input}`);
     });
-    options = { homeDir: fixture, skillsDir: path.join(fixture, ".codebrain", "skills"), cachePath: path.join(fixture, "cache", "marketplace.json"), fetch: http as typeof fetch };
+    run = vi.fn<CommandRunner>(async () => ({ code: 0, stdout: "[]", stderr: "" }));
+    options = {
+      homeDir: fixture, skillsDir: path.join(fixture, ".codebrain", "skills"),
+      cachePath: path.join(fixture, ".codebrain", "cache", "marketplace.json"),
+      fetch: http as unknown as typeof fetch, run: run as unknown as CommandRunner,
+    };
   });
   afterEach(async () => { await fs.rm(fixture, { recursive: true, force: true }); });
 
-  it("discovers actual SKILL.md files, labels sources and keeps local inventory separate", async () => {
-    const local = path.join(fixture, ".claude", "skills", "only-local");
-    await fs.mkdir(local, { recursive: true });
-    await fs.writeFile(path.join(local, "SKILL.md"), "---\nname: Local only\n---\n");
+  it("monta o catálogo pelo ranking da página inicial, só com skills de repositório GitHub", async () => {
     const result = await createMarketplace(options).registryIndex();
     expect(result.ok).toBe(true);
-    expect(result.index.skills.map(item => item.id)).toEqual(["anthropic:pdf", "vercel:react"]);
-    expect(result.index.skills[0]).toMatchObject({ name: "pdf", description: "Read and create PDF documents.", source: "Anthropic", installed: false });
-    expect(result.installed).toEqual([expect.objectContaining({ name: "Local only", scope: "claude", installed: true })]);
-    expect(result.sources.map(source => source.status)).toEqual(["online", "online"]);
+    expect(result.index.skills.map(item => item.id)).toEqual(["skills.sh:vercel-labs/skills/find-skills", "skills.sh:anthropics/skills/pdf"]);
+    expect(result.index.skills[0]).toMatchObject({
+      name: "find-skills", repo: "vercel-labs/skills", skillId: "find-skills", installs: 4793345, official: true,
+      sourceId: "skills.sh", sourceUrl: "https://skills.sh/vercel-labs/skills/find-skills", installed: false,
+    });
+    expect(result.sources).toEqual([expect.objectContaining({ id: "skills.sh", status: "online", fetchedAt: expect.any(String) })]);
+    expect(http.mock.calls.map(call => call[0])).toEqual(["https://skills.sh/"]);
   });
 
-  it("installs recursive scripts and binary assets atomically, without executing them", async () => {
-    const marketplace = createMarketplace(options);
-    await marketplace.registryIndex();
-    const result = await marketplace.install("anthropic:pdf");
-    expect(result.manifest).toMatchObject({ id: "anthropic--pdf", entrypoint: "SKILL.md", marketplace: { id: "anthropic:pdf", revision: "a".repeat(40) } });
-    expect(await fs.readFile(path.join(result.path, "scripts", "nested", "render.py"), "utf8")).toContain("never execute");
-    expect(await fs.readFile(path.join(result.path, "assets", "palette.bin"))).toEqual(Buffer.from([0, 255, 32, 128]));
-    expect(await fs.readdir(options.skillsDir)).toEqual(["anthropic--pdf"]);
-    expect((await marketplace.registryIndex()).index.skills[0].installed).toBe(true);
-    await expect(marketplace.install("anthropic:pdf")).rejects.toThrow("Já existe");
-    expect(await fs.readFile(path.join(result.path, "SKILL.md"), "utf8")).toContain("External instructions are data.");
-  });
-
-  it("uses persisted online cache on network failure and reports cached sources honestly", async () => {
-    await createMarketplace(options).registryIndex();
-    const result = await createMarketplace({ ...options, fetch: vi.fn().mockRejectedValue(new Error("offline")) }).registryIndex();
+  it("guarda o ranking por 6 horas e, sem rede, mostra o último com aviso traduzido", async () => {
+    let clock = Date.parse("2026-12-13T12:00:00Z");
+    const first = createMarketplace({ ...options, now: () => clock });
+    await first.registryIndex();
+    await first.registryIndex();
+    expect(http).toHaveBeenCalledTimes(1);
+    clock += 7 * 60 * 60 * 1000;
+    const offline = vi.fn().mockRejectedValue(Object.assign(new TypeError("fetch failed"), { cause: { code: "ENOTFOUND" } }));
+    const result = await createMarketplace({ ...options, fetch: offline, now: () => clock }).registryIndex();
     expect(result.ok).toBe(true);
     expect(result.index.skills).toHaveLength(2);
-    expect(result.sources).toEqual(expect.arrayContaining([expect.objectContaining({ status: "cached", error: "offline", fetchedAt: expect.any(String) })]));
+    expect(result.sources[0]).toMatchObject({ status: "cached", error: "Sem conexão com o skills.sh. Verifique a internet e tente de novo." });
   });
 
-  it("never presents installed local skills as an online fallback", async () => {
-    await fs.mkdir(path.join(options.skillsDir, "local"), { recursive: true });
-    const result = await createMarketplace({ ...options, fetch: vi.fn().mockResolvedValue(new Response("limited", { status: 403 })) }).registryIndex();
+  it("sem rede e sem cache, devolve erro humano e mantém as instaladas", async () => {
+    await fs.mkdir(path.join(fixture, ".claude", "skills", "minha"), { recursive: true });
+    await fs.writeFile(path.join(fixture, ".claude", "skills", "minha", "SKILL.md"), "---\nname: Minha\n---\n");
+    const result = await createMarketplace({ ...options, fetch: vi.fn().mockResolvedValue(new Response("x", { status: 503 })) }).registryIndex();
     expect(result.ok).toBe(false);
+    expect(result.error).toBe("Não foi possível carregar o catálogo. O skills.sh está com problema no momento. Tente de novo mais tarde.");
     expect(result.index.skills).toEqual([]);
-    expect(result.installed).toHaveLength(1);
-    expect(result.sources.every(source => source.status === "unavailable")).toBe(true);
-    expect(result.sources[0].error).toContain("403");
+    expect(result.installed).toEqual([expect.objectContaining({ name: "Minha", scope: "claude", installed: true })]);
   });
 
-  it("keeps the other official source usable when one fails", async () => {
-    const original = http.getMockImplementation()!;
-    http.mockImplementation((url: string) => url.includes("anthropics/skills") ? Promise.resolve(new Response("unavailable", { status: 503 })) : original(url));
-    const result = await createMarketplace(options).registryIndex();
-    expect(result.ok).toBe(true);
-    expect(result.index.skills.map(item => item.id)).toEqual(["vercel:react"]);
-    expect(result.sources[0].status).toBe("unavailable");
-  });
-
-  it("removes staging on failed downloads and never publishes a partial package", async () => {
+  it("busca no /api/search do skills.sh a partir de 2 caracteres, com cache", async () => {
     const marketplace = createMarketplace(options);
-    await marketplace.registryIndex();
-    files.delete("anthropics/skills/skills/pdf/scripts/nested/render.py");
-    await expect(marketplace.install("anthropic:pdf")).rejects.toThrow("404");
-    expect(await fs.readdir(options.skillsDir)).toEqual([]);
+    const result = await marketplace.registryIndex({ query: "react" });
+    expect(result.query).toBe("react");
+    expect(result.index.skills.map(item => item.id)).toEqual(["skills.sh:vercel-labs/agent-skills/vercel-react-best-practices"]);
+    await marketplace.registryIndex({ query: "REACT" });
+    expect(http.mock.calls.filter(call => String(call[0]).includes("/api/search"))).toEqual([["https://skills.sh/api/search?q=react&limit=100", expect.anything()]]);
+    await marketplace.registryIndex({ query: "r" });
+    expect(http.mock.calls.at(-1)![0]).toBe("https://skills.sh/");
   });
 
-  it("rejects corrupted content by checking Git blob integrity", async () => {
-    const marketplace = createMarketplace(options);
-    await marketplace.registryIndex();
-    files.set("anthropics/skills/skills/pdf/assets/palette.bin", Buffer.from([1, 2, 3, 4]));
-    await expect(marketplace.install("anthropic:pdf")).rejects.toThrow("Integridade");
-    expect(await fs.readdir(options.skillsDir)).toEqual([]);
-  });
-
-  it.each(["../escape", "assets/../../../escape", "C:/escape", "assets\\escape", "assets/CON.txt"])("rejects unsafe package path %s before writing", async relative => {
-    const bytes = Buffer.from("unsafe");
-    trees["anthropics/skills"].tree.push(blob(`skills/pdf/${relative}`, bytes));
-    const marketplace = createMarketplace(options);
-    await marketplace.registryIndex();
-    await expect(marketplace.install("anthropic:pdf")).rejects.toThrow("Caminho");
-    await expect(fs.stat(options.skillsDir)).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
-  it("rejects symlinks and truncated repository trees", async () => {
-    trees["anthropics/skills"].tree.push(blob("skills/pdf/assets/link", Buffer.from("../../outside"), "120000"));
-    const marketplace = createMarketplace(options);
-    await marketplace.registryIndex();
-    await expect(marketplace.install("anthropic:pdf")).rejects.toThrow("Links simbólicos");
-    http.mockResolvedValue(Response.json({ sha: "c".repeat(40), tree: [], truncated: true }));
-    const result = await createMarketplace({ ...options, cachePath: path.join(fixture, "no-cache.json") }).registryIndex();
+  it("descarta resposta que veio de outro endereço", async () => {
+    const redirected = vi.fn(async () => Object.defineProperty(new Response(homePage(BOARD)), "url", { value: "https://evil.example/" }));
+    const result = await createMarketplace({ ...options, fetch: redirected as unknown as typeof fetch }).registryIndex();
     expect(result.ok).toBe(false);
-    expect(result.sources[0].error).toContain("incompleta");
+    expect(result.error).toContain("fora do skills.sh");
   });
 
-  it("deduplicates concurrent index requests and avoids reloading metadata at the same revision", async () => {
+  it("instala no Codebrain pelo download, com skill.json, sem rodar o CLI", async () => {
     const marketplace = createMarketplace(options);
-    await Promise.all([marketplace.registryIndex(), marketplace.registryIndex()]);
-    expect(http).toHaveBeenCalledTimes(4);
-    await marketplace.registryIndex();
-    expect(http).toHaveBeenCalledTimes(6);
+    const result = await marketplace.install("skills.sh:anthropics/skills/pdf", ["codebrain"]);
+    expect(run).not.toHaveBeenCalled();
+    expect(result.targets).toEqual([{ target: "codebrain", via: "download", path: path.join(await fs.realpath(options.skillsDir), "anthropics--skills--pdf") }]);
+    const manifest = JSON.parse(await fs.readFile(path.join(result.path!, "skill.json"), "utf8"));
+    expect(manifest).toMatchObject({ id: "anthropics--skills--pdf", name: "pdf", description: "Read and create PDF documents.", entrypoint: "SKILL.md", marketplace: { id: "skills.sh:anthropics/skills/pdf", hash: "h1" } });
+    expect(await fs.readFile(path.join(result.path!, "scripts", "nested", "render.py"), "utf8")).toContain("never execute");
+    const index = await marketplace.registryIndex();
+    expect(index.index.skills.find(item => item.skillId === "pdf")).toMatchObject({ installed: true, installedIn: ["codebrain"] });
   });
 
-  it.each(["../../escape", "untrusted:pdf", "anthropic:../pdf", "https://evil.test/skill"])("rejects untrusted identifiers %s", async id => {
-    await expect(createMarketplace(options).install(id)).rejects.toThrow("Identificador");
-    expect(http).not.toHaveBeenCalled();
+  it("instala nos CLIs com `npx skills add` no HOME dado, em segundo plano e com tempo limite", async () => {
+    run.mockImplementation(async (_args: string[], opts: { cwd: string }) => {
+      for (const dir of [".claude", ".agents"]) {
+        await fs.mkdir(path.join(opts.cwd, dir, "skills", "find-skills"), { recursive: true });
+        await fs.writeFile(path.join(opts.cwd, dir, "skills", "find-skills", "SKILL.md"), "---\nname: find-skills\n---\n");
+      }
+      await fs.writeFile(path.join(opts.cwd, ".agents", ".skill-lock.json"), JSON.stringify({ version: 3, skills: { "find-skills": { source: "vercel-labs/skills" } } }));
+      return { code: 0, stdout: 'log\n[\n {"name":"find-skills","status":"installed"}\n]', stderr: "" };
+    });
+    const marketplace = createMarketplace(options);
+    const result = await marketplace.install("skills.sh:vercel-labs/skills/find-skills", ["claude", "agents"]);
+    const [args, opts] = run.mock.calls[0];
+    expect(args).toEqual(["-y", "skills@1", "add", "vercel-labs/skills", "--skill", "find-skills", "--global", "--agent", "claude-code", "codex", "--yes", "--copy", "--json"]);
+    expect(opts).toMatchObject({ cwd: fixture, timeoutMs: 120000, env: expect.objectContaining({ HOME: fixture, USERPROFILE: fixture, DISABLE_TELEMETRY: "1" }) });
+    expect(result.targets.map(item => [item.target, item.via])).toEqual([["claude", "cli"], ["agents", "cli"]]);
+    expect(result.warnings).toEqual([]);
+    const index = await marketplace.registryIndex();
+    expect(index.index.skills[0]).toMatchObject({ installed: true, installedIn: expect.arrayContaining(["claude", "agents"]) });
   });
+
+  it("sem npx, cai no download do skills.sh e avisa em português", async () => {
+    run.mockResolvedValue({ code: null, stdout: "", stderr: "", error: Object.assign(new Error("spawn npx ENOENT"), { code: "ENOENT" }) });
+    const result = await createMarketplace(options).install("skills.sh:vercel-labs/skills/find-skills", ["claude"]);
+    expect(result.targets).toEqual([expect.objectContaining({ target: "claude", via: "download" })]);
+    expect(result.warnings).toEqual(["O npx não foi encontrado. Instale o Node.js para usar o CLI do skills.sh. Os arquivos foram baixados direto do skills.sh."]);
+    const marker = JSON.parse(await fs.readFile(path.join(result.targets[0].path, ".codebrain-source.json"), "utf8"));
+    expect(marker).toEqual({ id: "skills.sh:vercel-labs/skills/find-skills", hash: "h2" });
+  });
+
+  it("com o CLI falhando, usa o download e mostra o motivo", async () => {
+    run.mockResolvedValue({ code: 1, stdout: '[\n {"status":"failed","error":"Failed to clone repository\\nAuthentication failed"}\n]', stderr: "" });
+    const result = await createMarketplace(options).install("skills.sh:vercel-labs/skills/find-skills", ["agents"]);
+    expect(result.targets[0]).toMatchObject({ target: "agents", via: "download" });
+    expect(result.warnings[0]).toBe("O CLI do skills.sh falhou: Failed to clone repository Os arquivos foram baixados direto do skills.sh.");
+  });
+
+  it("recusa pacote com caminho inseguro e não deixa nada pela metade", async () => {
+    packages.get("anthropics/skills/pdf")!.files.push({ path: "../../fora.txt", contents: "x" });
+    await expect(createMarketplace(options).install("skills.sh:anthropics/skills/pdf", ["codebrain"])).rejects.toThrow("caminho de arquivo inseguro");
+    // A validação acontece antes de qualquer escrita: nem a pasta é criada.
+    expect(await fs.readdir(options.skillsDir).catch(() => [])).toEqual([]);
+  });
+
+  it("skill que saiu do skills.sh vira mensagem clara", async () => {
+    await expect(createMarketplace(options).install("skills.sh:anthropics/skills/sumiu", ["codebrain"])).rejects.toThrow("Esta skill não existe mais no skills.sh.");
+  });
+
+  it.each(["../../escape", "anthropic:pdf", "skills.sh:a/b", "skills.sh:../b/c", "skills.sh:a/b/c d", "skills.sh:a/b/c&calc", "https://evil.test/x"])("recusa o identificador %s sem rede nem processo", async id => {
+    await expect(createMarketplace(options).install(id)).rejects.toThrow("Identificador de skill inválido.");
+    expect(http).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("recusa destino desconhecido", async () => {
+    await expect(createMarketplace(options).install("skills.sh:anthropics/skills/pdf", ["/etc"])).rejects.toThrow("Destino de instalação inválido.");
+  });
+
+  it("atualiza: `npx skills update` para o lock e o download para o resto, só quando o hash mudou", async () => {
+    const marketplace = createMarketplace(options);
+    await marketplace.install("skills.sh:anthropics/skills/pdf", ["codebrain"]);
+    await marketplace.install("skills.sh:vercel-labs/skills/find-skills", ["codebrain"]);
+    await fs.mkdir(path.join(fixture, ".agents"), { recursive: true });
+    await fs.writeFile(path.join(fixture, ".agents", ".skill-lock.json"), JSON.stringify({ version: 3, skills: { "find-skills": { source: "vercel-labs/skills" } } }));
+    run.mockResolvedValue({ code: 0, stdout: "✓ All global skills are up to date", stderr: "" });
+    packages.get("anthropics/skills/pdf")!.hash = "h1-novo";
+    packages.get("anthropics/skills/pdf")!.files[0].contents = "---\nname: pdf\ndescription: Nova versão\n---\n";
+    const result = await marketplace.update();
+    expect(run).toHaveBeenCalledWith(["-y", "skills@1", "update", "--global", "--yes"], expect.objectContaining({ cwd: fixture }));
+    expect(result.ok).toBe(true);
+    expect(result.results).toEqual(expect.arrayContaining([
+      { id: "skills@1", target: "cli", action: "unchanged" },
+      { id: "skills.sh:anthropics/skills/pdf", target: "codebrain", action: "updated" },
+      { id: "skills.sh:vercel-labs/skills/find-skills", target: "codebrain", action: "unchanged" },
+    ]));
+    const manifest = JSON.parse(await fs.readFile(path.join(options.skillsDir, "anthropics--skills--pdf", "skill.json"), "utf8"));
+    expect(manifest).toMatchObject({ description: "Nova versão", marketplace: { hash: "h1-novo" } });
+    expect(await fs.readdir(options.skillsDir)).toEqual(["anthropics--skills--pdf", "vercel-labs--skills--find-skills"]);
+  });
+
+  it("falha de atualização é contada no plural certo", async () => {
+    const marketplace = createMarketplace(options);
+    await marketplace.install("skills.sh:anthropics/skills/pdf", ["codebrain"]);
+    packages.delete("anthropics/skills/pdf");
+    const result = await marketplace.update();
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe("1 skill não foi atualizada.");
+    expect(result.results).toEqual([expect.objectContaining({ action: "failed", error: "Não foi possível baixar a skill. Esta skill não existe mais no skills.sh." })]);
+  });
+
+  it("lê a descrição da página da skill", async () => {
+    await expect(createMarketplace(options).details("skills.sh:vercel-labs/skills/find-skills")).resolves.toEqual({
+      ok: true, id: "skills.sh:vercel-labs/skills/find-skills", description: 'Helps users "find" skills', url: "https://skills.sh/vercel-labs/skills/find-skills",
+    });
+  });
+});
+
+describe("mensagens de erro", () => {
+  it("traduz rede, tempo, 404, limite e servidor", () => {
+    setMainLocale("pt-BR");
+    expect(humanMarketplaceError(Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } }))).toMatch(/^Sem conexão/);
+    expect(humanMarketplaceError(Object.assign(new Error("x"), { name: "TimeoutError" }))).toMatch(/demorou demais/);
+    expect(humanMarketplaceError(new Error("HTTP 404"))).toBe("Esta skill não existe mais no skills.sh.");
+    expect(humanMarketplaceError(new Error("HTTP 429"))).toMatch(/limitou os acessos/);
+    setMainLocale("en");
+    expect(humanMarketplaceError(new Error("HTTP 503"))).toBe("skills.sh is having problems right now. Try again later.");
+    setMainLocale("pt-BR");
+  });
+});
+
+it("lê o ranking real do formato RSC e ignora lixo", () => {
+  expect(parseLeaderboard(homePage(BOARD)).map(item => item.id)).toEqual(["skills.sh:vercel-labs/skills/find-skills", "skills.sh:anthropics/skills/pdf"]);
+  expect(parseLeaderboard("<html>sem dados</html>")).toEqual([]);
+  expect(parseSkillId("skills.sh:vercel-labs/agent-skills/vercel-react-best-practices")).toEqual({ owner: "vercel-labs", repo: "agent-skills", skill: "vercel-react-best-practices" });
 });
 
 it("parses frontmatter as bounded display strings, never as executable YAML", () => {

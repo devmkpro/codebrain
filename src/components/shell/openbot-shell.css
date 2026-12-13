@@ -1,0 +1,479 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+
+/* Cola do shell: a grade da janela (window.css do OpenBot) e o pouco que o
+   Codebrain tem e o OpenBot não. Trilho de páginas em openbot-page-rail.css;
+   barra lateral e linhas de agente no app-shell.css portado,
+   openbot-sidebar.css e openbot-sidebar-tabs.css. */
+
+/* ── Janela: trilho de páginas | moldura ───────────────────────────────── */
+.app-window {
+  --window-frame: var(--openbot-bg-frame);
+  --window-edge: var(--openbot-space-1);
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  background: var(--window-frame);
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-sans);
+}
+
+#root > .app-window {
+  flex: 1 1 0;
+  height: auto;
+}
+
+.app-window > .window-rail {
+  grid-row: 1;
+  grid-column: 1;
+  background: var(--openbot-bg-native-sidebar, var(--openbot-bg-sidebar));
+}
+
+.app-window > .app-frame {
+  grid-row: 1;
+  grid-column: -2;
+}
+
+@media (max-width: 720px) {
+  .app-window > .window-rail {
+    display: none;
+  }
+}
+
+.window-rail-logo {
+  color: var(--openbot-text-primary);
+}
+
+.window-rail-button:disabled {
+  color: var(--openbot-text-dim);
+  cursor: default;
+}
+
+/* ── Moldura: barra lateral | divisor | conteúdo ───────────────────────── */
+.app-frame.app-frame-sidebar-closed > .cb-sidebar-slot {
+  visibility: hidden;
+}
+
+.cb-sidebar-slot {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.cb-sidebar-slot > .sidebar {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.left-panel-resizer {
+  position: relative;
+  z-index: 46;
+  width: 0;
+  cursor: col-resize;
+}
+
+.left-panel-resizer::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -3px;
+  width: 6px;
+  content: "";
+}
+
+.left-panel-resizer:is(:hover, :focus-visible, [data-dragging])::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -1px;
+  width: 2px;
+  background: var(--openbot-accent);
+  content: "";
+}
+
+.left-panel-resizer:focus-visible {
+  outline: 0;
+}
+
+.app-frame-sidebar-closed > .left-panel-resizer {
+  pointer-events: none;
+}
+
+.app-frame-panes.server-connection-workspace {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  flex-direction: column;
+  grid-row: 1;
+  grid-column: -2 / -1;
+}
+
+.server-connection-content {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.cb-shell-main {
+  position: relative;
+  z-index: 0;
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  background: var(--openbot-bg-canvas);
+}
+
+.cb-shell-layer {
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+}
+
+.cb-shell-layer > .conversation-panel {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* Terminal e arquivos do agente: a aba de workspace no painel à direita. */
+.cb-shell-main > .cb-workspace-panel {
+  z-index: 15;
+  width: min(56%, 820px);
+  min-width: 0;
+}
+
+/* Escondido sem sair do layout: o xterm continua medindo a largura real. */
+.cb-shell-main > .cb-workspace-panel:not([data-shown]) {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.cb-shell-main > .cb-workspace-panel[data-maximized] {
+  width: 100%;
+}
+
+.cb-workspace-panel-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.cb-workspace-panel-body > * {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.cb-panel-empty {
+  margin: auto;
+  padding: var(--openbot-space-6);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+  text-align: center;
+}
+
+.cb-window-page {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+/* Barra lateral recolhida: o botão de reabrir fica no topo da conversa. */
+.cb-sidebar-reopen {
+  flex: none;
+  margin-inline-end: var(--openbot-space-1);
+}
+
+/* ── Barra lateral ─────────────────────────────────────────────────────── */
+.sidebar-topbar {
+  padding-inline: var(--openbot-space-2) 3px;
+}
+
+.cb-sidebar-history {
+  margin-inline-end: auto;
+}
+
+.sidebar-icon-button svg,
+.sidebar-search-trigger svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.cb-sidebar-kbd {
+  margin-inline-start: auto;
+  color: var(--openbot-text-dim);
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-xs);
+}
+
+.cb-sidebar-static-header {
+  display: flex;
+  height: 32px;
+  align-items: center;
+  padding-inline: var(--openbot-space-2);
+}
+
+.cb-sidebar-static-header > .sidebar-section-name {
+  margin: 0;
+}
+
+.cb-sidebar-mission {
+  display: flex;
+  min-width: 0;
+  padding: 0 var(--openbot-space-1) var(--openbot-space-1);
+}
+
+.cb-sidebar-mission > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.sidebar-agent-item {
+  position: relative;
+}
+
+.sidebar-agent-item[data-depth="1"] .agent-row {
+  padding-inline-start: calc(8px + var(--openbot-space-4));
+}
+
+.cb-new-agent-avatar {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border: 1px dashed var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-pill);
+  color: var(--openbot-text-secondary);
+}
+
+.cb-new-agent-avatar svg {
+  width: var(--openbot-icon-lg);
+  height: var(--openbot-icon-lg);
+}
+
+.cb-agent-row-actions {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: var(--openbot-space-1);
+  display: flex;
+  gap: 2px;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-sidebar);
+  opacity: 0;
+  transition: opacity var(--openbot-duration-hover) ease;
+}
+
+.sidebar-agent-item:is(:hover, :focus-within) .cb-agent-row-actions {
+  opacity: 1;
+}
+
+.cb-agent-row-actions .sidebar-icon-button {
+  width: var(--openbot-control-xs, 22px);
+  height: var(--openbot-control-xs, 22px);
+}
+
+.cb-agent-row-close:hover {
+  color: var(--openbot-danger);
+}
+
+/* Aba Projetos. */
+.ui-button.cb-project-row {
+  display: flex;
+  width: 100%;
+  height: 48px;
+  justify-content: flex-start;
+  gap: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-md);
+  padding-inline: var(--openbot-space-2);
+  text-align: start;
+}
+
+.ui-button.cb-project-row-active {
+  background: var(--openbot-bg-surface);
+}
+
+.cb-project-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-secondary);
+}
+
+.cb-project-icon svg {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+}
+
+.cb-project-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.cb-project-copy strong {
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-lg);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-project-copy span {
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cb-project-open .cb-project-icon {
+  border-style: dashed;
+  background: transparent;
+}
+
+/* ── MCP no trilho ─────────────────────────────────────────────────────── */
+.window-rail-button.cb-mcp-rail {
+  border-radius: var(--openbot-radius-pill);
+}
+
+.window-rail-button.cb-mcp-rail .cb-mcp-ring {
+  position: absolute;
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+}
+
+.window-rail-button.cb-mcp-rail > svg:not(.cb-mcp-ring) {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+/* ── Selo de atualização (SidebarUpdateIsland) ─────────────────────────── */
+.cb-update-pill {
+  position: fixed;
+  z-index: var(--openbot-layer-dropdown, 50);
+  bottom: var(--openbot-space-3);
+  left: calc(52px + var(--openbot-space-2));
+  display: flex;
+  width: min(300px, calc(var(--left-panel-width, 280px) - var(--openbot-space-4)));
+  align-items: center;
+  gap: var(--openbot-space-2);
+  border-radius: var(--openbot-radius-lg);
+  background: color-mix(in srgb, var(--openbot-accent) 22%, var(--openbot-bg-surface));
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+  box-shadow: var(--openbot-shadow-raised);
+}
+
+.cb-update-pill > * {
+  flex: 1 1 auto;
+}
+
+/* ── Aviso de troca de workspace ───────────────────────────────────────── */
+.cb-workspace-toast {
+  position: fixed;
+  z-index: var(--openbot-layer-tooltip, 9999);
+  top: 50%;
+  left: 50%;
+  border: 1px solid var(--openbot-border-strong);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-surface);
+  box-shadow: var(--openbot-shadow-raised);
+  padding: var(--openbot-space-3) var(--openbot-space-5, 20px);
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-sans);
+  font-size: var(--openbot-text-lg);
+  font-weight: var(--openbot-weight-semibold);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+/* No painel do agente o terminal não mostra id do pane nem a missão interna. */
+.cb-workspace-panel .cb-pane-foot-ids {
+  display: none;
+}
+
+.cb-pane-foot-ids {
+  display: contents;
+}
+
+/* Primeiro uso: criar o primeiro agente e, abaixo, os times prontos. */
+.cb-first-run {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--openbot-bg-canvas);
+}
+
+.cb-first-run > .conversation-panel {
+  flex: 0 0 auto;
+}
+
+.cb-first-run-squads {
+  display: flex;
+  justify-content: center;
+  padding: var(--openbot-space-4) var(--openbot-space-6) var(--openbot-space-8, 32px);
+}
+
+/* O selo de "esperando você" e os anéis do avatar saem da caixa do avatar:
+   a linha não pode cortá-los. */
+.sidebar .agent-row,
+.sidebar .agent-row-avatar {
+  overflow: visible;
+}
+
+.sidebar .agent-row-avatar .agent-avatar {
+  overflow: visible;
+}
+
+/* Painéis laterais: sempre opacos. O window.css do OpenBot deixa
+   .settings-panel/.browser-panel transparentes no modo vidro (app-frame-edge),
+   o que fazia a página de trás aparecer através do painel. */
+.app-window > .app-frame-edge .cb-shell-main :is(.settings-panel, .browser-panel, .cb-side-panel) {
+  background: var(--openbot-bg-sidebar);
+}
+
+.cb-shell-main > .cb-global-scrim {
+  position: absolute;
+  z-index: 14;
+  inset: 0;
+  background: rgb(0 0 0 / 0.38);
+}
+
+/* Painel global acima do scrim e de qualquer camada. */
+.cb-shell-main > :is(.settings-panel, .cb-side-panel) {
+  z-index: 16;
+}
+
+/* Barra compacta (janela estreita): só avatares; ações de linha e missão somem. */
+.sidebar-compact .cb-agent-row-actions,
+.sidebar-compact .cb-sidebar-mission {
+  display: none;
+}
+
+.sidebar-compact .sidebar-search-wrap {
+  position: relative;
+  min-height: 48px;
+}
+.window-rail-logo { border: 0; background: transparent; cursor: pointer; -webkit-app-region: no-drag; }
+.window-rail-logo:focus-visible { outline: 2px solid var(--openbot-accent); outline-offset: -2px; }
+.sidebar-compact .cb-project-copy, .sidebar-compact .cb-sidebar-static-header { display: none; }
+.sidebar-compact .ui-button.cb-project-row { justify-content: center; padding-inline: 0; }
+.cb-project-entry { display: flex; align-items: center; min-width: 0; }
+.cb-project-entry > .cb-project-row { flex: 1 1 auto; min-width: 0; }
+.cb-project-actions { display: flex; flex: none; align-items: center; }
+.cb-project-actions .sidebar-icon-button { width: 28px; height: 28px; }
+.sidebar-compact .cb-project-entry { flex-direction: column; }

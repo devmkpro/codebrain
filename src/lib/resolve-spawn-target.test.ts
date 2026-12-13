@@ -25,3 +25,17 @@ describe("resolveSpawnTarget", () => {
     expect(target).toMatchObject({ providerId: "claude-oauth", model: "claude-sonnet-4-6", agent: "claude" });
   });
 });
+
+describe("preferredProviderId (CLI padrão = provider próprio)", () => {
+  const providers = [
+    { id: "claude-oauth", host: "claude", type: "oauth", models: ["claude-sonnet-5"] },
+    { id: "meu-vllm", host: "openclaude", type: "openai-compat", models: ["qwen3"] },
+  ];
+  it("vale quando nada mais escolhe provider", () => {
+    expect(resolveSpawnTarget({ providers, explicit: false, preferredProviderId: "meu-vllm" })).toMatchObject({ providerId: "meu-vllm", agent: "openclaude" });
+  });
+  it("não passa por cima de um provider pedido nem de um que sumiu", () => {
+    expect(resolveSpawnTarget({ providers, explicit: true, providerId: "claude-oauth", preferredProviderId: "meu-vllm" }).providerId).toBe("claude-oauth");
+    expect(resolveSpawnTarget({ providers, explicit: false, preferredProviderId: "sumiu", preferredAgent: "codex" })).toMatchObject({ providerId: undefined, agent: "codex" });
+  });
+});

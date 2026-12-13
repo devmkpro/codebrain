@@ -1,4 +1,5 @@
 import React from "react";
+import { t } from "@/i18n";
 
 import { usePanesStore } from "../../stores/panes-store";
 import { useMissionsStore } from "../../stores/missions-store";
@@ -10,7 +11,9 @@ import { RenderNode } from "./RenderNode";
 import { MissionSidebar } from "../missions/MissionSidebar";
 import { WorkspaceEmptyState } from "../workspace/WorkspaceEmptyState";
 
-export function Grid({ workspacePath } = {} as any) {
+/** `panel`: só os terminais, para o painel lateral da conversa (sem a coluna de
+ *  missões, que já aparece na barra lateral, e sem a tela vazia antiga). */
+export function Grid({ workspacePath, chrome = "full" }: { workspacePath?: string; chrome?: "full" | "panel" } = {} as any) {
   const allPanes = usePanesStore(state => state.panes) as any[];
   const activePaneId = usePanesStore(state => state.activePaneId);
   const layouts = usePanesStore(state => state.layouts) as Record<string, Record<string, any>>;
@@ -30,7 +33,11 @@ export function Grid({ workspacePath } = {} as any) {
 
   const panesById = new Map(missionPanes.map(pane => [pane.id, pane]));
 
-  if (!layout) return <WorkspaceEmptyState />;
+  if (!layout) {
+    return chrome === "panel"
+      ? <p className="cb-panel-empty">{t("pane.panelEmpty")}</p>
+      : <WorkspaceEmptyState />;
+  }
 
   const renderLeaf = (paneId: string) => {
     const pane = panesById.get(paneId);
@@ -41,7 +48,7 @@ export function Grid({ workspacePath } = {} as any) {
           ? <BrowserPane pane={pane} isActive={pane.id === activePaneId} onClick={() => setActive(pane.id)} />
           : pane.kind === "office"
             ? <OfficePane pane={pane} isActive={pane.id === activePaneId} onClick={() => setActive(pane.id)} />
-            : <TerminalPane pane={pane} isActive={pane.id === activePaneId} onClick={() => setActive(pane.id)} />}
+            : pane.ssh === true && <TerminalPane pane={pane} isActive={pane.id === activePaneId} onClick={() => setActive(pane.id)} />}
       </DropTarget>
     );
   };
@@ -51,7 +58,7 @@ export function Grid({ workspacePath } = {} as any) {
       <div className="flex-1 overflow-hidden p-1.5">
         <RenderNode node={layout} panesById={panesById} renderLeaf={renderLeaf} />
       </div>
-      {ws && <MissionSidebar workspacePath={ws} />}
+      {ws && chrome === "full" && <MissionSidebar workspacePath={ws} />}
     </div>
   );
 }

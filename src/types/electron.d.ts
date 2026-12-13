@@ -1,9 +1,14 @@
+interface CustomAcpAgent { id: string; name: string; command: string; args: string[]; kind?: "kiro"; detected?: boolean }
 // Window API exposed by the Electron preload script via contextBridge
 
 import type { OperationsSnapshot } from "./operations";
 import type { AccessVaultBridge } from "./access-vault";
 import type { GitDigestBridge } from "./git-digest";
 import type { NativeSession, NativeResumePane } from "./native-session";
+import type { AgentsBridge } from "./agents";
+import type { ProjectsBridge } from "./projects";
+import type { FolderAccessPolicy, FolderAccessSupport } from "./folder-access";
+import type { AudioConfig } from "./ipc/audio";
 
 export interface AuthStatus {
   authenticated: boolean;
@@ -27,10 +32,19 @@ export interface PtyConfig {
   role?: string;
   sessionContext?: string;
   initialPrompt?: string;
+  /** Nome do pane e do agente (C2). */
+  label?: string;
+  agentName?: string;
+  /** Skills liberadas; ausente = todas. */
+  allowedSkills?: string[];
+  /** Acesso a pastas (C5). */
+  folderAccess?: FolderAccessPolicy;
+  env?: Record<string, string>;
 }
 
 export interface PtyInfo {
   paneId: string;
+  ssh?: true;
   agent: string;
   cwd: string;
   workspacePath?: string;
@@ -67,6 +81,7 @@ export interface UsageWindow {
   tokens: number | null;
   resetsAt: number | null;
   source: "medido" | "estimado";
+  origin?: "provider" | "session";
 }
 
 export interface CliAccount {
@@ -77,7 +92,11 @@ export interface CliAccount {
   isDefault: boolean;
 }
 
-export interface AccountStatus extends CliAccount {
+export interface AccountStatus extends Omit<CliAccount, "cli"> {
+  /** "antigravity" só informa cota: não tem várias contas nem trava. */
+  cli: AccountCli | "antigravity";
+  /** Limites separados por família de modelos na mesma conta. */
+  modelGroup?: boolean;
   locked: boolean;
   loggedIn: boolean;
   windows: UsageWindow[];
@@ -197,6 +216,17 @@ export interface SquadAgent {
   leaf?: boolean;
 }
 
+/** Resultado de cli.installCli / cli.installTool. error já vem traduzido. */
+export interface CliInstallResult {
+  ok: boolean;
+  error?: string;
+  code?: "accessDenied" | "elevationDeclined" | "timeout" | "download" | "failed" | "unsupported" | "wingetMissing";
+  /** Por usuário não bastou: ofereça instalar como administrador, com confirmação. */
+  needsAdmin?: boolean;
+  elevated?: boolean;
+  info?: object;
+}
+
 export interface SkillManifest {
   id: string;
   name: string;
@@ -223,6 +253,8 @@ export interface MarketplaceIndex {
   ok: boolean;
   index: { skills: MarketplaceSkill[] };
   installed: MarketplaceSkill[];
+  /** Busca enviada ao skills.sh, quando houve. */
+  query?: string;
   sources: Array<{
     id: string;
     name: string;
@@ -245,6 +277,7 @@ export interface Task {
   description?: string;
   mission_id?: string;
   result?: string;
+  interruptedByRestart?: boolean;
   workspacePath?: string;
   paneId?: string;
   activityId?: string;
@@ -270,12 +303,6 @@ export interface AppConfig {
     onMessage?: boolean;
     onBuildResult?: boolean;
   };
-  [key: string]: unknown;
-}
-
-export interface AudioConfig {
-  enabled?: boolean;
-  transcribe?: boolean;
   [key: string]: unknown;
 }
 
@@ -443,6 +470,11 @@ export interface TokenCounts {
 }
 
 export interface CodebrainApp {
+  /** Idioma da interface (C3). */
+  i18n?: {
+    setLocale: (code: string) => Promise<string>;
+    getLocale: () => Promise<{ locale: string; available: string[] }>;
+  };
   app: {
     version: () => Promise<string>;
     copyToClipboard: (text: string) => Promise<boolean>;
@@ -470,6 +502,9 @@ export interface CodebrainApp {
     touch: (path: string) => Promise<void>;
     remove: (path: string) => Promise<{ ok: boolean; error?: string }>;
   };
+  agents: AgentsBridge;
+  teams: import("./teams").TeamsBridge;
+  projects?: ProjectsBridge;
   pty: {
     spawn: (config: PtyConfig) => Promise<{
       ok: boolean;
@@ -487,6 +522,7 @@ export interface CodebrainApp {
     read: (paneId: string, lastN?: number) => Promise<string[]>;
     readRaw: (paneId: string, lastN?: number) => Promise<Uint8Array>;
     readRawText: (paneId: string) => Promise<string>;
+    replaySshOutput: (paneId: string, requestId: string) => Promise<boolean>;
     kill: (paneId: string) => Promise<void>;
     hibernate: (paneId: string) => Promise<{ ok: boolean; error?: string }>;
     wake: (paneId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -494,7 +530,7 @@ export interface CodebrainApp {
     list: () => Promise<PtyInfo[]>;
     resize: (paneId: string, cols: number, rows: number) => Promise<void>;
     getRole: (paneId: string) => Promise<{ ok: boolean; role: string | null; missionId: string | null; error?: string }>;
-    onOutput: (callback: (paneId: string, data: string, echo?: boolean) => void) => () => void;
+    onOutput: (callback: (paneId: string, data: string, echo?: boolean, replayId?: string) => void, expectedReplayId?: string) => () => void;
     onExit: (callback: (paneId: string, exitCode: number) => void) => () => void;
     onPaneAdded: (callback: (info: PtyInfo) => void) => () => void;
     onPaneRemoved: (callback: (info: { paneId: string }) => void) => () => void;
@@ -534,6 +570,8 @@ export interface CodebrainApp {
     generate: (args: { kind: MediaKind; prompt: string; provider?: string; size?: string; style?: string; workspace: string }) => Promise<{ ok: boolean; path?: string; relativePath?: string; kind?: MediaKind; provider?: string; model?: string; error?: string }>;
   };
   gitDigest: GitDigestBridge;
+  chat: import("./chat").ChatBridge;
+  usage: import("./usage").UsageBridge;
   conversation: {
     list: (args: { paneId: string; workspace?: string; limit?: number }) => Promise<{ ok: boolean; messages?: AgentMessage[]; count?: number; error?: string }>;
     send: (args: { toPane: string; content: string; workspace?: string; parentId?: string }) => Promise<{ ok: boolean; id?: string; error?: string }>;
@@ -544,12 +582,8 @@ export interface CodebrainApp {
     archive: (args: { workspace: string; missionId: string; confirmedActive?: boolean }) => Promise<{ ok: boolean; error?: string; requiresConfirmation?: boolean; activePaneIds?: string[] }>;
     onUpdated: (callback: (info: { workspace?: string; at: number }) => void) => () => void;
   };
-  spec: {
-    list: (args: { workspace: string }) => Promise<any>;
-    create: (args: { workspace: string; answers: Record<string, string> }) => Promise<any>;
-    open: (args: { workspace: string; id: string; file?: string }) => Promise<any>;
-  };
   accessVault: AccessVaultBridge;
+  access?: import("./access").AccessBridge;
   workspace: {
     open: () => Promise<string | null>;
     set: (dir: string) => Promise<void>;
@@ -579,6 +613,12 @@ export interface CodebrainApp {
     write: (workspacePath: string, relPath: string, content: string) => Promise<void>;
     pathForFile: (file: File) => string;
     saveDropped: (name: string, bytes: ArrayBuffer) => Promise<string>;
+  };
+  customAcp: {
+    list: () => Promise<CustomAcpAgent[]>;
+    models: (id: string, paneId: string) => Promise<string[]>;
+    save: (draft: Omit<CustomAcpAgent, "id"> & { id?: string }) => Promise<{ ok: boolean; error?: string; agent?: CustomAcpAgent }>;
+    delete: (id: string) => Promise<{ ok: boolean }>;
   };
   providers: {
     list: () => Promise<Provider[]>;
@@ -619,10 +659,11 @@ export interface CodebrainApp {
     uninstall: () => Promise<{ ok: boolean; error?: string }>;
     listInstalled: (args?: { type?: string }) => Promise<Array<{ manifest: SkillManifest; path: string }>>;
     get: (args: { id: string }) => Promise<{ ok: boolean; manifest?: SkillManifest; content?: Record<string, string>; error?: string }>;
-    installFromRegistry: (args: { id: string }) => Promise<{ ok: boolean; manifest?: SkillManifest; path?: string; error?: string }>;
+    installFromRegistry: (args: { id: string; targets?: SkillInstallTarget[] }) => Promise<SkillInstallResult>;
     uninstallSkill: (args: { id: string }) => Promise<{ ok: boolean; error?: string }>;
-    sync: (args: { direction: "pull" | "push" }) => Promise<{ ok: boolean; results?: Array<{ id: string; action: string; version?: string }>; error?: string }>;
-    registryIndex: () => Promise<MarketplaceIndex>;
+    sync: (args: { direction: "pull" | "push" }) => Promise<SkillUpdateResult>;
+    registryIndex: (args?: { query?: string; refresh?: boolean }) => Promise<MarketplaceIndex>;
+    details: (args: { id: string }) => Promise<{ ok: true; id: string; description: string; url: string } | { ok: false; error: string }>;
     claudeConfigStatus: () => Promise<{ installed: boolean }>;
     installClaudeConfig: () => Promise<{ ok: boolean; path?: string; error?: string }>;
     uninstallClaudeConfig: () => Promise<{ ok: boolean; error?: string }>;
@@ -637,6 +678,7 @@ export interface CodebrainApp {
       bytes: ArrayBuffer;
       mimeType?: string;
       context?: string;
+      preserveLanguage?: boolean;
     }) => Promise<{ ok: boolean; text?: string; error?: string }>;
     hardwareInfo: () => Promise<{
       ok: boolean;
@@ -645,7 +687,7 @@ export interface CodebrainApp {
         cpuCores: number;
         totalRamGb: number;
         tier: "strong" | "ok" | "weak";
-        recommendation: "local" | "groq";
+        recommendation: "local";
         reason: string;
         recommendedModel: "tiny" | "base" | "small" | "medium" | "large-v3";
       };
@@ -748,7 +790,9 @@ export interface CodebrainApp {
     detect: () => Promise<{ found: boolean; path?: string }>;
     redetect: () => Promise<{ found: boolean; path?: string }>;
     install: () => Promise<{ ok: boolean; error?: string; info?: object }>;
-    installCli: (cli: string) => Promise<{ ok: boolean; error?: string; info?: object }>;
+    /** elevated só depois de o usuário confirmar o pedido de administrador. */
+    installCli: (cli: string, options?: { elevated?: boolean }) => Promise<CliInstallResult>;
+    installTool: (tool: "gh" | "glab" | "gcloud" | "aws", options?: { elevated?: boolean }) => Promise<CliInstallResult>;
     registry: () => Promise<Array<{
       id: string;
       label: string;
@@ -760,6 +804,7 @@ export interface CodebrainApp {
       capabilities: Record<"model" | "effort" | "systemPrompt" | "mcp" | "resume" | "multiAccount" | "skills" | "skipPermissions", boolean>;
       loginCommand: string | null;
       docsUrl: string;
+      folderAccess?: FolderAccessSupport;
     }>>;
     ping9Router: (baseUrl?: string) => Promise<{ ok: boolean; baseUrl?: string; modelCount?: number; error?: string }>;
   };
@@ -780,6 +825,7 @@ export interface CodebrainApp {
     onMessage: (callback: (event: { id: string; from: string; to: string; type: string; timestamp: number }) => void) => () => void;
   };
   tasks: {
+    start: (args: import("./local-task").StartLocalTask) => Promise<import("./local-task").StartLocalTaskResult>;
     list: (opts: { workspace: string; mission_id?: string }) => Promise<{ ok: boolean; workspace: string | null; tasks: Task[]; activeTaskId: string | null; error?: string }>;
     clear: (args: { workspace: string; scope: "done" | "all"; ids: string[] }) => Promise<{ ok: boolean; workspace: string | null; deleted: number; error?: string }>;
     onUpdated: (cb: (state: { workspace?: string | null; at: number }) => void) => () => void;

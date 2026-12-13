@@ -132,13 +132,13 @@ describe("parseCodexRateLimits", () => {
     expect(windows?.[0]).toMatchObject({ id: "7d", usedPct: 19, resetsAt: FUTURE_SECONDS * 1000 });
   });
 
-  it("zera a janela que já virou", () => {
+  it("não presume uso após a janela vencer", () => {
     const past = Math.floor((NOW - 1000) / 1000);
     const windows = parseCodexRateLimits(
       codexEvent({ primary: { used_percent: 90, window_minutes: 300, resets_at: past } }),
       NOW
     );
-    expect(windows?.[0]).toMatchObject({ usedPct: 0, resetsAt: null, source: "estimado" });
+    expect(windows?.[0]).toMatchObject({ usedPct: null, resetsAt: null, source: "estimado" });
   });
 
   it("tolera trecho que começa no meio de uma linha", () => {

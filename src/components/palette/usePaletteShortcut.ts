@@ -66,22 +66,13 @@ function isEditingText(target: EventTarget | null): boolean {
   );
 }
 
-/**
- * Atalhos globais.
- *
- * @param paletteEnabled  Ctrl+K só abre o palette quando a flag está ligada.
- *                        Os atalhos declarados pelas ações valem sempre — eles
- *                        substituem os handlers que viviam soltos no App.tsx,
- *                        e desligá-los junto com a flag tiraria Ctrl+T do
- *                        usuário sem motivo.
- */
-export function useGlobalShortcuts(paletteEnabled: boolean): void {
+/** Atalhos globais, incluindo Ctrl+K. */
+export function useGlobalShortcuts(): void {
   React.useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       // Ctrl+K / Cmd+K — funciona mesmo com foco em campo de texto, senão o
       // palette ficaria inacessível justamente enquanto se digita.
       if (
-        paletteEnabled &&
         (event.ctrlKey || event.metaKey) &&
         !event.shiftKey &&
         event.key.toLowerCase() === "k"
@@ -118,5 +109,5 @@ export function useGlobalShortcuts(paletteEnabled: boolean): void {
     // senão o terminal consome o gesto antes que ele alcance `window` no bubble.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [paletteEnabled]);
+  }, []);
 }
