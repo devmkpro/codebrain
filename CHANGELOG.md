@@ -2,12 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
-## [2.1.0] — 2026-12-13
+## [3.0.0] — 2026-12-13
 
 ### Features
 
 - Reorganiza a interface com barra lateral, equipes, projetos e conversas de agentes no padrão do OpenBot.
 - Mantém conversas dos agentes após reiniciar e permite começar um novo tópico com o mesmo agente.
+- Mostra projeto, atividade, rascunho e prévia das conversas recentes no seletor de tópicos.
+- Separa mensagens fixadas por tópico do agente.
 - Adiciona conversa por voz e transcrição local com Whisper, sem chave de API.
 - Detecta o Kiro CLI como agente ACP e pré-carrega o catálogo de modelos em segundo plano.
 - Importa históricos Claude, OpenClaude e Codex e mostra a origem das cotas na tela de Uso.
@@ -17,6 +19,9 @@ All notable changes to Codebrain will be documented in this file.
 - Repete a descoberta de modelos do Kiro se a primeira consulta não retornar o catálogo.
 - Evita confundir arquivos do Painel de Controle com o executável do Whisper no Windows.
 - Mantém as mensagens em fila quando a sessão do agente termina e limita Rotinas e Findings ao projeto selecionado.
+- Conserva a fila durante uma nova tentativa de conexão e entrega os avisos pendentes dos agentes antes da próxima mensagem do usuário.
+- Separa esperas simultâneas de agentes e distingue o fim do prazo da conclusão do trabalho.
+- Usa o projeto da conversa ao registrar mensagens entre agentes e retoma a sessão de cada tópico.
 
 ## [2.0.16] — 2026-12-01
 

@@ -14,9 +14,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "2.0.16",
+    "version": "3.0.0",
     "date": "em desenvolvimento",
     "highlights": [
+      {
+        "kind": "feat",
+        "text": "aprimora a orquestração e a retomada de conversas por tópico"
+      },
+      {
+        "kind": "feat",
+        "text": "enhance agent conversation management and UI interactions"
+      },
       {
         "kind": "feat",
         "text": "aproxima o Codebrain da interface e dos recursos do OpenBot"
