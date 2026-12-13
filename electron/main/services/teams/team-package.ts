@@ -4,6 +4,8 @@ import type { TeamLayout } from "../../../../src/types/teams";
 import { parseAgentPackage, exportAgentPackage } from "../agents/agent-package";
 import { TeamLayoutService } from "./team-layout";
 
+const pathsFor = (root: string) => /^(?:[a-z]:[\\/]|\\\\|\/\/[^/])/i.test(root) ? path.win32 : path.posix;
+
 interface PortableTeam {
   kind: "codebrain.team";
   version: 1;
@@ -84,11 +86,16 @@ export function importTeam(text: string, teams: TeamLayoutService, agents: Agent
       const folders = original?.folderAccess.folders.map(folder => {
         const sourceRoot = original.workspacePath;
         if (!sourceRoot) { externalFolders.push(folder.path); return folder; }
-        const paths = path.win32.isAbsolute(sourceRoot) ? path.win32 : path.posix;
+        const paths = pathsFor(sourceRoot);
         const relative = paths.relative(sourceRoot, folder.path);
         if (relative === "" || (!relative.startsWith(`..${paths.sep}`) && relative !== ".." && !paths.isAbsolute(relative))) {
-          const destinationPaths = path.win32.isAbsolute(workspacePath) ? path.win32 : path.posix;
-          return { ...folder, path: destinationPaths.resolve(workspacePath, ...relative.split(/[\\/]+/).filter(Boolean)) };
+          const destinationPaths = pathsFor(workspacePath);
+          const target = destinationPaths.resolve(workspacePath, ...relative.split(paths.sep));
+          const check = destinationPaths.relative(workspacePath, target);
+          if (check === ".." || check.startsWith(".." + destinationPaths.sep) || destinationPaths.isAbsolute(check)) {
+            externalFolders.push(folder.path); return folder;
+          }
+          return { ...folder, path: target };
         }
         externalFolders.push(folder.path); return folder;
       });

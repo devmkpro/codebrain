@@ -93,13 +93,10 @@ export function folderAccessSupport(agent: string | undefined, platform: NodeJS.
   }
 }
 
-const isSamePath = (left: string, right: string): boolean =>
-  process.platform === "win32" ? left.toLowerCase() === right.toLowerCase() : left === right;
+const pathsFor = (platform: NodeJS.Platform) => platform === "win32" ? path.win32 : path.posix;
 
-function cleanPath(value: string): string {
-  const resolved = path.resolve(value);
-  const root = path.parse(resolved).root;
-  return resolved.length > root.length ? resolved.replace(/[\\/]+$/, "") : resolved;
+function cleanPath(value: string, platform: NodeJS.Platform): string {
+  return pathsFor(platform).resolve(value);
 }
 
 export interface NormalizedPolicy {
@@ -122,6 +119,7 @@ export function normalizeFolderAccess(
       return false;
     }
   },
+  platform: NodeJS.Platform = process.platform,
 ): NormalizedPolicy {
   const warnings: string[] = [];
   if (!input || (input.mode !== "workspace" && input.mode !== "workspace-plus" && input.mode !== "full")) {
@@ -129,20 +127,21 @@ export function normalizeFolderAccess(
   }
   if (input.mode !== "workspace-plus") return { policy: { mode: input.mode, folders: [] }, warnings };
 
-  const workspace = cleanPath(cwd);
+  const pathKey = (dir: string) => platform === "win32" ? dir.toLowerCase() : dir;
+  const workspace = pathKey(cleanPath(cwd, platform));
   const seen = new Map<string, FolderGrant>();
   for (const grant of Array.isArray(input.folders) ? input.folders : []) {
-    if (!grant || typeof grant.path !== "string" || !path.isAbsolute(grant.path)) {
+    if (!grant || typeof grant.path !== "string" || !pathsFor(platform).isAbsolute(grant.path)) {
       warnings.push("folderAccess.warning.invalidPath");
       continue;
     }
-    const dir = cleanPath(grant.path);
-    if (isSamePath(dir, workspace)) continue;
+    const dir = cleanPath(grant.path, platform);
+    const key = pathKey(dir);
+    if (key === workspace) continue;
     if (!exists(dir)) {
       warnings.push("folderAccess.warning.missingFolder");
       continue;
     }
-    const key = process.platform === "win32" ? dir.toLowerCase() : dir;
     const access = grant.access === "write" ? "write" : "read";
     const previous = seen.get(key);
     // A mesma pasta duas vezes: vale a permissão maior.
@@ -209,7 +208,7 @@ const describeFolders = (policy: FolderAccessPolicy, cwd: string): string => {
 export function applyFolderAccess(input: FolderAccessInput): FolderAccessResult {
   const platform = input.platform ?? process.platform;
   const support = folderAccessSupport(input.agent, platform);
-  const { policy, warnings } = normalizeFolderAccess(input.policy, input.cwd, input.exists);
+  const { policy, warnings } = normalizeFolderAccess(input.policy, input.cwd, input.exists, platform);
   const args = [...input.args];
   const base = { support, policy, warnings };
 
@@ -224,7 +223,7 @@ export function applyFolderAccess(input: FolderAccessInput): FolderAccessResult 
 
   if (policy.mode === "full") {
     if (family(input.agent) === "gemini" && !hasFlag(args, "--include-directories")) {
-      args.push("--include-directories", cleanPath(input.home ?? os.homedir()));
+      args.push("--include-directories", cleanPath(input.home ?? os.homedir(), platform));
     }
     return finish();
   }
@@ -251,7 +250,7 @@ export function applyFolderAccess(input: FolderAccessInput): FolderAccessResult 
         "Bash",
         "WebFetch",
         "WebSearch",
-        ...writableRoots.map((dir) => `Edit(${claudeRulePath(cleanPath(dir), platform)}/**)`),
+        ...writableRoots.map((dir) => `Edit(${claudeRulePath(cleanPath(dir, platform), platform)}/**)`),
         ...(input.mcpServerNames ?? []).map((name) => `mcp__${name}`),
       ];
       // Só `Edit(...)`: o Claude Code 2.1.292 avisa a cada início que regras

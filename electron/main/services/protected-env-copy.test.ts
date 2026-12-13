@@ -26,7 +26,9 @@ describe("protected SSH env copy", () => {
     try {
       const file = path.join(dir, ".env"); fs.writeFileSync(file, "KEEP=ok\nTESTE_VAR=old\n");
       const remotePath = file.replace(/\\/g, "/").replace(/^[A-Za-z]:/, "");
-      const processResult = spawnSync("python", ["-c", REMOTE_SCRIPT], { input: JSON.stringify({ name: "TESTE_VAR", value: "fixture-secret", remotePath }), encoding: "utf8" });
+      const python = process.platform === "win32" ? "python" : "python3";
+      const processResult = spawnSync(python, ["-c", REMOTE_SCRIPT], { input: JSON.stringify({ name: "TESTE_VAR", value: "fixture-secret", remotePath }), encoding: "utf8" });
+      expect(processResult.error).toBeUndefined();
       expect(processResult.stderr).toBe("");
       expect(processResult.status).toBe(0);
       expect(processResult.stdout).toBe("");

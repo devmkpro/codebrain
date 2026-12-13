@@ -38,6 +38,7 @@ describe("normalizeFolderAccess", () => {
       },
       CWD,
       exists,
+      WIN,
     );
     expect(policy.folders).toHaveLength(1);
     expect(policy.folders[0]?.access).toBe("write");
