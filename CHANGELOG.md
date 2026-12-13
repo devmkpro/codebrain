@@ -2,6 +2,24 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.0.2] — 2026-12-13
+
+### Features
+
+- Os agentes salvos abrem em segundo plano, um por vez, sem tirar o foco da conversa atual. A fila espera quando há pouca memória livre.
+- Mova pastas pela barra lateral ou pelo menu Mover para, inclusive de volta à raiz. As subpastas e os agentes acompanham a mudança.
+- Configure o esforço de raciocínio do Codex no agente. O Sol 6.2 usa esforço médio por padrão.
+- Em caso de limite de uso ou queda durante uma resposta, o chat estruturado tenta os provedores reserva configurados e preserva a fila. A troca aguarda condições seguras e exige contas conectadas.
+
+### Performance
+
+- Os chats salvos do Codex carregam o processo na primeira mensagem. Após dois minutos ociosos, liberam o processo e retomam a conversa na próxima mensagem.
+- A leitura do catálogo de skills agora ocorre em etapas para reduzir pausas na interface.
+
+### Fixes
+
+- A densidade compacta, normal ou ampla agora altera o tamanho das linhas, pastas e avatares na barra lateral.
+
 ## [3.0.1] — 2026-12-13
 
 ### Features

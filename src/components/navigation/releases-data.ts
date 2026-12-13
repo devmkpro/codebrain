@@ -14,28 +14,46 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.0.1",
+    "version": "3.0.2",
     "date": "13/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Retome conversas por tópico, acompanhe respostas do squad e gerencie a fila de mensagens no chat."
+        "text": "Os agentes salvos abrem em segundo plano, um por vez, sem tirar o foco da conversa atual. A fila espera quando há pouca memória livre."
       },
       {
         "kind": "feat",
-        "text": "Ajuste o navegador ao lado da conversa e consulte os elementos da página. O Chrome nativo abre maximizado e acompanha o tamanho da janela."
+        "text": "Mova pastas pela barra lateral ou pelo menu Mover para, inclusive de volta à raiz. As subpastas e os agentes acompanham a mudança."
       },
       {
         "kind": "feat",
-        "text": "Mantenha a economia de tokens no Codex e no Claude Code e use os CLIs instalados no Linux com NVM, FNM ou Snap."
+        "text": "Configure o esforço de raciocínio do Codex no agente. O Sol 6.2 usa esforço médio por padrão."
+      },
+      {
+        "kind": "feat",
+        "text": "Em caso de limite de uso ou queda durante uma resposta, o chat estruturado tenta os provedores reserva configurados e preserva a fila. A troca aguarda condições seguras e exige contas conectadas."
+      },
+      {
+        "kind": "perf",
+        "text": "Os chats salvos do Codex carregam o processo na primeira mensagem. Após dois minutos ociosos, liberam o processo e retomam a conversa na próxima mensagem."
+      },
+      {
+        "kind": "perf",
+        "text": "A leitura do catálogo de skills agora ocorre em etapas para reduzir pausas na interface."
       },
       {
         "kind": "fix",
-        "text": "Verifica a versão na branch antes de iniciar a geração dos instaladores para Windows e Linux."
-      },
+        "text": "A densidade compacta, normal ou ampla agora altera o tamanho das linhas, pastas e avatares na barra lateral."
+      }
+    ]
+  },
+  {
+    "version": "3.0.1",
+    "date": "dezembro 2026",
+    "highlights": [
       {
         "kind": "fix",
-        "text": "Corrige a cópia de pastas entre projetos no Linux e respeita as regras de caminhos de cada sistema nas permissões dos agentes."
+        "text": "respect platform paths for folder grants and team copies and run Python 3 on Linux"
       }
     ]
   },
