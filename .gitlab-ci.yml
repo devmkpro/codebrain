@@ -106,7 +106,12 @@ mirror-github:
     - git config --global user.email "ci@codebrain.dev"
     - git config --global user.name "Codebrain CI"
     - git remote add github https://${GITHUB_USER}:${GITHUB_TOKEN}@github.com/${GITHUB_USER}/codebrain.git || true
-    - git push github HEAD:refs/heads/master --force --tags
+    - |
+      if [ -n "${CI_COMMIT_TAG:-}" ]; then
+        git push --atomic github HEAD:refs/heads/master "refs/tags/${CI_COMMIT_TAG}:refs/tags/${CI_COMMIT_TAG}"
+      else
+        git push github HEAD:refs/heads/master
+      fi
   only:
     - master
     - tags
@@ -118,6 +123,8 @@ github-release:
     - local
   image: alpine:latest
   needs:
+    - job: mirror-github
+      artifacts: false
     - job: build_linux
       artifacts: true
     - job: build_windows
