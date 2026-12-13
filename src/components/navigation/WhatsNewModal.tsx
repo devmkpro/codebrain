@@ -14,6 +14,8 @@ export function WhatsNewModal({ open, onClose, currentVersion }: { open: boolean
   }, [open, onClose]);
 
   if (!open) return null;
+  const version = currentVersion || LATEST_RELEASE_VERSION;
+  const notes = RELEASES.find(item => item.version === version);
   const highlights = ["whatsNew.chat", "whatsNew.agents", "whatsNew.teams", "whatsNew.projects", "whatsNew.outputSaver"];
   return (
     <div className="fixed inset-0 flex items-center justify-center p-4 bg-cb-scrim" style={{ zIndex: "var(--cb-z-modal)" }} onClick={onClose}>
@@ -25,7 +27,7 @@ export function WhatsNewModal({ open, onClose, currentVersion }: { open: boolean
         </header>
         <div className="cb-scroll flex-1 min-h-0 px-6 py-5 space-y-5">
           <div>
-            <h2 id="whats-new-title" className="text-xl font-bold text-cb-fg-0">{t("whatsNew.title")}</h2>
+            <h2 id="whats-new-title" className="text-xl font-bold text-cb-fg-0">{t("whatsNew.title", { major: version.split(".")[0] })}</h2>
             <p className="mt-1 text-base text-cb-fg-1 leading-relaxed">{t("whatsNew.description")}</p>
           </div>
           <ul className="space-y-2">
@@ -33,7 +35,10 @@ export function WhatsNewModal({ open, onClose, currentVersion }: { open: boolean
           </ul>
         </div>
         <footer className="flex items-center justify-between gap-3 shrink-0 px-6 py-3 border-t border-cb-line-0">
-          {currentVersion ? <span className="text-xs text-cb-fg-2 tabular-nums">Codebrain v{currentVersion}</span> : <span />}
+          <div className="text-xs text-cb-fg-2 tabular-nums">
+            <span>Codebrain v{version}</span>
+            {notes?.date && <div>{t("whatsNew.complete", { date: notes.date })}</div>}
+          </div>
           <Button variant="primary" onClick={onClose}>{t("whatsNew.done")}</Button>
         </footer>
       </div>

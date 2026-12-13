@@ -14,9 +14,11 @@ describe("WhatsNewModal", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("apresenta a versão 2 sem a comparação antiga de custo", () => {
-    render(<WhatsNewModal open onClose={() => {}} currentVersion="2.0.16" />);
-    expect(screen.getByRole("heading", { name: "Conheça o Codebrain 2" })).toBeTruthy();
+  it("apresenta a versão atual com a data de conclusão", () => {
+    render(<WhatsNewModal open onClose={() => {}} />);
+    expect(screen.getByRole("heading", { name: "Conheça o Codebrain " + LATEST_RELEASE_VERSION.split(".")[0] })).toBeTruthy();
+    expect(screen.getByText("Versão concluída em " + RELEASES[0].date)).toBeTruthy();
+    expect(RELEASES[0].date).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
     expect(screen.getByText(/times prontos/i)).toBeTruthy();
     expect(screen.getByText(/Economize tokens de sa.da/i)).toBeTruthy();
     expect(screen.queryByText(/mais barato/i)).toBeNull();

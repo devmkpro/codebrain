@@ -25,7 +25,7 @@ const PRODUCT = PKG_JSON.productName ?? "Codebrain";
 
 // ── Step 1: Build renderer + main ────────────────────────────────────────────
 console.log("\n[1/3] Building renderer + main process...");
-const buildResult = spawnSync("npx", ["electron-vite", "build"], {
+const buildResult = spawnSync("npm", ["run", "build"], {
   cwd: ROOT, stdio: "inherit", shell: true,
 });
 if (buildResult.status !== 0) process.exit(buildResult.status ?? 1);

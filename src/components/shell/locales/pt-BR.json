@@ -56,12 +56,13 @@
   "sidebar.team.cancel": "Cancelar",
   "sidebar.team.failed": "Não foi possível concluir. Algumas alterações podem ter sido aplicadas; confira a lista antes de tentar novamente.",
   "whatsNew.label": "Novidades",
-  "whatsNew.title": "Conheça o Codebrain 2",
-  "whatsNew.description": "Uma nova forma de trabalhar com seus agentes e projetos.",
-  "whatsNew.chat": "Converse com seus agentes em uma interface renovada.",
-  "whatsNew.agents": "Crie e configure agentes para o seu trabalho.",
-  "whatsNew.teams": "Comece com times prontos ou crie o seu.",
-  "whatsNew.projects": "Organize agentes e times em seus projetos.",
+  "whatsNew.title": "Conheça o Codebrain {major}",
+  "whatsNew.complete": "Versão concluída em {date}",
+  "whatsNew.description": "Acompanhe o trabalho da equipe sem sair da conversa.",
+  "whatsNew.chat": "Abra vários tópicos com o mesmo agente e retome cada conversa pelo histórico.",
+  "whatsNew.agents": "Veja quem respondeu, quem está trabalhando e quem precisa de você.",
+  "whatsNew.teams": "Use times prontos ou monte seu próprio squad para dividir as tarefas.",
+  "whatsNew.projects": "Ajuste o tamanho do navegador e leia o texto da página ao lado do chat.",
   "whatsNew.close": "Fechar",
   "whatsNew.done": "Entendi",
   "sidebar.menu.label": "Ações de {name}",
@@ -218,5 +219,5 @@
   "shell.usage.current": "fixada",
   "shell.usage.refresh": "Atualizar uso",
   "shell.usage.open": "Abrir a página Uso",
-  "whatsNew.outputSaver": "Economize tokens de saída: ative a opção em Configurações gerais."
+  "whatsNew.outputSaver": "Economize tokens de saída com respostas mais curtas no Codex e no Claude Code. Ajuste a opção em Configurações gerais."
 }

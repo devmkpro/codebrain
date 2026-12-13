@@ -102,42 +102,27 @@ for (let i = 0; i < tags.length; i++) {
   }
 }
 
-// Also collect unreleased commits (since last tag)
-const lastTag = tags[0] || null;
-if (lastTag) {
-  const unreleased = getCommitsBetween(lastTag, "HEAD");
-  const highlights = [];
-  for (const c of unreleased) {
-    const parsed = parseCommit(c.subject);
-    if (parsed) highlights.push(parsed);
-  }
-  if (highlights.length > 0) {
-    // Get current version from package.json
-    const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8")).version;
-    releases.unshift({ version: pkg, date: "em desenvolvimento", highlights });
-  }
-}
-
-// If no tags exist, collect all commits
-if (tags.length === 0) {
-  const all = getCommitsBetween(null, "HEAD");
-  const highlights = [];
-  for (const c of all) {
-    const parsed = parseCommit(c.subject);
-    if (parsed) highlights.push(parsed);
-  }
-  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8")).version;
-  releases.push({ version: pkg, date: "em desenvolvimento", highlights });
-}
-
-// Always ensure at least one entry so RELEASES[0] is never undefined
 const currentVersion = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8")).version;
-if (releases.length > 0 && releases[0].version !== currentVersion) {
-  releases.unshift({ version: currentVersion, date: "em desenvolvimento", highlights: [] });
+const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf-8");
+const entry = changelog.split(/^## /m).find(section => section.startsWith("[" + currentVersion + "] "));
+const releaseDay = entry?.split(/\r?\n/, 1)[0].match(/(\d{4}-\d{2}-\d{2})\s*$/)?.[1];
+if (!releaseDay || new Date(releaseDay).toISOString().slice(0, 10) !== releaseDay) {
+  throw new Error("Missing or invalid CHANGELOG.md date for " + currentVersion);
 }
-if (releases.length === 0) {
-  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8")).version;
-  releases.push({ version: pkg, date: "", highlights: [] });
+const highlights = [];
+let kind = "feat";
+for (const line of entry.split(/\r?\n/)) {
+  if (line.startsWith("### ")) {
+    kind = ({ Fixes: "fix", Performance: "perf", Security: "security" })[line.slice(4).trim()] ?? "feat";
+  } else if (line.startsWith("- ")) {
+    highlights.push({ kind, text: line.slice(2).trim() });
+  }
+}
+const currentIndex = releases.findIndex(release => release.version === currentVersion);
+if (currentIndex >= 0) releases.splice(currentIndex, 1);
+releases.unshift({ version: currentVersion, date: releaseDay.split("-").reverse().join("/"), highlights });
+if (!highlights.length || releases.some(release => !release.date || /em desenvolvimento/i.test(release.date))) {
+  throw new Error("Incomplete release notes for " + currentVersion);
 }
 
 // Deduplicate highlights within each release (same text)

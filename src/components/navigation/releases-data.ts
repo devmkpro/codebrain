@@ -15,19 +15,75 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     "version": "3.0.0",
-    "date": "em desenvolvimento",
+    "date": "13/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "aprimora a orquestração e a retomada de conversas por tópico"
+        "text": "Reorganiza a interface com barra lateral, equipes, projetos e conversas de agentes no padrão do OpenBot."
       },
       {
         "kind": "feat",
-        "text": "enhance agent conversation management and UI interactions"
+        "text": "Mantém conversas dos agentes após reiniciar e permite começar um novo tópico com o mesmo agente."
       },
       {
         "kind": "feat",
-        "text": "aproxima o Codebrain da interface e dos recursos do OpenBot"
+        "text": "Mostra projeto, atividade, rascunho e prévia das conversas recentes no seletor de tópicos."
+      },
+      {
+        "kind": "feat",
+        "text": "Separa mensagens fixadas por tópico do agente."
+      },
+      {
+        "kind": "feat",
+        "text": "Permite ajustar a largura do navegador ao lado do chat, simular tamanhos de tela e consultar o texto visível."
+      },
+      {
+        "kind": "feat",
+        "text": "Mantém a economia de tokens nas novas conversas do Codex e Claude Code e verifica o tamanho do catálogo MCP sem consumir créditos."
+      },
+      {
+        "kind": "feat",
+        "text": "Adiciona conversa por voz e transcrição local com Whisper, sem chave de API."
+      },
+      {
+        "kind": "feat",
+        "text": "Detecta o Kiro CLI como agente ACP e pré-carrega o catálogo de modelos em segundo plano."
+      },
+      {
+        "kind": "feat",
+        "text": "Importa históricos Claude, OpenClaude e Codex e mostra a origem das cotas na tela de Uso."
+      },
+      {
+        "kind": "fix",
+        "text": "Repete a descoberta de modelos do Kiro se a primeira consulta não retornar o catálogo."
+      },
+      {
+        "kind": "fix",
+        "text": "Evita confundir arquivos do Painel de Controle com o executável do Whisper no Windows."
+      },
+      {
+        "kind": "fix",
+        "text": "Mantém as mensagens em fila quando a sessão do agente termina e limita Rotinas e Findings ao projeto selecionado."
+      },
+      {
+        "kind": "fix",
+        "text": "Conserva a fila durante uma nova tentativa de conexão e entrega os avisos pendentes dos agentes antes da próxima mensagem do usuário."
+      },
+      {
+        "kind": "fix",
+        "text": "Separa esperas simultâneas de agentes e distingue o fim do prazo da conclusão do trabalho."
+      },
+      {
+        "kind": "fix",
+        "text": "Usa o projeto da conversa ao registrar mensagens entre agentes e retoma a sessão de cada tópico."
+      },
+      {
+        "kind": "fix",
+        "text": "Abre o Chrome nativo maximizado por padrão, acompanha o tamanho da janela e corrige atalhos e preenchimento de formulários."
+      },
+      {
+        "kind": "fix",
+        "text": "Localiza CLIs instalados pelo usuário no Linux e recupera o histórico do Claude em projetos abertos por links simbólicos."
       }
     ]
   },

@@ -56,12 +56,13 @@
   "sidebar.team.cancel": "Cancel",
   "sidebar.team.failed": "Could not complete the action. Some changes may have been applied; check the list before trying again.",
   "whatsNew.label": "What's new",
-  "whatsNew.title": "Meet Codebrain 2",
-  "whatsNew.description": "A new way to work with your agents and projects.",
-  "whatsNew.chat": "Talk to your agents in a refreshed interface.",
-  "whatsNew.agents": "Create and configure agents for your work.",
-  "whatsNew.teams": "Start with a ready-made team or create your own.",
-  "whatsNew.projects": "Organize agents and teams in your projects.",
+  "whatsNew.title": "Meet Codebrain {major}",
+  "whatsNew.complete": "Version completed on {date}",
+  "whatsNew.description": "Follow your team's work from the conversation.",
+  "whatsNew.chat": "Open multiple topics with one agent and resume each conversation from its history.",
+  "whatsNew.agents": "See who replied, who is working and who needs your input.",
+  "whatsNew.teams": "Start with a ready-made team or build a squad to share tasks.",
+  "whatsNew.projects": "Resize the browser and read the page text next to your chat.",
   "whatsNew.close": "Close",
   "whatsNew.done": "Got it",
   "sidebar.menu.label": "Actions for {name}",
@@ -218,5 +219,5 @@
   "shell.usage.current": "pinned",
   "shell.usage.refresh": "Refresh usage",
   "shell.usage.open": "Open the Usage page",
-  "whatsNew.outputSaver": "Save output tokens: turn it on in General settings."
+  "whatsNew.outputSaver": "Save output tokens with shorter replies from Codex and Claude Code. Change this option in General settings."
 }

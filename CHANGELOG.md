@@ -10,6 +10,8 @@ All notable changes to Codebrain will be documented in this file.
 - Mantém conversas dos agentes após reiniciar e permite começar um novo tópico com o mesmo agente.
 - Mostra projeto, atividade, rascunho e prévia das conversas recentes no seletor de tópicos.
 - Separa mensagens fixadas por tópico do agente.
+- Permite ajustar a largura do navegador ao lado do chat, simular tamanhos de tela e consultar o texto visível.
+- Mantém a economia de tokens nas novas conversas do Codex e Claude Code e verifica o tamanho do catálogo MCP sem consumir créditos.
 - Adiciona conversa por voz e transcrição local com Whisper, sem chave de API.
 - Detecta o Kiro CLI como agente ACP e pré-carrega o catálogo de modelos em segundo plano.
 - Importa históricos Claude, OpenClaude e Codex e mostra a origem das cotas na tela de Uso.
@@ -22,6 +24,8 @@ All notable changes to Codebrain will be documented in this file.
 - Conserva a fila durante uma nova tentativa de conexão e entrega os avisos pendentes dos agentes antes da próxima mensagem do usuário.
 - Separa esperas simultâneas de agentes e distingue o fim do prazo da conclusão do trabalho.
 - Usa o projeto da conversa ao registrar mensagens entre agentes e retoma a sessão de cada tópico.
+- Abre o Chrome nativo maximizado por padrão, acompanha o tamanho da janela e corrige atalhos e preenchimento de formulários.
+- Localiza CLIs instalados pelo usuário no Linux e recupera o histórico do Claude em projetos abertos por links simbólicos.
 
 ## [2.0.16] — 2026-12-01
 
