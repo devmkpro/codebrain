@@ -29,6 +29,7 @@ verify:
     - node scripts/local-import-files-smoke.mjs
     - node scripts/local-import-mcp-smoke.mjs
     - node scripts/local-import-selection-smoke.mjs
+    - npx --no-install vite-node --config vitest.config.ts scripts/protected-gitlab-smoke.mjs
     - npx --no-install vite-node --config vitest.config.ts scripts/local-import-ui-smoke.mjs
     - npx --no-install vite-node --config vitest.config.ts scripts/startup-agents-smoke.mjs
     - npx --no-install vite-node --config vitest.config.ts scripts/team-folder-smoke.mjs

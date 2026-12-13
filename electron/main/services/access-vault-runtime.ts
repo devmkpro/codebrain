@@ -1,6 +1,7 @@
 import { app, dialog, safeStorage } from "electron";
 import { copyProtectedEnv, sendProtectedEnvOverSsh, type SecretCopyRequest } from "./protected-env-copy";
 import { copyProtectedLocal } from "./protected-env-local";
+import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitlab";
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
@@ -180,6 +181,28 @@ export async function compareGlobalSecrets(ctx: AppContext, input: ProtectedEnvC
       return decision.response === 1;
     },
   });
+}
+
+export async function checkGlobalGitLabToken(ctx: AppContext, input: GitLabCheck) {
+  const window = ctx.mainWindow;
+  if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal.");
+  const check = await useProtectedGitLabToken(input, {
+    read: () => ctx.configStore.getPublic().globalEnvProtected === true ? ctx.configStore.getGlobalEnvironment() : {},
+    approve: async endpoint => {
+      if (window.isDestroyed()) return false;
+      const decision = await dialog.showMessageBox(window, {
+        type: "warning", title: "Verificar token do GitLab",
+        message: "Permitir que o Codebrain envie " + input.name + " a este endereço?",
+        detail: input.urlName + "\n" + endpoint + "\n\nConfira o domínio. O servidor receberá a credencial uma vez. O agente verá apenas o resultado da autenticação.",
+        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return decision.response === 1 && !window.isDestroyed();
+    },
+  });
+  if (check.result === "denied") throw new AccessVaultError("APPROVAL_DENIED", "Verificação não autorizada.");
+  if (check.result === "changed") throw new AccessVaultError("CONFIG_CHANGED", "As variáveis mudaram durante a confirmação.");
+  if (check.result === "invalid_configuration") throw new AccessVaultError("INVALID_INPUT", "Confira o par de variáveis do GitLab e a URL HTTPS.");
+  return check;
 }
 
 /** A fixed, read-only GitHub request; the user approves the credential and recipient. */

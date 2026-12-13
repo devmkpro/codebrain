@@ -19,6 +19,10 @@ export const RELEASES: Release[] = [
     "highlights": [
       {
         "kind": "feat",
+        "text": "Verifique o acesso ao GitLab usando um par de variáveis protegidas, como GITLAB_HUBBI_TOKEN e GITLAB_HUBBI_URL. O Codebrain pede autorização para uma consulta direta à API e informa ao agente apenas o resultado."
+      },
+      {
+        "kind": "feat",
         "text": "Na inicialização, o Codebrain procura skills, definições de agentes e servidores MCP locais do Claude Code e do Codex. Abra Configurações → Importação local para escolher os itens ou dispensar o aviso. Servidores MCP exigem confirmação e entram em novas sessões de chat compatíveis."
       },
       {

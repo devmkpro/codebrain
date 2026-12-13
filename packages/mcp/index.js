@@ -5361,6 +5361,12 @@ function createCodebrainMCPServer(bridge) {
     async (args) => accessResponse(await accessCall("accessSecretCompare", args)),
   );
   server.tool(
+    "access_secret_check_gitlab",
+    "Check GitLab authentication directly via HTTPS GET /api/v4/user with one-time user approval. Supply paired protected variable names only, for example GITLAB_HUBBI_TOKEN and GITLAB_HUBBI_URL. Returns accepted, rejected, forbidden or unavailable. Never pass a token value or URL.",
+    { name: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_TOKEN$/), urlName: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_URL$/) },
+    async (args) => accessResponse(await accessCall("accessSecretCheckGitlab", args)),
+  );
+  server.tool(
     "access_secret_check_github",
     "With one-time user approval, send a named protected variable as a bearer token only to GitHub's fixed authenticated-user endpoint to check whether it is accepted. Returns only accepted, rejected, or unavailable. No response body, account details, or token is returned. Never pass a token value.",
     { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },

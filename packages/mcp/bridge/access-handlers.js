@@ -16,6 +16,7 @@ function createAccessHandlers(opts = {}) {
     accessSecretCopyEnv: (input) => invoke("accessSecretCopyEnv", input),
     accessSecretCopyProtected: (input) => invoke("accessSecretCopyProtected", input),
     accessSecretCompare: (input) => invoke("accessSecretCompare", input),
+    accessSecretCheckGitlab: (input) => invoke("accessSecretCheckGitlab", input),
     accessSecretCheckGithub: (input) => invoke("accessSecretCheckGithub", input),
     accessSshOpen: (input) => invoke("accessSshOpen", input),
     accessSshTunnelOpen: (input) => invoke("accessSshTunnelOpen", input),
