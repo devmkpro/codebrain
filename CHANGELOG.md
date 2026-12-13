@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.0.4] — 2026-12-13
+
+### Fixes
+
+- Ao pedir para abrir o Chrome, o agente recebe instruções para usar primeiro o navegador nativo do Codebrain, conferir a janela e manter a sessão aberta. Se o UC não iniciar, o agente pode tentar o Chrome via CDP.
+- O Codex recebe as instruções do cofre uma vez por configuração de sessão, sem a cópia adicional no início do prompt.
+
 ## [3.0.3] — 2026-12-13
 
 ### Features

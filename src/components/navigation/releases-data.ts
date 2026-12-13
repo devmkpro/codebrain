@@ -14,32 +14,38 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.0.3",
+    "version": "3.0.4",
     "date": "13/12/2026",
     "highlights": [
       {
-        "kind": "feat",
-        "text": "Verifique o acesso ao GitLab usando um par de variáveis protegidas, como GITLAB_HUBBI_TOKEN e GITLAB_HUBBI_URL. O Codebrain pede autorização para uma consulta direta à API e informa ao agente apenas o resultado."
-      },
-      {
-        "kind": "feat",
-        "text": "Na inicialização, o Codebrain procura skills, definições de agentes e servidores MCP locais do Claude Code e do Codex. Abra Configurações → Importação local para escolher os itens ou dispensar o aviso. Servidores MCP exigem confirmação e entram em novas sessões de chat compatíveis."
-      },
-      {
-        "kind": "feat",
-        "text": "A aba Não lidos mostra um contador e permite marcar todas as conversas como lidas. Respostas concluídas em chats estruturados recebem uma indicação quando chegam fora da conversa em foco."
-      },
-      {
-        "kind": "feat",
-        "text": "Os ajudantes temporários ficam em um grupo recolhível no time de origem ou no fim da lista."
+        "kind": "fix",
+        "text": "Ao pedir para abrir o Chrome, o agente recebe instruções para usar primeiro o navegador nativo do Codebrain, conferir a janela e manter a sessão aberta. Se o UC não iniciar, o agente pode tentar o Chrome via CDP."
       },
       {
         "kind": "fix",
-        "text": "Os agentes salvos mantêm a posição na barra lateral durante a abertura em segundo plano. O clique abre a conversa sem esperar pelos outros agentes."
+        "text": "O Codex recebe as instruções do cofre uma vez por configuração de sessão, sem a cópia adicional no início do prompt."
+      }
+    ]
+  },
+  {
+    "version": "3.0.3",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "keep protected variable instructions within the prompt budget"
       },
       {
         "kind": "fix",
-        "text": "A integração do Claude deixou de copiar a lista de servidores MCP da conta para os arquivos dos projetos."
+        "text": "use HTTPS for saved GitLab hostnames without a scheme"
+      },
+      {
+        "kind": "feat",
+        "text": "verify protected GitLab credentials with one-time approval"
+      },
+      {
+        "kind": "feat",
+        "text": "import local CLI resources and keep agent rows stable with an unread tab"
       }
     ]
   },
