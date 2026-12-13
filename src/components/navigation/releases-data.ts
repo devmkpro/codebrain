@@ -14,76 +14,62 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.0.0",
+    "version": "3.0.1",
     "date": "13/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Reorganiza a interface com barra lateral, equipes, projetos e conversas de agentes no padrão do OpenBot."
+        "text": "Retome conversas por tópico, acompanhe respostas do squad e gerencie a fila de mensagens no chat."
       },
       {
         "kind": "feat",
-        "text": "Mantém conversas dos agentes após reiniciar e permite começar um novo tópico com o mesmo agente."
+        "text": "Ajuste o navegador ao lado da conversa e consulte os elementos da página. O Chrome nativo abre maximizado e acompanha o tamanho da janela."
       },
       {
         "kind": "feat",
-        "text": "Mostra projeto, atividade, rascunho e prévia das conversas recentes no seletor de tópicos."
+        "text": "Mantenha a economia de tokens no Codex e no Claude Code e use os CLIs instalados no Linux com NVM, FNM ou Snap."
+      },
+      {
+        "kind": "fix",
+        "text": "Verifica a versão na branch antes de iniciar a geração dos instaladores para Windows e Linux."
+      },
+      {
+        "kind": "fix",
+        "text": "Corrige a cópia de pastas entre projetos no Linux e respeita as regras de caminhos de cada sistema nas permissões dos agentes."
+      }
+    ]
+  },
+  {
+    "version": "3.0.0",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "sincroniza a tag antes de publicar no GitHub sem forçar o espelho"
+      },
+      {
+        "kind": "fix",
+        "text": "usa a data do changelog nas notas e no empacotamento da versão 3"
       },
       {
         "kind": "feat",
-        "text": "Separa mensagens fixadas por tópico do agente."
+        "text": "melhora o navegador nativo, a descoberta de CLIs no Linux e a validação do consumo de contexto"
       },
       {
         "kind": "feat",
-        "text": "Permite ajustar a largura do navegador ao lado do chat, simular tamanhos de tela e consultar o texto visível."
+        "text": "update version to 3.0.0 and enhance changelog with new features"
       },
       {
         "kind": "feat",
-        "text": "Mantém a economia de tokens nas novas conversas do Codex e Claude Code e verifica o tamanho do catálogo MCP sem consumir créditos."
+        "text": "aprimora a orquestração e a retomada de conversas por tópico"
       },
       {
         "kind": "feat",
-        "text": "Adiciona conversa por voz e transcrição local com Whisper, sem chave de API."
+        "text": "enhance agent conversation management and UI interactions"
       },
       {
         "kind": "feat",
-        "text": "Detecta o Kiro CLI como agente ACP e pré-carrega o catálogo de modelos em segundo plano."
-      },
-      {
-        "kind": "feat",
-        "text": "Importa históricos Claude, OpenClaude e Codex e mostra a origem das cotas na tela de Uso."
-      },
-      {
-        "kind": "fix",
-        "text": "Repete a descoberta de modelos do Kiro se a primeira consulta não retornar o catálogo."
-      },
-      {
-        "kind": "fix",
-        "text": "Evita confundir arquivos do Painel de Controle com o executável do Whisper no Windows."
-      },
-      {
-        "kind": "fix",
-        "text": "Mantém as mensagens em fila quando a sessão do agente termina e limita Rotinas e Findings ao projeto selecionado."
-      },
-      {
-        "kind": "fix",
-        "text": "Conserva a fila durante uma nova tentativa de conexão e entrega os avisos pendentes dos agentes antes da próxima mensagem do usuário."
-      },
-      {
-        "kind": "fix",
-        "text": "Separa esperas simultâneas de agentes e distingue o fim do prazo da conclusão do trabalho."
-      },
-      {
-        "kind": "fix",
-        "text": "Usa o projeto da conversa ao registrar mensagens entre agentes e retoma a sessão de cada tópico."
-      },
-      {
-        "kind": "fix",
-        "text": "Abre o Chrome nativo maximizado por padrão, acompanha o tamanho da janela e corrige atalhos e preenchimento de formulários."
-      },
-      {
-        "kind": "fix",
-        "text": "Localiza CLIs instalados pelo usuário no Linux e recupera o histórico do Claude em projetos abertos por links simbólicos."
+        "text": "aproxima o Codebrain da interface e dos recursos do OpenBot"
       }
     ]
   },

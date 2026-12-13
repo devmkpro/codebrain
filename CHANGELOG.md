@@ -2,6 +2,19 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.0.1] — 2026-12-13
+
+### Features
+
+- Retome conversas por tópico, acompanhe respostas do squad e gerencie a fila de mensagens no chat.
+- Ajuste o navegador ao lado da conversa e consulte os elementos da página. O Chrome nativo abre maximizado e acompanha o tamanho da janela.
+- Mantenha a economia de tokens no Codex e no Claude Code e use os CLIs instalados no Linux com NVM, FNM ou Snap.
+
+### Fixes
+
+- Verifica a versão na branch antes de iniciar a geração dos instaladores para Windows e Linux.
+- Corrige a cópia de pastas entre projetos no Linux e respeita as regras de caminhos de cada sistema nas permissões dos agentes.
+
 ## [3.0.0] — 2026-12-13
 
 ### Features
