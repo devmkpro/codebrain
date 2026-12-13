@@ -25,11 +25,12 @@ verify:
   script:
     - npm run typecheck:node
     - npm run test:token-budget
-    - npm run test -- --maxWorkers=3
+    - npm run test -- --maxWorkers=3 --reporter=dot --silent --no-color
     - npm run build
   only:
     - master
     - tags
+    - feat/ui-openbot
 
 # Linux Build
 build_linux:
