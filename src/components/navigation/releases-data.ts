@@ -14,36 +14,38 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.0.2",
+    "version": "3.0.3",
     "date": "13/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Os agentes salvos abrem em segundo plano, um por vez, sem tirar o foco da conversa atual. A fila espera quando há pouca memória livre."
+        "text": "Na inicialização, o Codebrain procura skills, definições de agentes e servidores MCP locais do Claude Code e do Codex. Abra Configurações → Importação local para escolher os itens ou dispensar o aviso. Servidores MCP exigem confirmação e entram em novas sessões de chat compatíveis."
       },
       {
         "kind": "feat",
-        "text": "Mova pastas pela barra lateral ou pelo menu Mover para, inclusive de volta à raiz. As subpastas e os agentes acompanham a mudança."
+        "text": "A aba Não lidos mostra um contador e permite marcar todas as conversas como lidas. Respostas concluídas em chats estruturados recebem uma indicação quando chegam fora da conversa em foco."
       },
       {
         "kind": "feat",
-        "text": "Configure o esforço de raciocínio do Codex no agente. O Sol 6.2 usa esforço médio por padrão."
-      },
-      {
-        "kind": "feat",
-        "text": "Em caso de limite de uso ou queda durante uma resposta, o chat estruturado tenta os provedores reserva configurados e preserva a fila. A troca aguarda condições seguras e exige contas conectadas."
-      },
-      {
-        "kind": "perf",
-        "text": "Os chats salvos do Codex carregam o processo na primeira mensagem. Após dois minutos ociosos, liberam o processo e retomam a conversa na próxima mensagem."
-      },
-      {
-        "kind": "perf",
-        "text": "A leitura do catálogo de skills agora ocorre em etapas para reduzir pausas na interface."
+        "text": "Os ajudantes temporários ficam em um grupo recolhível no time de origem ou no fim da lista."
       },
       {
         "kind": "fix",
-        "text": "A densidade compacta, normal ou ampla agora altera o tamanho das linhas, pastas e avatares na barra lateral."
+        "text": "Os agentes salvos mantêm a posição na barra lateral durante a abertura em segundo plano. O clique abre a conversa sem esperar pelos outros agentes."
+      },
+      {
+        "kind": "fix",
+        "text": "A integração do Claude deixou de copiar a lista de servidores MCP da conta para os arquivos dos projetos."
+      }
+    ]
+  },
+  {
+    "version": "3.0.2",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "open agents in the background, free idle Codex processes and recover interrupted chats"
       }
     ]
   },

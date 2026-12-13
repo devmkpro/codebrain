@@ -2,6 +2,19 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.0.3] — 2026-12-13
+
+### Features
+
+- Na inicialização, o Codebrain procura skills, definições de agentes e servidores MCP locais do Claude Code e do Codex. Abra Configurações → Importação local para escolher os itens ou dispensar o aviso. Servidores MCP exigem confirmação e entram em novas sessões de chat compatíveis.
+- A aba Não lidos mostra um contador e permite marcar todas as conversas como lidas. Respostas concluídas em chats estruturados recebem uma indicação quando chegam fora da conversa em foco.
+- Os ajudantes temporários ficam em um grupo recolhível no time de origem ou no fim da lista.
+
+### Fixes
+
+- Os agentes salvos mantêm a posição na barra lateral durante a abertura em segundo plano. O clique abre a conversa sem esperar pelos outros agentes.
+- A integração do Claude deixou de copiar a lista de servidores MCP da conta para os arquivos dos projetos.
+
 ## [3.0.2] — 2026-12-13
 
 ### Features
