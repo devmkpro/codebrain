@@ -149,6 +149,6 @@ github-release:
 recover-github-release:
   extends: .github-assets
   before_script:
-    - apk add --no-cache git unzip
+    - apk add --no-cache git
   rules:
     - if: '$CI_COMMIT_BRANCH == "feat/ui-openbot" && $RECOVER_GITHUB_PIPELINE =~ /^[0-9]+$/'

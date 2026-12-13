@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
-import { createReadStream, openAsBlob, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, mkdirSync, openAsBlob, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 
-const { CI_COMMIT_TAG, CI_API_V4_URL, CI_PROJECT_ID, CI_JOB_TOKEN, GITHUB_USER, GITHUB_TOKEN, RECOVER_GITHUB_PIPELINE } = process.env;
+const { CI_COMMIT_TAG, CI_API_V4_URL, CI_PROJECT_ID, GITHUB_USER, GITHUB_TOKEN, RECOVER_GITHUB_PIPELINE } = process.env;
 const { version } = JSON.parse(readFileSync("package.json", "utf8"));
 const tag = "v" + version;
 if (!GITHUB_TOKEN || !GITHUB_USER || !/^v\d+\.\d+\.\d+$/.test(tag)) throw new Error("Invalid release configuration");
@@ -18,19 +18,23 @@ async function checked(response, operation) {
 async function restoreArtifacts(id) {
   if (!/^\d+$/.test(id)) throw new Error("Invalid pipeline ID");
   const base = CI_API_V4_URL + "/projects/" + CI_PROJECT_ID;
-  const auth = { headers: { "JOB-TOKEN": CI_JOB_TOKEN }, redirect: "manual" };
-  const jobs = await checked(await fetch(base + "/pipelines/" + id + "/jobs?per_page=50", auth), "Read jobs");
   const sha = execFileSync("git", ["rev-parse", "refs/tags/" + tag + "^{commit}"], { encoding: "utf8" }).trim();
-  for (const name of ["build_linux", "build_windows"]) {
-    const job = jobs.find(j => j.name === name && j.status === "success" && j.ref === tag && j.tag && j.commit.id === sha);
-    if (!job) throw new Error("Missing verified job " + name);
-    let response = await fetch(base + "/jobs/" + job.id + "/artifacts", auth);
-    if (response.status === 302) response = await fetch(response.headers.get("location"));
+  const packages = await checked(await fetch(base + "/packages?package_name=updates&package_type=generic"), "Read packages");
+  const pkg = packages.find(p => p.name === "updates" && p.version === "latest");
+  if (!pkg) throw new Error("Missing update package");
+  const records = await checked(await fetch(base + "/packages/" + pkg.id + "/package_files?order_by=id&sort=desc&per_page=20"), "Read package files");
+  const selected = records.filter(file => file.pipelines.some(p => String(p.id) === id && p.ref === tag && p.sha === sha));
+  if (selected.length !== 5) throw new Error("Expected five release files from pipeline " + id);
+  mkdirSync("dist");
+  for (const file of selected) {
+    const name = file.file_name;
+    if (!/^[a-zA-Z0-9_.-]+\.(exe|deb|AppImage|yml)$/.test(name)) continue;
+    const response = await fetch(base + "/packages/generic/updates/latest/" + name);
     if (!response.ok) throw new Error(name + " download failed with HTTP " + response.status);
-    const archive = "/tmp/" + name + ".zip";
-    writeFileSync(archive, new Uint8Array(await response.arrayBuffer()));
-    execFileSync("unzip", ["-o", archive, "dist/*"]);
-    console.log("Restored", name, job.id, sha);
+    const data = new Uint8Array(await response.arrayBuffer());
+    if (createHash("sha256").update(data).digest("hex") !== file.file_sha256) throw new Error("Registry mismatch for " + name);
+    writeFileSync("dist/" + name, data);
+    console.log("Restored", name, sha);
   }
 }
 
