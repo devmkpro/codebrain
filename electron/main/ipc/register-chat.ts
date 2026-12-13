@@ -15,6 +15,8 @@ import { claudeTranscriptFile } from "../services/chat/transcript";
 import { ANTIGRAVITY_APP_DATA, API_KEY_TEMPLATE, antigravityGeminiHome, codexHome, geminiCredentialVersion, isAllowedLoginUrl, probeCliLogin, probeKiroCliLogin } from "../services/chat/cli-login";
 import { BUILTIN_TEMPLATES } from "../services/constants";
 import { buildRegistryView, getHarness } from "../services/spawn/cli-registry";
+import { harnessIdForProvider } from "../services/spawn/harness-driver";
+import { getAgentsService } from "./register-agents";
 import { LoginSessions, loginWorkspace, type LoginPty } from "../services/chat/login-session";
 import { resolveCommand } from "../pty-manager";
 import { buildPtyEnvironment } from "../pty-environment";
@@ -123,7 +125,7 @@ export function createChatService(ctx: AppContext, logins?: LoginSessions, chatW
         restart: () => pane.restart(),
         ...(pane.current.kind === "codex-app-server" && pane.current.loginAction ? { login: (action: ChatLoginAction) => pane.current.loginAction!(action) } : {}),
         ...(pane.current.steer ? { steer: (text: string, messageId: string) => pane.current.steer!({ text, messageId }) } : {}),
-        ...(pane.current.capabilities.interrupt ? { interruptTurn: () => pane.current.interrupt() } : {}),
+        ...(pane.current.capabilities.interrupt ? { interruptTurn: () => pane.interrupt() } : {}),
       };
     },
     ...(logins ? { loginSessions: { start: (agent: string) => logins.start(agent), action: (id: string, action: any) => logins.action(id, action), stop: (id: string) => logins.stop(id) } } : {}),
@@ -217,18 +219,60 @@ export function registerChatHandlers(ctx: AppContext): void {
   chatRef = chat;
   ctx.chat = chat;
 
+  function fallbackCandidates(paneId: string): ChatRuntimeChange[] {
+    const current = ctx.paneConfigs.get(paneId);
+    if (!current) return [];
+    const agents = getAgentsService(ctx);
+    const visited = new Set<string>();
+    let id: string | undefined = paneId;
+    while (id && !visited.has(id)) {
+      visited.add(id);
+      const config = ctx.paneConfigs.get(id);
+      if (!config || (config.workspacePath ?? config.cwd) !== (current.workspacePath ?? current.cwd)) return [];
+      const owner = agents.agentForPane(id);
+      if (!owner) {
+        id = config.parentPaneId;
+        continue;
+      }
+      const profile = agents.get(owner);
+      if (!profile?.backupModels.length) return [];
+      const candidates: ChatRuntimeChange[] = [];
+      for (const { providerId, model } of [...profile.backupModels, profile]) {
+        if (!providerId || !model) continue;
+        const agent = harnessIdForProvider(providerId);
+        if (!agent || !["codex", "claude", "antigravity"].includes(agent)) continue;
+        candidates.push({ paneId, agent, providerId, model });
+      }
+      return candidates;
+    }
+    return [];
+  }
+
+  function enableFallback(paneId: string, pane?: StructuredPane) {
+    if (!pane || pane.fallback) return;
+    pane.fallback = {
+      candidates: () => fallbackCandidates(paneId),
+      mask: (text) => maskAccessSecrets(ctx, text),
+      switchTo: (candidate, signal) => structuredPane(ctx, paneId) === pane
+        ? changeRuntime(candidate, signal)
+        : Promise.resolve({ ok: false }),
+    };
+  }
+
   ctx.ptyManager.on("output", (paneId: string, data: string) => chat.onOutput(paneId, data));
   // O rastreador de turnos (hooks.ts) grava a resposta no mesmo evento de
   // ocioso; a próxima da fila só sai depois disso.
   ctx.ptyManager.on("idle", ({ paneId }: { paneId: string }) => {
     const pane = structuredPane(ctx, paneId);
+    enableFallback(paneId, pane);
     setImmediate(() => {
-      if (structuredPane(ctx, paneId) === pane && !pane?.current.busy) chat.onIdle(paneId);
+      if (structuredPane(ctx, paneId) === pane && !pane?.isRecovering && !pane?.current.busy) chat.onIdle(paneId);
     });
   });
   ctx.ptyManager.on("exit", (paneId: string) => chat.onExit(paneId));
   // C1.6: eventos tipados dos panes com transporte estruturado.
   ctx.ptyManager.on("structured", (paneId: string, event: TransportEvent) => {
+    if (event.type === "session" || event.type === "turn-started") enableFallback(paneId, structuredPane(ctx, paneId));
     if (event.type === "session") {
       const cfg = ctx.paneConfigs.get(paneId);
       if (cfg && cfg.session?.id !== event.sessionId) {
@@ -288,7 +332,7 @@ export function registerChatHandlers(ctx: AppContext): void {
     return chat.sendQueuedNow(String(args.paneId ?? ""), String(args.id ?? ""), args.action);
   });
 
-  ipcMain.handle("chat:request-runtime-change", async (_event, args: Partial<ChatRuntimeChange>): Promise<ChatRuntimeChangeResult> => {
+  async function changeRuntime(args: Partial<ChatRuntimeChange>, recovery?: AbortSignal): Promise<ChatRuntimeChangeResult> {
     const { paneId, agent, providerId, model: rawModel } = args ?? {};
     const model = typeof rawModel === "string" ? rawModel.trim() : "";
     const customDefault = typeof agent === "string" && agent.startsWith("custom-acp:") && providerId === agent && rawModel === "";
@@ -296,6 +340,7 @@ export function registerChatHandlers(ctx: AppContext): void {
     const config = ctx.paneConfigs.get(paneId);
     const pane = structuredPane(ctx, paneId);
     if (!config || !pane) return { ok: false, error: "Esta conversa não permite trocar de modelo." };
+    if (!recovery && pane.isRecovering) return { ok: false, error: "Já existe uma troca em andamento." };
     const publishChange = () => {
       const current = ctx.paneConfigs.get(paneId);
       if (!current) return;
@@ -303,7 +348,7 @@ export function registerChatHandlers(ctx: AppContext): void {
       safeSend(ctx, "pane:added", info);
       chatWindows.send(paneId, "pane:added", info);
     };
-    if (agent !== config.agent || providerId !== (config.providerId ?? "")) {
+    if (recovery || agent !== config.agent || providerId !== (config.providerId ?? "")) {
       if (typeof agent !== "string" || typeof providerId !== "string" || !providerId) return { ok: false, error: "Provedor inválido." };
       return new Promise<ChatRuntimeChangeResult>((resolve) => {
         let identity: Awaited<ReturnType<typeof import("../services/pane-spawn").prepareRuntimeChange>>["identity"];
@@ -311,11 +356,17 @@ export function registerChatHandlers(ctx: AppContext): void {
           prepare: async () => {
             const { prepareRuntimeChange } = await import("../services/pane-spawn");
             const history = chat.history(paneId, 60).messages;
-            const candidate = await prepareRuntimeChange(ctx, paneId, { agent, providerId, model: model || undefined }, history);
+            const agents = getAgentsService(ctx);
+            const owner = agents.agentForPane(paneId);
+            const profile = owner ? agents.get(owner) : null;
+            const instructions = profile ? [profile.name, profile.title, profile.description, profile.instructions].filter(Boolean).join("\n\n") : undefined;
+            const candidate = await prepareRuntimeChange(ctx, paneId, { agent, providerId, model: model || undefined }, history, instructions);
+            recovery?.throwIfAborted();
             identity = candidate.identity;
             return candidate.create;
           },
           commit: () => {
+            recovery?.throwIfAborted();
             const current = ctx.paneConfigs.get(paneId);
             if (!current || structuredPane(ctx, paneId) !== pane) throw new Error("A conversa foi encerrada.");
             chat.preserveRuntimeHistory(paneId);
@@ -355,7 +406,8 @@ export function registerChatHandlers(ctx: AppContext): void {
     } catch {
       return { ok: false, error: "O provedor não aplicou o modelo escolhido." };
     }
-  });
+  }
+  ipcMain.handle("chat:request-runtime-change", (_event, args: Partial<ChatRuntimeChange>) => changeRuntime(args));
 
   ipcMain.handle("chat:loginAction", (_event, args: { paneId?: string; action?: any }) => {
     if (!args?.action || typeof args.action.kind !== "string") return { ok: false, error: "Ação de login inválida." };

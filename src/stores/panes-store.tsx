@@ -116,7 +116,7 @@ export const usePanesStore = create(combine(initialPanes, (set, get) => ({
       const identity = resumeIdentity({ agent: config.agent ?? "shell", cwd: config.cwd ?? "/", accountId: config.accountId, session });
       const sameSession = identity && get().panes.find((p) => p.status !== "exited" && p.status !== "error" && resumeIdentity(p) === identity);
       if (sameSession) {
-        set({ activePaneId: sameSession.id });
+        if (!config.background) set({ activePaneId: sameSession.id });
         return sameSession;
       }
     }

@@ -77,10 +77,12 @@ export class TeamLayoutService {
         if (!Array.isArray(action.agentIds) || !action.agentIds.length || action.agentIds.length > 100 || new Set(action.agentIds).size !== action.agentIds.length) throw new Error("Invalid agents");
         const agents = new Set(this.agents().map((a) => a.id));
         if (action.agentIds.some((id) => typeof id !== "string" || !agents.has(id) || next.agentAssignments[id])) throw new Error("Unknown or assigned agent");
-        const names = new Set(next.sections.filter((s) => s.parentId === null).map((s) => s.name.toLocaleLowerCase()));
+        const parentId = action.parentId ?? null;
+        if (parentId !== null) section(next, parentId);
+        const names = new Set(next.sections.filter((s) => s.parentId === parentId).map((s) => s.name.toLocaleLowerCase()));
         let name = base; let n = 2;
         while (names.has(name.toLocaleLowerCase())) { const suffix = ` (${n++})`; name = base.slice(0, 80 - suffix.length) + suffix; }
-        const id = randomUUID(); next.sections.push({ id, name, parentId: null, collapsed: false });
+        const id = randomUUID(); next.sections.push({ id, name, parentId, collapsed: false });
         for (const agentId of action.agentIds) { next.agentAssignments[agentId] = id; if (!next.agentOrder.includes(agentId)) next.agentOrder.push(agentId); }
         break;
       }

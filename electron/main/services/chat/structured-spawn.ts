@@ -30,6 +30,8 @@ export interface StructuredSpawnInput {
   /** Argumentos já montados pelo pane-spawn (Claude usa todos). */
   args: string[];
   model?: string | null;
+  effort?: string;
+  deferCodexStart?: boolean;
   instructions?: string;
   folderAccess?: FolderAccessPolicy;
   mcpUrl?: string;
@@ -174,6 +176,8 @@ export async function transportFactory(input: StructuredSpawnInput, deps: Pick<S
     cwd: input.cwd,
     model: input.model ?? null,
     requireModel: policy?.requireModel,
+    deferCodexStart: input.deferCodexStart,
+    ...(input.effort === "low" || input.effort === "medium" || input.effort === "high" ? { effort: input.effort } : {}),
     ...(input.instructions ? { instructions: input.instructions } : {}),
     ...(input.folderAccess ? { folderAccess: input.folderAccess } : {}),
     mcpServers: mcpServers(input),

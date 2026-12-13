@@ -319,6 +319,11 @@ function ModelPage({ agent, providers, registry, save }: { agent: Agent; provide
           }
         />
       </SettingsGroup>
+      {agent.cli === "codex" && <SettingsRow label={t("agents.effort")} control={
+        <Select className="agent-settings-runtime-select" value={agent.effort ?? (agent.model === "gpt-6.2-sol" ? "medium" : "default")}
+          options={["default", "low", "medium", "high"].map(value => ({ value, label: t(`agents.effort.${value}`) }))}
+          onChange={value => void save({ effort: value === "low" || value === "medium" || value === "high" ? value : null })} />
+      } />}
       <p className="agent-settings-runtime-note">{t("agents.settings.model.restartNote")}</p>
 
       <SettingsGroup inset title={t("agents.settings.model.backups")}>

@@ -6,6 +6,7 @@
  * ocioso sai exatamente no fim do turno, não por silêncio.
  */
 import type { ChatTransport, TransportEvent } from "./transports/types";
+import type { ChatRuntimeChange } from "../../../../src/types/chat";
 
 export interface StructuredPaneIo {
   output: (data: string) => void;
@@ -30,6 +31,26 @@ export interface StructuredHandle {
 }
 
 type TransportFactory = (resumeSessionId?: string | null) => ChatTransport;
+
+interface PendingTurn {
+  text: string;
+  tried: Set<string>;
+  controller: AbortController;
+}
+
+interface RuntimeFallback {
+  candidates: () => ChatRuntimeChange[];
+  mask: (text: string) => Promise<string>;
+  switchTo: (candidate: ChatRuntimeChange, signal: AbortSignal) => Promise<{ ok: boolean }>;
+}
+
+type TurnFailure = Extract<TransportEvent, { type: "turn-completed" | "exit" }>;
+
+function canRecover(event: TurnFailure): boolean {
+  if (event.type === "exit") return true;
+  if (event.status !== "failed") return false;
+  return /(?:\b429\b|too many requests|resource[_ ]exhausted|rate[_ -]?limit|usage[_ -]?limit|quota[_ -]?(?:exceeded|exhausted|reached)|exceeded (?:your |the )?(?:current )?quota|hit your (?:.* )?limit|limite (?:de uso |de requisições )?(?:atingido|excedido)|cota (?:esgotada|excedida)|encerrou durante o turno)/i.test(event.error ?? "");
+}
 
 export type RuntimeHandover = ({
   /** Cria o transporte com as mesmas regras de seleção e permissões do spawn. */
@@ -91,6 +112,14 @@ export class StructuredPane implements StructuredHandle {
   private switching = false;
   private modelChange?: { model: string; resolve: () => void; reject: (error: unknown) => void };
   private selectedModel?: string;
+  private turn?: PendingTurn;
+  private recovering = false;
+  private deferredExit?: number | null;
+  fallback?: RuntimeFallback;
+
+  get isRecovering(): boolean {
+    return this.recovering;
+  }
 
   /** `create(sessão anterior)`: ao reabrir, o transporte retoma a mesma conversa. */
   constructor(private create: (resumeSessionId?: string | null) => ChatTransport, private readonly io: StructuredPaneIo) {
@@ -164,7 +193,7 @@ export class StructuredPane implements StructuredHandle {
     const clean = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
     if (this.closed) throw new Error("A conversa foi encerrada.");
     if (!clean) throw new Error("Mensagem vazia.");
-    if (!this.ready || this.loginPending || this.switching || this.handover || this.modelChange) {
+    if (!this.ready || this.loginPending || this.recovering || this.switching || this.handover || this.modelChange) {
       this.queue.push(clean);
       return "held";
     }
@@ -211,7 +240,7 @@ export class StructuredPane implements StructuredHandle {
   write(data: string): void {
     if (this.closed) return;
     if (data === "\x03" || data === ESC) {
-      void this.transport.interrupt().catch(() => {});
+      void this.interrupt().catch(() => {});
       return;
     }
     let rest = data.split(PASTE_START).join("").split(PASTE_END).join("");
@@ -235,13 +264,14 @@ export class StructuredPane implements StructuredHandle {
   }
 
   async interrupt(): Promise<void> {
+    this.turn?.controller.abort();
     await this.transport.interrupt();
   }
 
   setModel(model: string): Promise<void> {
     if (this.closed || !this.ready || this.loginPending) return Promise.reject(new Error("A conversa não está disponível para trocar de modelo."));
     if (!this.transport.capabilities.modelSwitch || !this.transport.setModel) return Promise.reject(new Error("Este provedor não permite trocar o modelo nesta conversa."));
-    if (this.switching || this.handover || this.modelChange) return Promise.reject(new Error("Já existe uma troca em andamento."));
+    if (this.recovering || this.switching || this.handover || this.modelChange) return Promise.reject(new Error("Já existe uma troca em andamento."));
     return new Promise((resolve, reject) => {
       this.modelChange = { model, resolve, reject };
       this.drain();
@@ -270,13 +300,13 @@ export class StructuredPane implements StructuredHandle {
     if (this.closed || !this.ready) return { ok: false, error: "A conversa não está disponível." };
     if (this.handover || this.switching || this.modelChange) return { ok: false, error: "Já existe uma troca em andamento." };
     this.handover = handover;
-    const pending = this.transport.busy;
+    const pending = this.transport.busy && !this.recovering;
     if (!pending) void this.followHandover();
     return { ok: true, pending };
   }
 
   private async followHandover(): Promise<void> {
-    if (!this.handover || this.switching || this.transport.busy || this.closed) return;
+    if (!this.handover || this.switching || (this.transport.busy && !this.recovering) || this.closed) return;
     const handover = this.handover;
     this.handover = undefined;
     this.switching = true;
@@ -311,24 +341,92 @@ export class StructuredPane implements StructuredHandle {
       try { handover.finished({ ok: false, error: error instanceof Error ? error.message : String(error) }); } catch { /* consumidor já encerrou */ }
     } finally {
       this.switching = false;
-      if (!this.closed) { this.io.idle(); this.drain(); }
+      if (!this.closed && !this.recovering) { this.io.idle(); this.drain(); }
     }
   }
 
   private drain(): void {
-    if (!this.ready || this.loginPending || this.closed || this.transport.busy || this.handover || this.switching) return;
+    if (!this.ready || this.loginPending || this.closed || this.recovering || this.transport.busy || this.handover || this.switching) return;
     if (this.modelChange) { void this.applyModelChange(this.modelChange); return; }
     const next = this.queue.shift();
     if (next === undefined) return;
-    sequence = (sequence + 1) % 1_000_000;
     this.endLine();
     this.print(`\r\n${USER}› ${crlf(next)}${RESET}\r\n`);
-    void this.transport.send({ text: next, messageId: `cb_${Date.now().toString(36)}_${sequence}` }).catch((error) => {
-      this.print(`${ERROR}${error instanceof Error ? error.message : String(error)}${RESET}\r\n`);
+    this.turn = { text: next, tried: new Set(), controller: new AbortController() };
+    this.sendTurn(next);
+  }
+
+  private sendTurn(text: string): void {
+    const source = this.transport;
+    const turn = this.turn;
+    sequence = (sequence + 1) % 1_000_000;
+    const turnId = "cb_" + Date.now().toString(36) + "_" + sequence;
+    void source.send({ text, messageId: turnId }).catch((error) => {
+      if (this.closed || this.recovering || this.turn !== turn || this.transport !== source) return;
+      this.onEvent({ type: "turn-completed", status: "failed", turnId, error: error instanceof Error ? error.message : String(error) });
     });
   }
 
+  private async resumeTurn(turn: PendingTurn, fallback: RuntimeFallback, candidates: ChatRuntimeChange[]): Promise<string | null> {
+    const request = await fallback.mask(turn.text);
+    for (const candidate of candidates) {
+      if (turn.controller.signal.aborted || this.closed) return null;
+      if (turn.tried.has(candidate.agent)) continue;
+      turn.tried.add(candidate.agent);
+      const result = await fallback.switchTo(candidate, turn.controller.signal);
+      if (result.ok) {
+        return "Retome a tarefa interrompida. Confira o progresso e o estado real antes de agir. Não repita operações concluídas nem ações externas de resultado incerto.\n\nPedido original:\n" + request;
+      }
+    }
+    return null;
+  }
+
+  private tryFallback(event: TurnFailure): boolean {
+    if (this.recovering) {
+      if (event.type === "exit") this.deferredExit = event.code;
+      return true;
+    }
+    const turn = this.turn;
+    if (!turn || !this.fallback || turn.controller.signal.aborted || this.loginPending || this.yielding ||
+        this.pendingApprovals.size || this.runningSteps.size || this.handover || this.switching || this.modelChange || !canRecover(event)) return false;
+    turn.tried.add(this.transport.agent);
+    let candidates: ChatRuntimeChange[];
+    try {
+      candidates = this.fallback.candidates().filter(candidate => !turn.tried.has(candidate.agent));
+    } catch {
+      return false;
+    }
+    if (!candidates.length) return false;
+    this.recovering = true;
+    const attempt = this.resumeTurn(turn, this.fallback, candidates);
+    if (event.type === "exit") this.deferredExit = event.code;
+    this.print(WARN + "Tentando um modelo reserva…" + RESET + "\r\n");
+    void attempt.catch(() => null).then((continuation) => {
+      this.recovering = false;
+      if (this.closed || this.turn !== turn) return;
+      const exit = this.deferredExit;
+      this.deferredExit = undefined;
+      if (continuation && !turn.controller.signal.aborted) {
+        this.streamed.clear();
+        this.sendTurn(continuation);
+        return;
+      }
+      this.turn = undefined;
+      if (turn.controller.signal.aborted) {
+        this.onEvent({ type: "turn-completed", status: "interrupted", turnId: "" });
+      } else {
+        this.onEvent({ type: "turn-completed", status: "failed", turnId: "", error: "Nenhum modelo reserva disponível. Confira os limites e logins." });
+      }
+      if (exit !== undefined && !continuation) this.close(exit);
+    });
+    return true;
+  }
+
   private onEvent(event: TransportEvent): void {
+    if (event.type === "turn-completed" || event.type === "exit") {
+      if (this.tryFallback(event)) return;
+      this.turn = undefined;
+    }
     this.io.event(event);
     switch (event.type) {
       case "message-delta":
@@ -401,6 +499,7 @@ export class StructuredPane implements StructuredHandle {
 
   private close(code: number | null): void {
     if (this.closed) return;
+    this.turn?.controller.abort();
     this.closed = true;
     this.modelChange?.reject(new Error("A conversa foi encerrada."));
     const waiting = this.handover;
@@ -412,6 +511,7 @@ export class StructuredPane implements StructuredHandle {
 
   kill(): void {
     if (this.closed) return;
+    this.turn?.controller.abort();
     this.closed = true;
     this.modelChange?.reject(new Error("A conversa foi encerrada."));
     const waiting = this.handover;

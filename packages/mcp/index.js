@@ -943,6 +943,7 @@ function createCodebrainMCPServer(bridge) {
     description: z.string().max(2000).optional(), instructions: z.string().max(20000).optional(),
     cli: z.string().max(100).optional(), providerId: z.string().max(200).nullable().optional(),
     model: z.string().max(200).nullable().optional(), workspacePath: z.string().max(4096).nullable().optional(),
+    effort: z.enum(["low", "medium", "high"]).nullable().optional(),
     skills: z.array(z.string().max(200)).max(500).optional(),
     backupModels: z.array(z.object({ providerId: z.string().max(200).nullable(), model: z.string().max(200) }).strict()).max(5).optional(),
     notificationsMuted: z.boolean().optional(),

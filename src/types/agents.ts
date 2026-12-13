@@ -56,6 +56,7 @@ export interface Agent {
   providerId: string | null;
   model: string | null;
   backupModels: AgentModelChoice[];
+  effort?: "low" | "medium" | "high" | null;
   /** Projeto do agente; cwd do pane. */
   workspacePath: string | null;
   /** Seção da sidebar; null = seção do projeto. */

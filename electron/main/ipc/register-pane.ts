@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from "electron";
+import { freemem, totalmem } from "node:os";
 import { safeSend, type AppContext } from "../context";
 import { paneMissionMetadata, spawnPaneInternal } from "../services/pane-spawn";
 import { createDetachedPaneWindow } from "../window";
@@ -9,6 +10,14 @@ import type { StructuredPane } from "../services/chat/structured-pane";
 
 export function registerPaneHandlers(ctx: AppContext): void {
   ipcMain.handle("pty:spawn", async (_event, config) => {
+    if (config?.backgroundAgentId) {
+      const agent = getAgentsService(ctx).get(config.backgroundAgentId);
+      if (!agent || agent.cli === "shell" || config.initialPrompt) return { ok: false };
+      const active = agent.paneIds.find(id => ctx.ptyManager.hasPane(id));
+      if (active) return { ok: false, deferred: true };
+      const reserve = Math.min(4 * 1024 ** 3, Math.max(1024 ** 3, totalmem() * 0.12));
+      if (freemem() < reserve) return { ok: false, deferred: true };
+    }
     if (!config?.restoreAgentId) return spawnPaneInternal(ctx, config);
     const agent = getAgentsService(ctx).get(config.restoreAgentId);
     if (!agent?.conversations?.some((chat) => chat.paneId === config.paneId)) {

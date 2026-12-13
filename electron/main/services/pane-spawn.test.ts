@@ -24,7 +24,7 @@ vi.mock("./accounts", () => ({ getAccount: () => undefined, accountEnv: () => ({
 vi.mock("./catalog", () => ({ installedSkillNames: () => [] }));
 vi.mock("./external-mcp", () => ({ readExternalMcpServers: () => ({}), externalMcpOverrides: () => [], mergeMcpFile: vi.fn() }));
 vi.mock("./spawn/codebrain-adapter", () => ({
-  prepareCodebrainAdapter: () => ({ codebrainContext: "PRIVATE_GENERATED_CONTEXT", codebrainCatalogPath: "private-catalog.json", warnings: [] }),
+  prepareCodebrainAdapterAsync: async () => ({ codebrainContext: "PRIVATE_GENERATED_CONTEXT", codebrainCatalogPath: "private-catalog.json", warnings: [] }),
   attachCodebrainContext: vi.fn(), writeSharedCodebrainGuide: vi.fn(),
 }));
 
@@ -42,6 +42,18 @@ beforeEach(() => {
 });
 
 describe("spawn orchestration offline", () => {
+  it("uses asynchronous CLI detection and reuses a live pane with an explicit id", async () => {
+    ctx.cliDetector.getAll = vi.fn();
+    const request = { paneId: "fixture", agent: "kiro", cwd: process.cwd() };
+    const first = await spawnPaneInternal(ctx, request);
+    expect(first).toMatchObject({ ok: true, paneId: "fixture" });
+    ctx.ptyManager.hasPane = (id: string) => id === "fixture";
+    expect(await spawnPaneInternal(ctx, request)).toMatchObject({ ok: true, paneId: "fixture" });
+    expect(ctx.cliDetector.getAll).not.toHaveBeenCalled();
+    expect(ctx.cliDetector.getAllAsync).toHaveBeenCalledTimes(1);
+    expect(ctx.ptyManager.spawn).toHaveBeenCalledTimes(1);
+    expect(ctx.ptyManager.spawn.mock.calls[0][0].paneId).toBe("fixture");
+  });
   it.each([false, true])("sets output guidance in Codex system instructions only when enabled (%s)", async (enabled) => {
     const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "codebrain-output-saver-"));
     const promptPath = path.join(workspace, "system.md");
@@ -108,6 +120,7 @@ describe("spawn orchestration offline", () => {
   });
   it.each([false, true])("prepares the exact Antigravity model with masking available=%s", async (available) => {
     ctx.paneConfigs.set("fixture", { cwd: process.cwd(), agent: "codex" });
+    ctx.ptyManager.hasPane = (id: string) => id === "fixture";
     const model = "gemini-4-hydrogen-high";
     const text = "fixture-secret e histórico anterior";
     const mask = vi.mocked(maskAccessSecrets);
@@ -119,6 +132,8 @@ describe("spawn orchestration offline", () => {
         { id: "m", paneId: "fixture", text, createdAt: 1, role: "user", source: "native" },
       ]);
       expect(result.identity).toMatchObject({ agent: "antigravity", model });
+      expect(ctx.ptyManager.spawn).not.toHaveBeenCalled();
+      expect(ctx.paneConfigs.get("fixture").agent).toBe("codex");
       expect(factory).toHaveBeenCalledWith(expect.objectContaining({ model }), expect.anything(), { requireModel: true });
       const instructions = factory.mock.calls[0][0].instructions ?? "";
       expect(instructions.includes("histórico anterior")).toBe(available);

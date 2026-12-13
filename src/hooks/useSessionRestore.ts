@@ -1,6 +1,8 @@
 import React from "react";
 import { deterministicRestore, SessionSnapshot } from "../lib/session-restore";
 import { usePanesStore } from "../stores/panes-store";
+import { useAgentsStore } from "../stores/agents-store";
+import { startBackgroundAgents } from "../components/agents/background-agents";
 
 /**
  * Hook that auto-restores a session snapshot on startup.
@@ -17,38 +19,36 @@ export function useSessionRestore(
   const [restoring, setRestoring] = React.useState(false);
   const [restored, setRestored] = React.useState(false);
   const restoredRef = React.useRef<Set<string>>(new Set());
+  const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    if (!workspace) return;
-    if (restoredRef.current.has(workspace)) return;
+    if (ready) return startBackgroundAgents();
+  }, [ready]);
 
-    const timer = setTimeout(async () => {
+  React.useEffect(() => {
+    let cancelled = false;
+    const restore = async () => {
+      if (!workspace || restoredRef.current.has(workspace) || cancelled) return;
       // Condition: no live panes
       const currentPanes = usePanesStore.getState().panes;
       if (currentPanes.length > 0) return;
 
-      // Condition: autoRestore not disabled
-      try {
-        const cfg = await (window as any).codeBrainApp?.appConfig?.get?.();
-        if (cfg?.autoRestore === false) return;
-      } catch { /* default to true */ }
-
-      // Condition: snapshot exists
       const result = await (window as any).codeBrainApp?.session?.loadSnapshot(workspace);
-      if (!result?.ok || !result.snapshot?.panes?.length) return;
+      if (cancelled || !result?.ok || !result.snapshot?.panes?.length) return;
 
       restoredRef.current.add(workspace);
       setRestoring(true);
 
       try {
         const snapshot: SessionSnapshot = result.snapshot;
-        const restoreResult = await deterministicRestore(snapshot, addPane);
+        const saved = new Set(useAgentsStore.getState().agents.flatMap(agent => agent.conversations?.map(chat => chat.paneId) ?? []));
+        const restoreResult = await deterministicRestore({ ...snapshot, panes: snapshot.panes.filter(pane => !saved.has(pane.id)) }, addPane);
 
         if (restoreResult.restored > 0) {
           setRestored(true);
           // Set active pane to the first one (usually orchestrator)
           const panes = usePanesStore.getState().panes;
-          if (panes.length > 0) {
+          if (panes.length > 0 && !usePanesStore.getState().activePaneId) {
             usePanesStore.getState().setActive(panes[0].id);
           }
           window.codeBrainApp?.notify?.(
@@ -62,9 +62,22 @@ export function useSessionRestore(
       } finally {
         setRestoring(false);
       }
+    };
+    const timer = setTimeout(async () => {
+      if (!window.codeBrainApp?.pty?.spawn) return;
+      const cfg = await window.codeBrainApp.appConfig?.get?.().catch(() => undefined);
+      if (cancelled || cfg?.autoRestore === false) return;
+      if (!useAgentsStore.getState().loaded) await useAgentsStore.getState().load();
+      try {
+        await restore();
+      } catch {
+        setRestoring(false);
+      } finally {
+        if (!cancelled) setReady(true);
+      }
     }, 2000);
 
-    return () => clearTimeout(timer);
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [workspace, addPane]);
 
   return { restoring, restored };

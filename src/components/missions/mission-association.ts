@@ -22,6 +22,7 @@ const workspaceKey = (value: string): string => {
 export function ingestMissionPane(info: MissionPaneInfo): void {
   const panes = usePanesStore.getState() as {
     panes: any[];
+    activePaneId?: string | null;
     addPane: (config: unknown) => unknown;
     updatePane: (id: string, patch: unknown) => void;
     updatePaneMission: (id: string, missionId: string) => void;
@@ -70,7 +71,7 @@ export function ingestMissionPane(info: MissionPaneInfo): void {
   // missionId no objeto; addPane sozinho retorna cedo e perde a reconciliação.
   const targetMission = mission?.id;
   delete config.missionId;
-  if (!existing) panes.addPane({ ...config, background: isOpeningSavedAgent(info.paneId), ...(targetMission ? { missionId: targetMission } : {}) });
+  if (!existing) panes.addPane({ ...config, background: Boolean(panes.activePaneId || info.parentPaneId || isOpeningSavedAgent(info.paneId)), ...(targetMission ? { missionId: targetMission } : {}) });
   panes.updatePane(info.paneId, config);
   if (targetMission && existing?.missionId !== targetMission) panes.updatePaneMission(info.paneId, targetMission);
 }

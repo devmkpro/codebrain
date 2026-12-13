@@ -37,7 +37,7 @@ export async function deterministicRestore(snapshot: SessionSnapshot, addPane: (
       const config = nativeResumeConfig(pane, snapshot.workspacePath);
       const response = await pty.spawn(config);
       if (!response?.ok || !response.paneId) throw new Error(response?.error ?? "O harness recusou a retomada.");
-      addPane({ ...config, id: response.paneId, externallySpawned: true });
+      addPane({ ...config, id: response.paneId, externallySpawned: true, background: true });
       live.push({ ...config, paneId: response.paneId });
       result.restored++;
     } catch (err) {

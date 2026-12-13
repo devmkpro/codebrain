@@ -22,6 +22,9 @@ export interface PtyConfig {
   accountLabel?: string;
   paneId?: string;
   restoreAgentId?: string;
+  backgroundAgentId?: string;
+  deferCodexStart?: boolean;
+  effort?: "low" | "medium" | "high";
   activityId?: string;
   agent: string;
   cwd?: string;
@@ -503,6 +506,7 @@ export interface CodebrainApp {
   pty: {
     spawn: (config: PtyConfig) => Promise<{
       ok: boolean;
+      deferred?: boolean;
       paneId?: string;
       agent?: string;
       providerId?: string;

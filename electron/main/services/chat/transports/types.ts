@@ -28,6 +28,8 @@ export interface TransportStartOptions {
   agent: string;
   cwd: string;
   model?: string | null;
+  effort?: "low" | "medium" | "high";
+  deferCodexStart?: boolean;
   /** A troca de runtime ACP só conclui após aplicar o modelo solicitado. */
   requireModel?: boolean;
   /** Instruções do Codebrain e do agente (prompt de sistema). */

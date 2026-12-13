@@ -112,6 +112,7 @@ export function normalizeStoredAgent(raw: Record<string, unknown>, now: number):
     providerId: typeof raw.providerId === "string" ? raw.providerId : null,
     model: typeof raw.model === "string" ? raw.model : null,
     backupModels: normalizeBackups(raw.backupModels),
+    effort: raw.effort === "low" || raw.effort === "medium" || raw.effort === "high" ? raw.effort : null,
     workspacePath: typeof raw.workspacePath === "string" ? raw.workspacePath : null,
     section: typeof raw.section === "string" ? raw.section : null,
     folderAccess: normalizeFolderAccess(raw.folderAccess),
@@ -156,6 +157,10 @@ export function validateAgentFields(input: AgentPatch, creating: boolean): { pat
   if (input.cli !== undefined) {
     if (typeof input.cli !== "string" || (!/^[a-z0-9][a-z0-9._-]{0,40}$/i.test(input.cli) && !isCustomAcpId(input.cli))) return fail("O CLI escolhido é inválido.");
     patch.cli = input.cli;
+  }
+  if (input.effort !== undefined) {
+    if (input.effort !== null && input.effort !== "low" && input.effort !== "medium" && input.effort !== "high") return fail("Esforço inválido.");
+    patch.effort = input.effort;
   }
   for (const key of ["providerId", "model", "section", "templateId"] as const) {
     const value = input[key];

@@ -26,6 +26,21 @@ export interface CodexTransportDeps {
 
 const LOGIN_OPTIONS = ["Sign in with ChatGPT", "Use an API key"];
 
+let openings = 0;
+const pendingOpens: Array<() => void> = [];
+
+async function openInSequence<T>(open: () => Promise<T>): Promise<T> {
+  if (openings >= 2) await new Promise<void>(resolve => pendingOpens.push(resolve));
+  else openings++;
+  try {
+    return await open();
+  } finally {
+    const next = pendingOpens.shift();
+    if (next) next();
+    else openings--;
+  }
+}
+
 export class CodexAppServerTransport implements ChatTransport {
   readonly kind = "codex-app-server" as const;
   readonly agent: string;
@@ -53,6 +68,9 @@ export class CodexAppServerTransport implements ChatTransport {
   private turnStartTotals: CodexTokenTotals | null = null;
   private loginId: string | null = null;
   private disposed = false;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  private awaitingLogin = false;
+  private interruptVersion = 0;
   private starting: Promise<{ sessionId: string | null }> | null = null;
   private readonly policy;
   private model: string | null | undefined;
@@ -68,7 +86,7 @@ export class CodexAppServerTransport implements ChatTransport {
   }
 
   get sessionId(): string | null {
-    return this.threadId;
+    return this.threadId ?? (this.options.deferCodexStart ? this.options.resumeSessionId ?? null : null);
   }
 
   async setModel(model: string): Promise<void> {
@@ -97,7 +115,12 @@ export class CodexAppServerTransport implements ChatTransport {
       this.resolved.add(event.id);
       this.approvals.delete(event.id);
     }
-    if (event.type === "login-completed") this.loginId = null;
+    if (event.type === "login-required") this.awaitingLogin = true;
+    if (event.type === "login-completed") {
+      this.loginId = null;
+      this.awaitingLogin = false;
+    }
+    if (event.type === "turn-completed" || event.type === "login-completed") this.scheduleIdleRelease();
     this.hub.emit(event);
   }
 
@@ -106,7 +129,43 @@ export class CodexAppServerTransport implements ChatTransport {
   }
 
   start(): Promise<{ sessionId: string | null }> {
-    this.starting ??= this.open();
+    if (this.options.deferCodexStart && !this.starting) return Promise.resolve({ sessionId: this.sessionId });
+    return this.connect();
+  }
+
+  private scheduleIdleRelease(): void {
+    clearTimeout(this.idleTimer);
+    if (this.disposed || this.awaitingLogin || !this.threadId || this.busy) return;
+    this.idleTimer = setTimeout(() => {
+      if (this.disposed || this.busy || this.awaitingLogin || this.approvals.size || !this.threadId) return;
+      this.disconnect();
+    }, 120_000);
+    this.idleTimer.unref?.();
+  }
+
+  private disconnect(): void {
+    clearTimeout(this.idleTimer);
+    const proc = this.process;
+    this.process = null;
+    this.peer?.close();
+    this.peer = null;
+    this.starting = null;
+    if (proc?.shutdown) proc.shutdown();
+    else proc?.kill();
+  }
+
+  private connect(): Promise<{ sessionId: string | null }> {
+    if (this.disposed) return Promise.reject(new Error("Conversa encerrada."));
+    this.starting ??= openInSequence(() => {
+      if (this.disposed) throw new Error("Conversa encerrada.");
+      return this.open();
+    }).then(result => {
+      this.scheduleIdleRelease();
+      return result;
+    }).catch(error => {
+      this.disconnect();
+      throw error;
+    });
     return this.starting;
   }
 
@@ -150,12 +209,12 @@ export class CodexAppServerTransport implements ChatTransport {
     this.process = proc;
     const peer = new JsonRpcPeer(proc.streams, {
       jsonrpcField: true,
-      onNotification: (method, params) => this.onNotification(method, params),
+      onNotification: (method, params) => { if (this.process === proc) this.onNotification(method, params); },
       onRequest: (request) => this.onRequest(request.method, String(request.id), request.params),
     });
     this.peer = peer;
     proc.streams.onClose((code) => {
-      if (this.disposed) return;
+      if (this.disposed || this.process !== proc) return;
       if (this.turnId || this.turnPending) this.emit({ type: "turn-completed", turnId: this.turnId ?? "", status: "failed", error: "O Codex encerrou durante o turno." });
       this.cancelApprovals();
       this.emit({ type: "exit", code });
@@ -165,7 +224,8 @@ export class CodexAppServerTransport implements ChatTransport {
       await peer.request("initialize", { clientInfo: { name: "codebrain", title: "Codebrain", version: this.deps.clientVersion ?? "0.0.0" }, capabilities: { experimentalApi: true } }, timeout);
       peer.notify("initialized");
       await this.checkAccount();
-      const resumeId = this.options.resumeSessionId;
+      const waking = this.threadId !== null;
+      const resumeId = this.threadId ?? this.options.resumeSessionId;
       let thread: Record<string, unknown> | undefined;
       let resumed = false;
       if (resumeId) {
@@ -174,18 +234,21 @@ export class CodexAppServerTransport implements ChatTransport {
           thread = isRecord(result?.thread) ? result.thread : undefined;
           resumed = Boolean(thread);
         } catch (error) {
+          if (waking) throw error;
           this.emit({ type: "warning", message: `Não foi possível retomar a conversa anterior: ${errorText(error)}` });
         }
       }
       if (!thread) {
+        if (waking) throw new Error("O Codex não retomou a conversa.");
         const result = await peer.request<Record<string, unknown>>("thread/start", this.threadParams(), timeout);
         thread = isRecord(result?.thread) ? result.thread : undefined;
       }
       const id = thread ? str(thread.id) : undefined;
+      if (waking && id !== resumeId) throw new Error("O identificador da conversa mudou.");
       if (!id) throw new Error("O Codex não abriu a conversa.");
       this.threadId = id;
       this.emit({ type: "session", sessionId: id, ...(resumed ? { resumed } : {}) });
-      if (resumed && thread) this.replay(thread);
+      if (resumed && thread && !waking) this.replay(thread);
       return { sessionId: id };
     } catch (error) {
       const detail = proc.stderrTail().trim().split(/\r?\n/).pop() ?? "";
@@ -262,11 +325,17 @@ export class CodexAppServerTransport implements ChatTransport {
   }
 
   async send(input: TransportSendInput): Promise<void> {
-    await this.start();
-    if (!this.peer || !this.threadId) throw new Error("O Codex não está pronto.");
     if (this.busy) throw new Error("O Codex ainda está respondendo. A mensagem espera na fila.");
+    clearTimeout(this.idleTimer);
+    const version = this.interruptVersion;
     this.turnPending = true;
     try {
+      await this.connect();
+      if (version !== this.interruptVersion) {
+        this.emit({ type: "turn-completed", status: "interrupted", turnId: input.messageId });
+        return;
+      }
+      if (!this.peer || !this.threadId || this.disposed) throw new Error("O Codex não está pronto.");
       const result = await this.peer.request<Record<string, unknown>>("turn/start", {
         threadId: this.threadId,
         clientUserMessageId: input.messageId,
@@ -274,6 +343,7 @@ export class CodexAppServerTransport implements ChatTransport {
         cwd: this.options.cwd,
         approvalPolicy: this.policy.approvalPolicy,
         sandboxPolicy: this.policy.sandboxPolicy,
+        ...(this.options.effort ? { effort: this.options.effort } : {}),
         ...(this.model ? { model: this.model } : {}),
       }, 60_000);
       const turn = isRecord(result?.turn) ? result.turn : undefined;
@@ -281,6 +351,7 @@ export class CodexAppServerTransport implements ChatTransport {
       if (turnId && this.turnPending && !this.turnId) this.turnId = turnId;
     } catch (error) {
       this.turnPending = false;
+      this.scheduleIdleRelease();
       const message = errorText(error);
       if (isAuthError(message)) this.emit({ type: "login-required", reason: "expired", options: LOGIN_OPTIONS, acceptsApiKey: true });
       throw new Error(message);
@@ -294,6 +365,7 @@ export class CodexAppServerTransport implements ChatTransport {
   }
 
   async interrupt(): Promise<void> {
+    this.interruptVersion++;
     if (!this.peer || !this.threadId) return;
     const turnId = this.turnId;
     this.cancelApprovals();
@@ -303,7 +375,7 @@ export class CodexAppServerTransport implements ChatTransport {
 
   /** C4 pelo protocolo: ChatGPT abre o link do próprio Codex; a chave vai por account/login/start. */
   async loginAction(action: ChatLoginAction): Promise<TransportActionResult> {
-    await this.start().catch(() => undefined);
+    await this.connect().catch(() => undefined);
     const peer = this.peer;
     if (!peer || peer.isClosed) return { ok: false, error: "O Codex não está aberto." };
     try {
@@ -341,8 +413,7 @@ export class CodexAppServerTransport implements ChatTransport {
     if (this.disposed) return;
     this.disposed = true;
     this.cancelApprovals();
-    this.peer?.close();
-    this.process?.kill();
+    this.disconnect();
     this.hub.clear();
   }
 }

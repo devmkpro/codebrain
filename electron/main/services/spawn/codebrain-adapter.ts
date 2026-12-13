@@ -12,7 +12,9 @@ import {
   preferredCatalogInstall,
   redactCatalogText,
   registrySkillDirectory,
-  scanCatalog,
+  catalogSteps,
+  getCatalogRevision,
+  type CatalogInstall,
   type CatalogItem,
 } from "../catalog";
 import { getHarness } from "./cli-registry";
@@ -91,11 +93,34 @@ function writeNewOrSame(file: string, text: string): void {
   }
 }
 
-/** Filtra antes de copiar/gerar índices. Nenhum script é executado e nenhuma permissão é alterada. */
+export async function prepareCodebrainAdapterAsync(input: CodebrainAdapterInput): Promise<CodebrainAdapterResult> {
+  let revision = getCatalogRevision();
+  let steps = adapterSteps(input);
+  let deadline = performance.now() + 6;
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (performance.now() < deadline) continue;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    if (revision !== getCatalogRevision()) {
+      revision = getCatalogRevision();
+      steps = adapterSteps(input);
+    }
+    deadline = performance.now() + 6;
+  }
+}
+
 export function prepareCodebrainAdapter(input: CodebrainAdapterInput): CodebrainAdapterResult {
+  const steps = adapterSteps(input);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+function* adapterSteps(input: CodebrainAdapterInput): Generator<void, CodebrainAdapterResult> {
   const workspace = input.workspacePath || input.cwd;
   const harness = getHarness(input.agent === "gemini-cli" ? "gemini" : input.agent);
-  const catalog = scanCatalog(workspace).filter(item => !item.disabled);
+  const catalog = (yield* catalogSteps(workspace)).filter(item => !item.disabled);
   const selectedAgent = input.agentName ? catalog.find(item => item.kind === "agent" && item.name === input.agentName) : undefined;
   if (input.agentName && !selectedAgent) throw new Error(`Agente ${JSON.stringify(input.agentName)} ausente ou desativado.`);
   const agentSkills = selectedAgent?.allowedSkills;
@@ -105,15 +130,21 @@ export function prepareCodebrainAdapter(input: CodebrainAdapterInput): Codebrain
   const copied: string[] = [];
   const safeId = input.paneId.replace(/[^\w.-]/g, "-");
   if (!safeId || safeId === "." || safeId === "..") throw new Error("paneId inválido para o adapter");
+  const shouldEagerCopy = input.allowedSkills !== undefined || Boolean(selectedAgent);
+  const selected = selectedAgent && !skills.some(skill => skill.name === selectedAgent.name) ? [...skills, selectedAgent] : skills;
+  const entries: { item: CatalogItem; install: CatalogInstall }[] = [];
+  for (const item of selected) {
+    const install = preferredCatalogInstall(item, workspace);
+    if (catalogInstructions(install) === null) warnings.push(`${item.kind} ${item.name}: entrypoint ausente ou inválido`);
+    else entries.push({ item, install });
+    yield;
+  }
   const adapterDir = path.join(input.cwd, ".codebrain", "adapters", `${safeId}-${randomUUID()}`);
   // Uma pasta .codebrain ligada a outro lugar não é um destino de exportação.
   ensurePortableDirectory(input.cwd, path.relative(input.cwd, adapterDir));
   const items: { kind: string; name: string; description: string; origin: string; sourcePath: string; sourceEntrypoint?: string; entrypoint: string; resources: string[]; nativePath?: string }[] = [];
   const nativeDir = harness?.verified && harness.capabilities.skills ? registrySkillDirectory(harness.id, input.cwd, input.env, true) : null;
-  const shouldEagerCopy = input.allowedSkills !== undefined || Boolean(selectedAgent);
-  const stage = (item: CatalogItem) => {
-    const install = preferredCatalogInstall(item, workspace);
-    if (catalogInstructions(install) === null) { warnings.push(`${item.kind} ${item.name}: entrypoint ausente ou inválido`); return; }
+  for (const { item, install } of entries) {
     if (shouldEagerCopy) {
       const destination = copyCatalogInstall(item, install, path.join(adapterDir, item.kind === "skill" ? "skills" : "agents"));
       if (!destination) throw new Error(`Bundle de adapter já existe: ${item.name}`);
@@ -128,9 +159,7 @@ export function prepareCodebrainAdapter(input: CodebrainAdapterInput): Codebrain
       const entrypoint = install.entrypoint && install.sourceRoot ? path.join(install.sourceRoot, install.entrypoint) : path.join(install.path, "SKILL.md");
       items.push({ kind: item.kind, name: item.name, description: item.description, origin: install.cli, sourcePath: install.path, sourceEntrypoint: install.entrypoint, entrypoint, resources: install.resources ?? [] });
     }
-  };
-  for (const skill of skills) stage(skill);
-  if (selectedAgent && !skills.some(s => s.name === selectedAgent.name)) stage(selectedAgent);
+  }
   const documents = discoverCodebrainContext(workspace).flatMap(document => {
     if (fs.statSync(document.path).size > 256_000) { warnings.push(`${document.kind}: documento grande mantido fora do contexto`); return []; }
     const relative = path.relative(path.join(document.origin === "global" ? os.homedir() : workspace, ".codebrain"), document.path);

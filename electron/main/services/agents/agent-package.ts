@@ -16,6 +16,7 @@ export function exportAgentPackage(agent: Agent): string {
     name: agent.name, title: agent.title, description: agent.description,
     instructions: agent.instructions, avatar: agent.avatar, cli: agent.cli,
     providerId: agent.providerId, model: agent.model, backupModels: agent.backupModels,
+    effort: agent.effort,
     skills: agent.skills,
   };
   return JSON.stringify({ kind: AGENT_PACKAGE_KIND, version: 1, agent: portable } satisfies AgentPackage, null, 2);
@@ -32,7 +33,7 @@ export function parseAgentPackage(text: string): AgentCreateInput {
   }
   const raw = pkg.agent as Record<string, unknown>;
   // Whitelist: imported JSON cannot grant folder, host, or project access.
-  const input = Object.fromEntries(["name", "title", "description", "instructions", "avatar", "cli", "providerId", "model", "backupModels", "skills"]
+  const input = Object.fromEntries(["name", "title", "description", "instructions", "avatar", "cli", "providerId", "model", "backupModels", "skills", "effort"]
     .filter((key) => Object.prototype.hasOwnProperty.call(raw, key)).map((key) => [key, raw[key]])) as AgentCreateInput;
   const validated = validateAgentFields(input, true);
   if (validated.error) throw new Error(validated.error);

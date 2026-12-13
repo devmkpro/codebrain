@@ -16,7 +16,7 @@ import { applyFolderAccess, mergeClaudeSettingsArg, type FolderAccessPolicy, typ
 import { prepareGenericHarness } from "./spawn/harness-spawn";
 import { accountEnv, getAccount } from "./accounts";
 import { installedSkillNames } from "./catalog";
-import { attachCodebrainContext, prepareCodebrainAdapter, writeSharedCodebrainGuide, type CodebrainAdapterResult } from "./spawn/codebrain-adapter";
+import { attachCodebrainContext, prepareCodebrainAdapterAsync, writeSharedCodebrainGuide, type CodebrainAdapterResult } from "./spawn/codebrain-adapter";
 import { externalMcpOverrides, mergeMcpFile, readExternalMcpServers } from "./external-mcp";
 import { briefSummary, createSpawnBrief, shellMetadata, type SpawnBrief, type ShellMetadata } from "./spawn/spawn-metadata";
 import { ensureClaudeWorkspaceSettings } from "./claude-metadata";
@@ -78,6 +78,7 @@ export interface SpawnPaneConfig {
   initialPrompt?: string;
   /** C1.6: "pty" força o terminal; sem valor, CLIs com protocolo usam o transporte estruturado. */
   transport?: "pty";
+  deferCodexStart?: boolean;
   /** Retain the original task without sending (harness installs its contract first). */
   spawnBrief?: string;
   /** Squad workers list — injected into orchestrator system prompt */
@@ -222,10 +223,10 @@ export async function spawnPaneInternal(ctx: AppContext, config: SpawnPaneConfig
 
 const launchContexts = new WeakMap<AppContext, Map<string, string>>();
 
-export async function prepareRuntimeChange(ctx: AppContext, paneId: string, target: Pick<SpawnPaneConfig, "agent" | "providerId" | "model">, history: readonly ChatMessage[]) {
+export async function prepareRuntimeChange(ctx: AppContext, paneId: string, target: Pick<SpawnPaneConfig, "agent" | "providerId" | "model">, history: readonly ChatMessage[], agentContext?: string) {
   const current = ctx.paneConfigs.get(paneId);
   if (!current) throw new Error("A conversa foi encerrada.");
-  const originalContext = launchContexts.get(ctx)?.get(paneId);
+  const originalContext = launchContexts.get(ctx)?.get(paneId) ?? agentContext;
   const recent = history.filter(message => !message.thinking && message.status !== "queued" && (message.role === "user" || message.role === "agent"));
   let sessionContext: string | undefined;
   try {
@@ -246,6 +247,7 @@ export async function prepareRuntimeChange(ctx: AppContext, paneId: string, targ
     uiMissionId: current.uiMissionId,
     operationalMissionId: current.missionId,
     parentPaneId: current.parentPaneId,
+    effort: current.effort,
     role: current.role,
     label: current.label,
     allowedSkills: current.allowedSkills,
@@ -271,7 +273,7 @@ async function spawnPaneOnce(
   // C1.6: pedido original, para o "Tentar de novo" quando o protocolo não abrir.
   const requestedConfig = config;
   try {
-    if (config.paneId && ctx.ptyManager.hasPane?.(config.paneId)) {
+    if (!prepare && config.paneId && ctx.ptyManager.hasPane?.(config.paneId)) {
       const existing = ctx.paneConfigs.get(config.paneId);
       if (existing) return { ok: true, paneId: config.paneId, agent: existing.agent, cwd: existing.cwd, workspacePath: existing.workspacePath, providerId: existing.providerId, model: existing.model };
     }
@@ -279,11 +281,7 @@ async function spawnPaneOnce(
       ? { provider: config.agent!, id: config.claudeSessionId, confidence: "high" as const, capturedAt: Date.now(), source: "legacy-explicit-id" } : undefined);
     if (requestedSession && requestedSession.confidence !== "high") throw new Error("O ID desta conversa ainda não foi confirmado; informe o ID nativo para retomar.");
     if (requestedSession && (config.initialPrompt || config.sessionContext)) throw new Error("Retomar não pode reenviar um prompt inicial. Envie uma nova mensagem após a retomada.");
-    if (config.agent !== "shell") {
-      if (!ctx.cliDetector?.getAll?.()) {
-        await ctx.cliDetector?.getAllAsync?.();
-      }
-    }
+    if (config.agent !== "shell") await ctx.cliDetector?.getAllAsync?.();
     const parent = config.parentPaneId ? ctx.paneConfigs.get(config.parentPaneId) : undefined;
     let parentActor: any;
     if (config.parentPaneId && !parent) {
@@ -410,7 +408,7 @@ async function spawnPaneOnce(
     // do host Codebrain, sem copiar configurações de conta ou inventar flags.
     let adapter: CodebrainAdapterResult | undefined;
     if (agent !== "shell") {
-      adapter = prepareCodebrainAdapter({ cwd, workspacePath, paneId, agent, agentName: config.agentName, allowedSkills: config.allowedSkills, env: { ...process.env, ...env } });
+      adapter = await prepareCodebrainAdapterAsync({ cwd, workspacePath, paneId, agent, agentName: config.agentName, allowedSkills: config.allowedSkills, env: { ...process.env, ...env } });
       if (config.allowedSkills !== undefined || config.agentName) {
         config = { ...config, allowedSkills: adapter.allowedSkills };
       }
@@ -1259,7 +1257,7 @@ async function spawnPaneOnce(
 
     // Persist before opening a process. A full/read-only disk must not leave
     // an opened PTY reported as a failed spawn with its identity unregistered.
-    if (nativeSession) nativeSession = ctx.nativeSessions.save({
+    if (!prepare && nativeSession) nativeSession = ctx.nativeSessions.save({
       id: paneId, agent, cwd: cwd!, workspacePath: workspacePath!,
       providerId: providerId ?? undefined, model, role: config.role,
       accountId: paneAccount?.id, accountLabel, permissionMode: config.permissionMode,
@@ -1315,7 +1313,9 @@ async function spawnPaneOnce(
     const structuredInput: StructuredSpawnInput = {
       config: { ...ptyConfig, paneId },
       agent, cwd: cwd!, env, args, model,
+      effort: config.effort,
       ...(customAcp ? { customAcp: { command: customAcp.command, args: customAcp.args } } : {}),
+      deferCodexStart: config.deferCodexStart === true && !config.initialPrompt,
       instructions: [PROTECTED_ENV_INSTRUCTIONS, transportInstructions ?? adapter?.codebrainContext, prepare && !transportInstructions ? config.sessionContext : undefined].filter(Boolean).join("\n\n"),
       folderAccess: folderAccess.policy,
       mcpUrl: ctx.mcpServerInfo?.streamableHttpUrl,

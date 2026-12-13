@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { attachCodebrainContext, discoverCodebrainContext, prepareCodebrainAdapter, writeSharedCodebrainGuide } from "./codebrain-adapter";
+import { attachCodebrainContext, discoverCodebrainContext, prepareCodebrainAdapter, prepareCodebrainAdapterAsync, writeSharedCodebrainGuide } from "./codebrain-adapter";
 import { catalogInstructions, copyCatalogTo, getAgentInstructions, preferredCatalogInstall, scanCatalog, setCatalogMeta } from "../catalog";
 import { CLI_REGISTRY } from "./cli-registry";
 
@@ -51,6 +51,17 @@ afterEach(() => {
 });
 
 describe("Codebrain host discovery and portability", () => {
+  it("preserves the same authorized lazy catalog when preparing a background pane", async () => {
+    const input = { cwd: workspace, agent: "codex", paneId: "bg" };
+    setCatalogMeta({ kind: "skill", name: "beta", disabled: true });
+    const background = await prepareCodebrainAdapterAsync(input);
+    const direct = prepareCodebrainAdapter({ ...input, paneId: "fg" });
+    expect(background.allowedSkills).toContain("alpha");
+    expect(background.allowedSkills).not.toContain("beta");
+    expect(background.allowedSkills).toEqual(direct.allowedSkills);
+    expect(background.codebrainCatalogPath).not.toBe(direct.codebrainCatalogPath);
+    expect(background.copied).toEqual([]);
+  });
   it("records manifest entrypoints, origins and all safe resources", () => {
     const item = scanCatalog(workspace).find(item => item.name === "alpha")!;
     const install = preferredCatalogInstall(item, workspace);

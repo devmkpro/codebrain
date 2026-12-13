@@ -2,7 +2,7 @@ export interface TeamSection { id: string; name: string; parentId: string | null
 export interface TeamLayout { revision: number; sections: TeamSection[]; agentAssignments: Record<string, string>; agentOrder: string[] }
 export type TeamAction =
   | { type: "create"; name: string; parentId: string | null }
-  | { type: "create-with-agents"; name: string; agentIds: string[] }
+  | { type: "create-with-agents"; name: string; agentIds: string[]; parentId?: string | null }
   | { type: "rename"; id: string; name: string }
   | { type: "move"; id: string; parentId: string | null; beforeId: string | null }
   | { type: "remove"; id: string }

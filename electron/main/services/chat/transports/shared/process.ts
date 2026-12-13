@@ -6,6 +6,7 @@ import { resolveSpawnTarget } from "./spawn-target";
 export interface SpawnedProcess {
   streams: JsonRpcStreams;
   kill(): void;
+  shutdown?(): void;
   pid?: number;
   /** Fim do stderr, para explicar uma falha ao iniciar. */
   stderrTail(): string;
@@ -28,6 +29,16 @@ function spawnResolved(command: string, args: string[], options: Parameters<Proc
   child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4_000); });
   return {
     streams: childStreams(child),
+    shutdown: () => {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      child.stdin.on("error", () => {});
+      child.stdin.end();
+      const timer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill();
+      }, 3000);
+      timer.unref();
+      child.once("exit", () => clearTimeout(timer));
+    },
     kill: () => { try { child.kill(); } catch { /* já terminou */ } },
     pid: child.pid,
     stderrTail: () => stderr.replace(/\x1b\[[0-9;]*m/g, ""),

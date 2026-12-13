@@ -89,8 +89,14 @@ interface CatalogCacheEntry {
   expiresAt: number;
 }
 let catalogCache: CatalogCacheEntry | null = null;
+let catalogRevision = 0;
+
+export function getCatalogRevision(): number {
+  return catalogRevision;
+}
 
 export function invalidateCatalogCache(): void {
+  catalogRevision++;
   catalogCache = null;
 }
 
@@ -284,7 +290,8 @@ function entryResources(root: string, entrypoint: string | undefined, bundle: bo
 
 function safeRead(file: string): string | null {
   try {
-    if (fs.statSync(file).size > 256_000 || !fs.statSync(file).isFile()) return null;
+    const stat = fs.statSync(file);
+    if (stat.size > 256_000 || !stat.isFile()) return null;
     return fs.readFileSync(file, "utf-8");
   } catch {
     return null;
@@ -326,40 +333,40 @@ function readSkillDir(entryPath: string, entry: string): FoundEntry | null {
   }
 }
 
-function readSkillsDir(dir: string): FoundEntry[] {
+function* readSkillsDir(dir: string): Generator<FoundEntry> {
   let names: string[];
   try {
     names = fs.readdirSync(dir);
   } catch {
-    return [];
+    return;
   }
-  const found: FoundEntry[] = [];
   for (const entry of names) {
     if (!isPortablePath(entry)) continue;
     const entryPath = path.join(dir, entry);
+    let stat: fs.Stats;
     try {
-      if (fs.lstatSync(entryPath).isSymbolicLink()) continue;
+      stat = fs.lstatSync(entryPath);
+      if (stat.isSymbolicLink()) continue;
     } catch {
       continue;
     }
-    if (isDirectory(entryPath)) {
+    if (stat.isDirectory()) {
       const skill = readSkillDir(entryPath, entry);
-      if (skill) found.push(skill);
+      if (skill) yield skill;
     } else if (entry.endsWith(".md") && entry.toLowerCase() !== "readme.md") {
       const text = safeRead(entryPath);
       if (text === null) continue;
       const { data } = parseFrontmatter(text);
-      found.push({
+      yield {
         name: data.name || entry.slice(0, -3),
         description: redactCatalogText(data.description ?? ""),
         path: entryPath,
         sourceRoot: dir,
         entrypoint: entry,
         resources: entryResources(dir, entry, false),
-      });
+      };
     }
   }
-  return found;
 }
 
 function readAgentsDir(dir: string): (FoundEntry & { body: string })[] {
@@ -465,6 +472,16 @@ export function scanCatalog(
   workspace?: string | null,
   extraSources: readonly SkillSource[] = []
 ): CatalogItem[] {
+  const scan = catalogSteps(workspace, extraSources);
+  let step = scan.next();
+  while (!step.done) step = scan.next();
+  return step.value;
+}
+
+export function* catalogSteps(
+  workspace?: string | null,
+  extraSources: readonly SkillSource[] = []
+): Generator<void, CatalogItem[]> {
   const normWorkspace = workspace ? path.resolve(workspace) : null;
   if (extraSources.length === 0 && catalogCache && catalogCache.workspace === normWorkspace && Date.now() < catalogCache.expiresAt) {
     return catalogCache.items;
@@ -497,9 +514,13 @@ export function scanCatalog(
   };
 
   for (const { cli, dir } of skillSources(workspace, extraSources)) {
-    for (const skill of readSkillsDir(dir)) merge("skill", cli, skill);
+    for (const skill of readSkillsDir(dir)) {
+      merge("skill", cli, skill);
+      yield;
+    }
   }
   for (const dir of agentDirs(workspace)) {
+    yield;
     for (const agent of readAgentsDir(dir)) merge("agent", dir.includes(`${path.sep}.codebrain${path.sep}`) ? "codebrain" : "claude", agent);
   }
   const result = [...items.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -538,7 +559,8 @@ export function getAgentInstructions(name: string, workspace?: string | null): s
 }
 
 export function installedSkillNames(configDir: string, cwd?: string | null): string[] {
-  const names = new Set(readSkillsDir(path.join(configDir, "skills")).map((skill) => skill.name));
+  const names = new Set<string>();
+  for (const skill of readSkillsDir(path.join(configDir, "skills"))) names.add(skill.name);
   if (cwd)
     for (const skill of readSkillsDir(path.join(cwd, ".claude", "skills"))) names.add(skill.name);
   return [...names];

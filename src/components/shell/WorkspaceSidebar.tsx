@@ -23,7 +23,8 @@ import { openAgent, type OpenAgentResult } from "../agents/agent-launch";
 import { ProjectPicker } from "../projects";
 import { useAgents, useAgentsUi } from "../agents/use-agents";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
-import { ProjectSectionMenu, TeamContextMenu } from "./TeamContextMenu";
+import { canMoveTeam, ProjectSectionMenu, TeamContextMenu } from "./TeamContextMenu";
+import { useStartupAgents } from "../agents/background-agents";
 import type { Agent } from "../../types/agents";
 import { useT } from "@/i18n";
 import { groupPanesForRail, modelShortName, paneDisplayName, roleLabel } from "../panes/pane-identity";
@@ -278,14 +279,16 @@ function OfflineAgentRow({ agent, onContext, onContextKey, unread = false }: { a
   const t = useT();
   const opening = useChatViewStore((state) => state.openingAgent?.agentId === agent.id);
   const [error, setError] = React.useState<string | null>(null);
-  const preview = error ?? (agent.title || agent.description || t("sidebar.row.offline"));
+  const phase = useStartupAgents(state => state[agent.id]);
+  const stateLabel = phase ? t(`agents.startup.${phase}`) : t("sidebar.row.offline");
+  const preview = error ?? (phase ? stateLabel : (agent.title || agent.description || stateLabel));
   return (
-    <div className="sidebar-agent-item" data-status="offline" data-agent-id={agent.id} onContextMenu={onContext} onKeyDown={onContextKey}>
+    <div className="sidebar-agent-item" data-status={phase ?? "offline"} data-agent-id={agent.id} onContextMenu={onContext} onKeyDown={onContextKey}>
       <button
         type="button"
         className={`ui-button ui-button-variant-ghost ui-button-size-default agent-row${opening ? " agent-row-active" : ""}`}
         aria-pressed={opening}
-        aria-label={`${t("sidebar.row.label", { name: agent.name, preview: preview.replace(/[.!?…]+$/u, ""), state: t("sidebar.row.offline") })}${unread ? `. ${t("sidebar.menu.unreadLabel")}` : ""}`}
+        aria-label={`${t("sidebar.row.label", { name: agent.name, preview: preview.replace(/[.!?…]+$/u, ""), state: stateLabel })}${unread ? `. ${t("sidebar.menu.unreadLabel")}` : ""}`}
         title={agent.name}
         onClick={() => {
           setError(null);
@@ -318,6 +321,7 @@ function OfflineAgentRow({ agent, onContext, onContextKey, unread = false }: { a
 // ── Seção (SidebarAgentSection + SidebarSectionHeader) ──────────────────────
 
 function SidebarAgentSection({
+  drag,
   id,
   name,
   title,
@@ -336,6 +340,7 @@ function SidebarAgentSection({
   waiting: number;
   collapsed: boolean;
   onToggle: () => void;
+  drag?: React.HTMLAttributes<HTMLButtonElement>;
   onContext?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onContextKey?: (event: React.KeyboardEvent<HTMLButtonElement>) => void;
   children: React.ReactNode;
@@ -348,6 +353,7 @@ function SidebarAgentSection({
         <button
           type="button"
           className="ui-button ui-button-variant-ghost ui-button-size-default sidebar-section-toggle"
+          {...drag}
           aria-expanded={collapsed ? "false" : "true"}
           aria-controls={bodyId}
           onClick={onToggle}
@@ -571,6 +577,9 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
   const onHome = useNavStore((state: any) => state.onHome) as boolean;
   const closePane = useClosePane();
   const [draggingPaneId, setDraggingPaneId] = React.useState<string | null>(null);
+  const [dragTeam, setDragTeam] = React.useState<TeamSection | null>(null);
+  const [dropTarget, setDropTarget] = React.useState<string | null>(null);
+  const [moveFailed, setMoveFailed] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState<Record<string, boolean>>({});
   const [menu, setMenu] = React.useState<{ agent: Agent; x: number; y: number; trigger: HTMLElement } | null>(null);
   const [quickMenu, setQuickMenu] = React.useState<{ pane: PaneLike; x: number; y: number } | null>(null);
@@ -628,12 +637,48 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
     );
   }
 
+  const endDrag = () => { setDragTeam(null); setDropTarget(null); };
+  const destination = (parentId: string | null) => {
+    if (!dragTeam || !layout || !canMoveTeam(layout, dragTeam.id, parentId)) return {};
+    const key = parentId ?? "root";
+    return {
+      "data-folder-target": dropTarget === key ? "over" : "available",
+      onDragOver: (event: React.DragEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = "move";
+        setDropTarget(key);
+      },
+      onDragLeave: (event: React.DragEvent) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null);
+      },
+      onDrop: async (event: React.DragEvent) => {
+        event.preventDefault();
+        event.stopPropagation();
+        endDrag();
+        if (event.dataTransfer.getData("application/x-codebrain-folder") !== dragTeam.id) return;
+        const result = await mutateTeams({ type: "move", id: dragTeam.id, parentId, beforeId: null });
+        setMoveFailed(!result.ok);
+      },
+    };
+  };
   const renderTeam = (section: TeamSection): React.ReactNode => {
     const teamPanes = teamMembers?.paneGroups.get(section.id) ?? [];
     const teamAgents = teamMembers?.agentGroups.get(section.id) ?? [];
     const children = layout?.sections.filter((item) => item.parentId === section.id) ?? [];
     return (
       <SidebarAgentSection key={section.id} id={`team-${section.id}`} name={section.name}
+        drag={{
+          draggable: true,
+          onDragStart: event => {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("application/x-codebrain-folder", section.id);
+            setDragTeam(section);
+            setMoveFailed(false);
+          },
+          onDragEnd: endDrag,
+          ...destination(section.id),
+        }}
         count={teamPanes.length + teamAgents.length} waiting={teamPanes.filter((pane) => rowActivity(pane, states[pane.id]) === "waiting").length}
         onContext={(event) => { event.preventDefault(); event.stopPropagation(); setTeamMenu({ section, x: event.clientX, y: event.clientY, trigger: event.currentTarget }); }}
         onContextKey={(event) => { if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return; event.preventDefault(); event.stopPropagation(); const rect = event.currentTarget.getBoundingClientRect(); setTeamMenu({ section, x: rect.left, y: rect.bottom, trigger: event.currentTarget }); }}
@@ -692,6 +737,8 @@ function SidebarAgents({ states }: { states: Record<string, ChatAgentState> }) {
           </SidebarAgentSection>
         );
       })}
+      {moveFailed && <p role="alert">{t("sidebar.team.failed")}</p>}
+      {dragTeam?.parentId && <div className="cb-folder-root-drop" {...destination(null)}>{t("agents.moveRoot")}</div>}
       {layout?.sections.filter((section) => section.parentId === null).map(renderTeam)}
       {hiddenAgents.length > 0 && <section className="sidebar-section"><button type="button" className="sidebar-section-toggle" aria-expanded={showHidden} onClick={() => setShowHidden(!showHidden)}>{t("sidebar.menu.hidden", { count: hiddenAgents.length })}</button>{showHidden && hiddenAgents.map((agent) => <div className="cb-sidebar-hidden-row" key={agent.id}><span>{agent.name}</span><button type="button" onClick={() => setFlag("hidden", agent.id, false)} aria-label={t("sidebar.menu.showAgent", { name: agent.name })}>{t("sidebar.menu.show")}</button></div>)}</section>}
       {menuError && <p role="alert">{menuError}</p>}
