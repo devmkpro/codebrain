@@ -21,6 +21,7 @@ export interface PickerProvider {
   type?: string;
   models?: string[];
   modelsLoading?: boolean;
+  modelsFailed?: boolean;
   env?: Record<string, string>;
 }
 
@@ -245,7 +246,7 @@ export function ProviderModelPicker({
                 <div className="provider-model-heading">
                   <div className="provider-model-heading-text">
                     <strong>{providerName(railProvider)}</strong>
-                    <span>{t("modelPicker.count", { count: railProvider.models?.length ?? 0 })}</span>
+                    {!railProvider.modelsLoading && !railProvider.modelsFailed && <span>{t("modelPicker.count", { count: railProvider.models?.length ?? 0 })}</span>}
                   </div>
                   <LoginIndicator status={statusFor(railProvider.host)} />
                 </div>
@@ -285,6 +286,7 @@ export function ProviderModelPicker({
                   ) : (
                     <div className="provider-model-empty" role="status">
                       {railProvider.modelsLoading ? t("modelPicker.loadingModels") : term ? t("modelPicker.noMatches") : t("modelPicker.noModels", { name: providerName(railProvider) })}
+                      {railProvider.modelsFailed && <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" onClick={() => onProviderChange?.(railProvider.id)}>{t("modelPicker.retryModels")}</button>}
                     </div>
                   )}
                 </div>

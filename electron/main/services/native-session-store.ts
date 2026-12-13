@@ -7,6 +7,8 @@ import { resumeHarnessId, validateSessionId } from "./spawn/session-resume";
 
 export interface SavedConversationPane {
   id: string;
+  paneIds?: string[];
+  paneCapturedAt?: Record<string, number>;
   agent: string;
   cwd: string;
   workspacePath: string;
@@ -41,8 +43,21 @@ export class NativeSessionStore {
   save(pane: SavedConversationPane): SavedConversationPane {
     validateSessionId(pane.session.id);
     const key = createHash("sha256").update(JSON.stringify([pane.agent, pane.session.scopeKey, pane.session.id])).digest("hex");
+    const target = path.join(this.directory, `${key}.json`);
+    const paneTimes = new Map<string, number>();
+    if (fs.existsSync(target)) {
+      const previous = JSON.parse(fs.readFileSync(target, "utf8")) as SavedConversationPane;
+      if (Array.isArray(previous.paneIds)) {
+        for (const id of previous.paneIds) {
+          if (typeof id === "string") paneTimes.set(id, captureTime(previous, id));
+        }
+      }
+    }
+    paneTimes.set(pane.id, pane.session.capturedAt);
     const saved: SavedConversationPane = {
       id: key, agent: pane.agent, cwd: pane.cwd, workspacePath: pane.workspacePath,
+      paneIds: [...paneTimes.keys()],
+      paneCapturedAt: Object.fromEntries(paneTimes),
       providerId: pane.providerId, model: pane.model, role: pane.role,
       accountId: pane.accountId, accountLabel: pane.accountLabel, permissionMode: pane.permissionMode,
       allowedSkills: pane.allowedSkills?.filter(name => /^[a-zA-Z0-9_.-]+$/.test(name)), agentName: pane.agentName,
@@ -51,13 +66,21 @@ export class NativeSessionStore {
         source: pane.session.source, scopeKey: pane.session.scopeKey, conversationId: key },
     };
     fs.mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    const target = path.join(this.directory, `${key}.json`);
     const temp = `${target}.${randomUUID()}.tmp`;
     try {
       fs.writeFileSync(temp, JSON.stringify(saved), { mode: 0o600, flag: "wx" });
       fs.renameSync(temp, target);
     } finally { if (fs.existsSync(temp)) fs.unlinkSync(temp); }
     return saved;
+  }
+
+  forPane(paneId: string): SavedConversationPane | null {
+    let latest: SavedConversationPane | null = null;
+    for (const { panes: [pane] } of this.list()) {
+      if (!Array.isArray(pane.paneIds) || !pane.paneIds.includes(paneId)) continue;
+      if (!latest || captureTime(pane, paneId) > captureTime(latest, paneId)) latest = pane;
+    }
+    return latest;
   }
 
   list(workspace?: string) {
@@ -86,4 +109,9 @@ export class NativeSessionStore {
   clear(workspace?: string): void {
     for (const row of this.list(workspace)) this.delete(row.id, workspace);
   }
+}
+
+function captureTime(pane: SavedConversationPane, paneId: string): number {
+  const timestamp = pane.paneCapturedAt?.[paneId];
+  return typeof timestamp === "number" && Number.isFinite(timestamp) ? timestamp : pane.session.capturedAt;
 }

@@ -3,23 +3,41 @@ import type { AppContext } from '../context';
 import { listEffectiveCustomAcpAgents, getCustomAcpAgent, saveCustomAcpAgent, deleteCustomAcpAgent, isKiroAcpCommand, type CustomAcpDraft } from '../services/custom-acp-store';
 import { checkCustomAcp } from '../services/custom-acp-check';
 import { AcpTransport } from '../services/chat/transports/acp/acp-transport';
-import { probeKiroCliLogin } from '../services/chat/cli-login';
+import type { StructuredPane } from '../services/chat/structured-pane';
 
 export function registerCustomAcpHandlers(ctx: AppContext): void {
+  const inFlight = new Map<string, Promise<string[]>>();
+  const catalogs = new Map<string, { models: string[]; expires: number }>();
   for (const name of ['list', 'models', 'save', 'delete']) ipcMain.removeHandler(`customAcp:${name}`);
   ipcMain.handle('customAcp:list', async () => listEffectiveCustomAcpAgents(ctx.DATA_DIR, (await ctx.cliDetector.getAllAsync()).kiro?.path));
   ipcMain.handle('customAcp:models', async (_event, input: { id?: string; paneId?: string }): Promise<string[]> => {
     if (typeof input?.id !== 'string' || typeof input?.paneId !== 'string') return [];
     const saved = getCustomAcpAgent(ctx.DATA_DIR, input.id, (await ctx.cliDetector.getAllAsync()).kiro?.path);
-    const pane = ctx.paneConfigs.get(input.paneId);
-    if (!saved || !pane?.cwd || !isKiroAcpCommand(saved.command, saved.args)) return [];
-    if ((await probeKiroCliLogin(saved.command)).state !== 'signed-in') return [];
-    const transport = new AcpTransport({ paneId: input.paneId, agent: saved.id, cwd: pane.cwd, customAcp: saved }, { startTimeoutMs: 15_000 });
-    try {
-      await transport.start();
-      return transport.listModels();
-    } catch { return []; }
-    finally { await transport.dispose(); }
+    if (!saved || !isKiroAcpCommand(saved.command, saved.args)) return [];
+    const live = (ctx.ptyManager.structured?.(input.paneId) as StructuredPane | undefined)?.current;
+    if (live instanceof AcpTransport && live.agent === saved.id && live.listModels().length) return live.listModels();
+
+    const key = JSON.stringify([saved.id, saved.command, saved.args]);
+    const cached = catalogs.get(key);
+    if (cached && cached.expires > Date.now()) return cached.models;
+    const running = inFlight.get(key);
+    if (running) return running;
+    // Like OpenBot, discover from an ACP session without MCP servers or a project dependency.
+    const transport = new AcpTransport({ paneId: input.paneId, agent: saved.id, cwd: ctx.DATA_DIR, customAcp: saved }, { startTimeoutMs: 30_000 });
+    const pending = (async () => {
+      try {
+        await transport.start();
+        const models = transport.listModels();
+        if (models.length) catalogs.set(key, { models, expires: Date.now() + 5 * 60_000 });
+        return models;
+      } catch { return []; }
+      finally {
+        await transport.dispose();
+        inFlight.delete(key);
+      }
+    })();
+    inFlight.set(key, pending);
+    return pending;
   });
   ipcMain.handle('customAcp:save', async (_event, draft: CustomAcpDraft) => {
     if (!draft || typeof draft.name !== 'string' || !draft.name.trim() || !(await checkCustomAcp(draft.command, draft.args))) return { ok: false, error: 'handshake' };

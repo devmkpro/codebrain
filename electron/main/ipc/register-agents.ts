@@ -4,6 +4,8 @@ import type { AppContext } from "../context";
 import { safeSend } from "../context";
 import { AgentsService, defaultDataDir } from "../services/agents/agents-store";
 import { scanAgentSkills } from "../services/agents/agent-skills";
+import { accountEnv } from "../services/accounts";
+import { claudeTranscriptFile } from "../services/chat/transcript";
 import type { AgentCreateInput, AgentPatch } from "../../../src/types/agents";
 
 /* Agentes persistentes (contrato C2). Canais `agents:*`; o renderer recebe a
@@ -40,7 +42,24 @@ export function registerAgentsHandlers(ctx: AppContext): void {
   ipcMain.handle("agents:duplicate", (_event, args) => guard(() => agents.duplicate(id(args)), failed));
   ipcMain.handle("agents:remove", (_event, args) => guard(() => agents.remove(id(args)), failed));
   ipcMain.handle("agents:restore", (_event, args) => guard(() => agents.restore(id(args)), failed));
-  ipcMain.handle("agents:attachPane", (_event, args) => guard(() => agents.attachPane(id(args, "agentId"), id(args, "paneId")), { ok: false }));
+  ipcMain.handle("agents:attachPane", (_event, args) => guard(() => {
+    const paneId = id(args, "paneId");
+    const pane = ctx.paneConfigs.get(paneId);
+    if (!pane || !ctx.ptyManager.hasPane(paneId)) return { ok: false, error: "A conversa não está aberta." };
+    return agents.attachPane(id(args, "agentId"), paneId, pane.workspacePath ?? pane.cwd);
+  }, { ok: false }));
+  ipcMain.handle("agents:conversationSession", (_event, args) => guard(() => {
+    const paneId = id(args, "paneId");
+    const agent = agents.get(id(args, "agentId"));
+    if (!agent?.conversations?.some((conversation) => conversation.paneId === paneId)) return null;
+    const saved = ctx.nativeSessions.forPane(paneId);
+    if (saved && (saved.agent === "claude" || saved.agent === "openclaude")) {
+      const env = { ...process.env, ...(saved.accountId ? accountEnv(saved.accountId) : {}) };
+      // A preallocated Claude ID remains empty until its first turn is recorded.
+      if (!claudeTranscriptFile({ agent: saved.agent, cwd: saved.cwd, sessionId: saved.session.id, env })) return null;
+    }
+    return saved;
+  }, null));
   ipcMain.handle("agents:detachPane", (_event, args) => guard(() => agents.detachPane(id(args, "paneId")), { ok: false }));
   ipcMain.handle("agents:skills", () => guard(() => scanAgentSkills(os.homedir(), defaultDataDir()), []));
   ipcMain.handle("agents:pickFolder", async (_event, args) => {

@@ -7,13 +7,12 @@ import { useNavStore } from "../../stores/nav-store";
 import { usePanesStore } from "../../stores/panes-store";
 import { useProvidersStore } from "../../stores/providers-store";
 import { useWorkspaceStore } from "../../stores/workspace-store";
-import { toFolderAccessPolicy, type Agent, type AgentResult } from "../../types/agents";
+import { toFolderAccessPolicy, type Agent, type AgentConversation, type AgentResult } from "../../types/agents";
 import type { FolderAccessLevel, FolderAccessSupport } from "../../types/folder-access";
 import type { PtyConfig } from "../../types/electron";
 import { navigateToPane, openAgentWorkspace } from "../shell/shell-navigation";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { useSidebarAgentPreferences } from "../../stores/sidebar-agent-preferences";
-import { agentLaunchError } from "./agent-launch-error";
 
 /* Abrir um agente salvo como pane (C2), pelo mesmo `pty.spawn` do
    PaneLauncher, com as regras do agente: instruções, nome, skills e acesso a
@@ -160,69 +159,86 @@ function focusOpeningAgent(agentId: string, paneId: string, workspace: string): 
   openAgentWorkspace(workspace);
 }
 
-export async function openAgent(agent: Agent, options: { newTopic?: boolean; showWhileOpening?: boolean } = {}): Promise<OpenAgentResult> {
-  const existing = options.newTopic ? undefined : agent.paneIds.map(livePane).find(Boolean);
+export async function openAgent(agent: Agent, options: { newTopic?: boolean; paneId?: string; showWhileOpening?: boolean } = {}): Promise<OpenAgentResult> {
+  const conversation = options.newTopic ? undefined : options.paneId
+    ? agent.conversations?.find((item) => item.paneId === options.paneId)
+    : agent.paneIds.some(livePane) ? undefined : agent.conversations?.[0];
+  const existing = options.newTopic ? undefined : options.paneId
+    ? (conversation || agent.paneIds.includes(options.paneId)) && livePane(options.paneId)
+    : agent.paneIds.map(livePane).find(Boolean);
   if (existing) {
     navigateToPane(existing.id);
     return { ok: true, paneId: existing.id };
   }
-  const workspace = agent.workspacePath || activeWorkspace();
+  if (options.paneId && !conversation) return { ok: false, reason: "failed", error: t("agents.launch.failed") };
+  const workspace = conversation?.workspacePath || agent.workspacePath || activeWorkspace();
   if (!workspace) return { ok: false, reason: "noProject", error: t("agents.launch.noProject") };
   const spawn = window.codeBrainApp?.pty?.spawn;
   if (!spawn) return { ok: false, reason: "unavailable", error: t("errors.ipc.unavailable") };
-  const opening = options.newTopic ? undefined : openingAgents.get(agent.id);
+  if (options.newTopic) return startAgent(agent, workspace, spawn);
+  const openingKey = conversation?.paneId ?? agent.id;
+  const opening = openingAgents.get(openingKey);
   if (opening) {
     if (options.showWhileOpening) focusOpeningAgent(agent.id, opening.paneId, opening.workspace);
     return opening.result;
   }
-  if (options.showWhileOpening && !options.newTopic) {
-    const paneId = nanoid();
-    focusOpeningAgent(agent.id, paneId, workspace);
-    const result = Promise.resolve().then(() => startAgent(agent, workspace, spawn, paneId)).then((outcome) => {
-      if (!outcome.ok && useChatViewStore.getState().openingAgent?.paneId === paneId) useChatViewStore.setState({ openingAgent: null });
-      return outcome;
-    }).finally(() => openingAgents.delete(agent.id));
-    openingAgents.set(agent.id, { paneId, workspace, result });
-    return result;
-  }
-  return startAgent(agent, workspace, spawn);
+  const paneId = conversation?.paneId ?? (options.showWhileOpening ? nanoid() : undefined);
+  if (!paneId) return startAgent(agent, workspace, spawn);
+  if (options.showWhileOpening) focusOpeningAgent(agent.id, paneId, workspace);
+  const result = Promise.resolve().then(() => startAgent(agent, workspace, spawn, paneId, conversation, options.showWhileOpening)).finally(() => {
+    if (useChatViewStore.getState().openingAgent?.paneId === paneId) useChatViewStore.setState({ openingAgent: null });
+    openingAgents.delete(openingKey);
+  });
+  openingAgents.set(openingKey, { paneId, workspace, result });
+  return result;
 }
 
-async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<NonNullable<Window["codeBrainApp"]>["pty"]["spawn"]>, openingPaneId?: string): Promise<OpenAgentResult> {
+async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<NonNullable<Window["codeBrainApp"]>["pty"]["spawn"]>, paneId?: string, conversation?: AgentConversation, followsOpening = false): Promise<OpenAgentResult> {
   // O agente fica no projeto em que iniciou: a sidebar o mostra numa seção só.
   if (!agent.workspacePath) void useAgentsStore.getState().update(agent.id, { workspacePath: workspace }).catch(() => undefined);
   const providersState = useProvidersStore.getState() as { providers: ProviderLike[]; loaded: boolean; load: () => Promise<void> };
   if (!providersState.loaded) await providersState.load().catch(() => {});
   const providers = (useProvidersStore.getState() as { providers: ProviderLike[] }).providers;
-  const config = buildAgentSpawnConfig(agent, {
+  const saved = conversation ? await agentsBridge()?.conversationSession?.({ agentId: agent.id, paneId: conversation.paneId }).catch(() => null) : null;
+  const config = buildAgentSpawnConfig(saved ? { ...agent, cli: saved.agent, providerId: saved.providerId ?? null, model: saved.model ?? null } : agent, {
     providers,
     workspace,
     permissionMode: (typeof localStorage !== "undefined" && localStorage.getItem("codebrain.permissionMode")) || "bypassPermissions",
   });
+  if (saved?.session?.confidence === "high") {
+    config.session = saved.session;
+    config.cwd = saved.cwd;
+    config.accountId = saved.accountId;
+    config.sessionContext = undefined;
+  }
+  if (paneId) config.paneId = paneId;
+  if (conversation) config.restoreAgentId = agent.id;
+  const showPane = (id: string, runtime: Partial<PtyConfig>, offline: boolean) => {
+    const panes = usePanesStore.getState() as { panes: PaneRecord[]; addPane: (config: object) => void; updatePane: (id: string, patch: object) => void };
+    panes.addPane({ id, cwd: workspace, workspacePath: workspace, ...runtime, externallySpawned: true, label: agent.name, background: Boolean(paneId) });
+    panes.updatePane(id, { agentId: agent.id, avatarSeed: agent.avatar.seed, avatarColor: agent.avatar.color, labelLocked: true,
+      ...(offline ? { status: "exited" } : { ...runtime, ...(panes.panes.some((item) => item.id === id && item.status === "exited") ? { status: "running" } : {}) }),
+    });
+    const pending = useChatViewStore.getState().openingAgent;
+    if (!followsOpening || pending?.paneId === paneId) navigateToPane(id);
+  };
   try {
-    const result = await spawn(openingPaneId ? { ...config, paneId: openingPaneId } : config);
+    const result = await spawn(config);
     if (!result?.ok || !result.paneId) {
+      if (conversation && paneId) showPane(paneId, { agent: config.agent, model: config.model, providerId: config.providerId }, true);
       return { ok: false, reason: "failed", error: agentLaunchError(result?.error) };
     }
-    const panes = usePanesStore.getState() as any;
-    panes.addPane({
-      id: result.paneId,
+    const attached = await agentsBridge()?.attachPane({ agentId: agent.id, paneId: result.paneId });
+    showPane(result.paneId, {
       agent: result.agent ?? config.agent,
-      cwd: workspace,
-      workspacePath: workspace,
       providerId: result.providerId ?? config.providerId,
       model: result.model ?? config.model,
       permissionMode: config.permissionMode,
-      externallySpawned: true,
-      label: agent.name,
-      background: Boolean(openingPaneId),
-    });
-    panes.updatePane(result.paneId, { agentId: agent.id, avatarSeed: agent.avatar.seed, avatarColor: agent.avatar.color, labelLocked: true });
-    const attached = agentsBridge()?.attachPane({ agentId: agent.id, paneId: result.paneId }).catch(() => undefined);
-    if (!openingPaneId || useChatViewStore.getState().openingAgent?.paneId === openingPaneId) navigateToPane(result.paneId);
-    await attached;
+    }, false);
+    if (attached && !attached.ok) return { ok: false, reason: "failed", error: agentLaunchError(attached.error) };
     return { ok: true, paneId: result.paneId };
   } catch (error) {
+    if (conversation && paneId) showPane(paneId, { agent: config.agent, model: config.model, providerId: config.providerId }, true);
     return { ok: false, reason: "failed", error: agentLaunchError(error) };
   }
 }

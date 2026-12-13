@@ -1,5 +1,5 @@
 import { spawnSync, execFile } from "node:child_process";
-import { promises as fsp, existsSync, readdirSync } from "node:fs";
+import { promises as fsp, existsSync, readdirSync, statSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,16 @@ import type { AppContext } from "../context";
 
 const execFileAsync = promisify(execFile);
 
-const WHISPER_BINARY_NAMES = ["whisper-cli", "whisper.cpp", "whisper-cpp", "main"];
+const WHISPER_BINARY_NAMES = ["whisper-cli", "whisper.cpp", "whisper-cpp"];
+
+function isWhisperBinary(file: string): boolean {
+  if (!file || (process.platform === "win32" && path.extname(file).toLowerCase() !== ".exe")) return false;
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
 
 /** Default folder where Codebrain expects a self-installed whisper.cpp build + models. */
 export function whisperHomeDir(): string {
@@ -27,9 +36,9 @@ function probeWhisperFolders(extraRoot?: string): string | null {
     path.join(home, "build", "bin"),
   ]);
   for (const dir of candidateDirs) {
-    for (const name of WHISPER_BINARY_NAMES) {
+    for (const name of [...WHISPER_BINARY_NAMES, "main"]) {
       const full = path.join(dir, exe ? `${name}.exe` : name);
-      if (existsSync(full)) return full;
+      if (isWhisperBinary(full)) return full;
     }
   }
   return null;
@@ -38,21 +47,25 @@ function probeWhisperFolders(extraRoot?: string): string | null {
 /** Resolve the whisper.cpp binary: explicit config path, then PATH, then ~/.codebrain-app/whisper. */
 export function resolveLocalWhisperBinary(cfg: AudioConfig): string | null {
   const explicit = cfg.localBinaryPath.trim();
-  if (explicit && existsSync(explicit)) return explicit;
-  for (const binary of WHISPER_BINARY_NAMES) {
+  if (isWhisperBinary(explicit)) return explicit;
+  const windows = process.platform === "win32";
+  // On Windows, the legacy name "main" is too generic for a PATH lookup.
+  for (const binary of windows ? WHISPER_BINARY_NAMES : [...WHISPER_BINARY_NAMES, "main"]) {
     try {
       const result = spawnSync(
-        process.platform === "win32" ? "where" : "command",
-        process.platform === "win32" ? [binary] : ["-v", binary],
+        windows ? "where.exe" : "command",
+        windows ? [`${binary}.exe`] : ["-v", binary],
         {
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
           timeout: 1200,
-          shell: process.platform !== "win32",
+          shell: !windows,
         },
       );
-      const found = result.stdout?.split(/\r?\n/)[0]?.trim();
-      if (result.status === 0 && found && existsSync(found)) return found;
+      if (result.status === 0) {
+        const found = result.stdout?.split(/\r?\n/).map((file) => file.trim()).find(isWhisperBinary);
+        if (found) return found;
+      }
     } catch {
       // ignore probe failures
     }

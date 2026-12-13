@@ -20,6 +20,7 @@ export interface PtyConfig {
   accountId?: string;
   accountLabel?: string;
   paneId?: string;
+  restoreAgentId?: string;
   agent: string;
   cwd?: string;
   workspacePath?: string;

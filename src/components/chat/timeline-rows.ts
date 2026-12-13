@@ -1,9 +1,7 @@
 import type { ChatMessage } from "../../types/chat";
 
-/* Linhas da timeline: três ou mais mensagens seguidas entre agentes viram um
-   grupo só ("6 mensagens com 6 agentes"); até duas, cada aviso aparece inteiro
-   ("Mensagem enviada a X", "Atualização de Y"). */
-const GROUP_FROM = 3;
+/* Uma troca entre agentes aparece em um grupo expansível, como no OpenBot. */
+const GROUP_FROM = 2;
 
 export type TimelineRow =
   | { kind: "message"; id: string; message: ChatMessage }

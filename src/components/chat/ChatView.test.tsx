@@ -18,7 +18,8 @@ vi.mock("../panes/pane-runtime", () => ({ usePaneRuntime: () => {} }));
 vi.mock("../../lib/voice-wav", () => ({ voiceWav: async () => new ArrayBuffer(48) }));
 vi.mock("../../squads/ui/SquadGallery", () => ({ SquadGallery: () => <div data-testid="squads" /> }));
 const saveQuickAgent = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
-vi.mock("../agents/agent-launch", () => ({ saveQuickAgent }));
+const openAgent = vi.hoisted(() => vi.fn(async () => ({ ok: true })));
+vi.mock("../agents/agent-launch", () => ({ saveQuickAgent, openAgent }));
 
 const pane = { id: "p1", agent: "claude", label: "Orquestrador", model: "claude-opus-4-5", cwd: "D:/repo", workspacePath: "D:/repo" };
 const CAPS = { parallelTurns: false, queue: true, images: true, interrupt: true, resume: true, mcp: true, folderRestriction: true, nativeTranscript: true, modelSwitch: false };
@@ -117,6 +118,27 @@ describe("chat-data", () => {
 });
 
 describe("ChatView", () => {
+  it("opens a new conversation or selects an older one for the same agent", async () => {
+    const previous = useAgentsStore.getState().agents;
+    const agent = {
+      id: "agent-saved", name: "QA", paneIds: [pane.id], avatar: { seed: "qa" },
+      conversations: [{ paneId: pane.id, createdAt: 2000 }, { paneId: "older", createdAt: 1000 }],
+    } as Agent;
+    useAgentsStore.setState({ agents: [agent] });
+    installBridge([]);
+    try {
+      renderView(state());
+      expect((screen.getByRole("combobox", { name: "Conversas do agente" }) as HTMLSelectElement).value).toBe(pane.id);
+      await act(async () => fireEvent.change(screen.getByRole("combobox", { name: "Conversas do agente" }), { target: { value: "older" } }));
+      expect(openAgent).toHaveBeenLastCalledWith(agent, { paneId: "older" });
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Nova conversa com este agente" })));
+      expect(openAgent).toHaveBeenLastCalledWith(agent, { newTopic: true });
+    } finally {
+      cleanup();
+      useAgentsStore.setState({ agents: previous });
+    }
+  });
+
   it("sends a voice turn and reads its reply without replacing the text draft", async () => {
     const messages: ChatMessage[] = [];
     const { send } = installBridge(messages);
@@ -185,7 +207,7 @@ describe("ChatView", () => {
     const currentPane = { ...pane, agentId: agent.id, providerId: "claude-oauth" };
     const spawn = vi.fn();
     const customId = "custom-acp:abea07f1-a89e-49a3-a24a-7286296c8e98";
-    const listModels = vi.fn(async () => ["kiro-test-model"]);
+    const listModels = vi.fn(async () => ["kiro-test-model"]).mockResolvedValueOnce([]);
     const requestRuntimeChange = vi.fn(async () => ({ ok: true, pending: false }));
     const update = vi.fn(async ({ patch }) => ({ ok: true, agent: { ...agent, ...patch } }));
     Object.assign(window.codeBrainApp.chat, { requestRuntimeChange, loginStatus: vi.fn(async () => [
@@ -222,8 +244,9 @@ describe("ChatView", () => {
       await waitFor(() => expect((trigger as HTMLButtonElement).disabled).toBe(false));
       fireEvent.click(trigger);
       fireEvent.click(await screen.findByRole("tab", { name: "Kiro CLI ACP" }));
+      expect(screen.queryByRole("option", { name: "Modelo padrão" })).toBeNull();
       fireEvent.click(await screen.findByRole("option", { name: "kiro-test-model" }));
-      expect(listModels).toHaveBeenCalledTimes(1);
+      expect(listModels).toHaveBeenCalledTimes(2);
       await waitFor(() => expect(requestRuntimeChange).toHaveBeenLastCalledWith({ paneId: pane.id, agent: customId, providerId: customId, model: "kiro-test-model" }));
       expect(spawn).not.toHaveBeenCalled();
       expect(usePanesStore.getState().activePaneId).toBe(pane.id);

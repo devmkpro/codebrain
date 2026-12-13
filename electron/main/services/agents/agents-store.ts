@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
+import { isCustomAcpId } from "../custom-acp-store";
 import {
   AGENT_LIMITS,
   AGENT_TRASH_MS,
@@ -119,6 +120,10 @@ export function normalizeStoredAgent(raw: Record<string, unknown>, now: number):
     // C6.1 (FAZ TUDO 2): hosts do cofre concedidos ao agente.
     accessHostIds: Array.isArray(raw.accessHostIds) ? [...new Set(raw.accessHostIds.filter((s): s is string => typeof s === "string" && ACCESS_HOST_ID.test(s)))].slice(0, 100) : [],
     notificationsMuted: raw.notificationsMuted === true,
+    conversations: Array.isArray(raw.conversations) ? raw.conversations.filter((item) =>
+      typeof item?.paneId === "string" && AGENT_ID.test(item.paneId) && Number.isFinite(item.createdAt) &&
+      (item.workspacePath === null || (typeof item.workspacePath === "string" && isAbsolutePath(item.workspacePath))),
+    ).map((item) => ({ ...item })) : [],
     templateId: typeof raw.templateId === "string" ? raw.templateId : null,
     createdAt: typeof raw.createdAt === "number" ? raw.createdAt : now,
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : now,
@@ -149,7 +154,7 @@ export function validateAgentFields(input: AgentPatch, creating: boolean): { pat
     patch[key] = key === "title" ? value.trim() : value;
   }
   if (input.cli !== undefined) {
-    if (typeof input.cli !== "string" || !/^[a-z0-9][a-z0-9._-]{0,40}$/i.test(input.cli)) return fail("O CLI escolhido é inválido.");
+    if (typeof input.cli !== "string" || (!/^[a-z0-9][a-z0-9._-]{0,40}$/i.test(input.cli) && !isCustomAcpId(input.cli))) return fail("O CLI escolhido é inválido.");
     patch.cli = input.cli;
   }
   for (const key of ["providerId", "model", "section", "templateId"] as const) {
@@ -190,7 +195,7 @@ export function validateAgentFields(input: AgentPatch, creating: boolean): { pat
     patch.notificationsMuted = input.notificationsMuted;
   }
   if (input.talksTo !== undefined) {
-    if (!Array.isArray(input.talksTo) || input.talksTo.length > 100 || input.talksTo.some((id) => typeof id !== "string" || !AGENT_ID.test(id))) return fail("A lista de v?nculos ? inv?lida.");
+    if (!Array.isArray(input.talksTo) || input.talksTo.length > 100 || input.talksTo.some((id) => typeof id !== "string" || !AGENT_ID.test(id))) return fail("A lista de vínculos é inválida.");
     patch.talksTo = [...new Set(input.talksTo)];
   }
   if (input.skills !== undefined) {
@@ -234,10 +239,11 @@ export class AgentsService {
     if (this.data) return this.data;
     let raw: unknown = undefined;
     if (fs.existsSync(this.file)) {
+      const contents = fs.readFileSync(this.file, "utf8");
       try {
-        raw = JSON.parse(fs.readFileSync(this.file, "utf8"));
+        raw = JSON.parse(contents);
       } catch {
-        try { fs.renameSync(this.file, `${this.file}.corrupt-${this.now()}`); } catch { /* mantém o original */ }
+        fs.renameSync(this.file, `${this.file}.corrupt-${this.now()}`);
         raw = undefined;
       }
     }
@@ -283,8 +289,14 @@ export class AgentsService {
     fs.renameSync(tmp, this.file);
   }
 
-  private commit(): void {
-    this.save();
+  private commit(detach: string[] = []): void {
+    try {
+      this.save();
+    } catch (error) {
+      this.data = null;
+      throw error;
+    }
+    for (const paneId of detach) this.panes.delete(paneId);
     this.emit();
   }
 
@@ -344,6 +356,7 @@ export class AgentsService {
     const copy: StoredAgent = {
       ...structuredClone(source),
       id: copyId,
+      conversations: [],
       name: `${source.name.slice(0, AGENT_LIMITS.name - suffix.length)}${suffix}`,
       avatar: { ...source.avatar },
       createdAt: now,
@@ -361,10 +374,9 @@ export class AgentsService {
     if (index < 0) return { ok: false, error: "Este agente não existe mais." };
     const [removed] = data.agents.splice(index, 1);
     const view = this.view(removed);
-    for (const paneId of view.paneIds) this.panes.delete(paneId);
     data.trash = [...data.trash.filter((item) => item.id !== id), { ...removed, deletedAt: this.now(), deletedIndex: index }];
     this.purgeTrash();
-    this.commit();
+    this.commit(view.paneIds);
     return { ok: true, agent: { ...view, status: "offline", paneIds: [] } };
   }
 
@@ -383,9 +395,18 @@ export class AgentsService {
     return { ok: true, agent: this.view(stored) };
   }
 
-  attachPane(agentId: string, paneId: string): { ok: boolean; error?: string } {
-    if (!paneId || typeof paneId !== "string") return { ok: false, error: "Sessão inválida." };
-    if (!this.load().agents.some((agent) => agent.id === agentId)) return { ok: false, error: "Este agente não existe mais." };
+  attachPane(agentId: string, paneId: string, workspacePath?: string): { ok: boolean; error?: string } {
+    if (typeof paneId !== "string" || !AGENT_ID.test(paneId)) return { ok: false, error: "Sessão inválida." };
+    const { agents, trash } = this.load();
+    const agent = agents.find((item) => item.id === agentId);
+    if (!agent) return { ok: false, error: "Este agente não existe mais." };
+    const assigned = [...agents, ...trash].find((item) => item.conversations?.some((chat) => chat.paneId === paneId));
+    if (assigned && assigned.id !== agentId) return { ok: false, error: "Esta conversa já pertence a outro agente." };
+    if (!assigned) {
+      const previous = agent.conversations;
+      agent.conversations = [{ paneId, workspacePath: workspacePath ?? agent.workspacePath, createdAt: this.now() }, ...(previous ?? [])];
+      try { this.save(); } catch (error) { agent.conversations = previous; throw error; }
+    }
     this.panes.set(paneId, agentId);
     this.emit();
     return { ok: true };

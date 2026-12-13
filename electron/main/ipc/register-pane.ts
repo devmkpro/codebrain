@@ -2,9 +2,29 @@ import { BrowserWindow, ipcMain } from "electron";
 import { safeSend, type AppContext } from "../context";
 import { paneMissionMetadata, spawnPaneInternal } from "../services/pane-spawn";
 import { createDetachedPaneWindow } from "../window";
+import { getAgentsService } from "./register-agents";
+import { conversationHandoff } from "../services/chat/message-format";
+import { maskAccessSecrets } from "../services/access-vault-runtime";
+import type { StructuredPane } from "../services/chat/structured-pane";
 
 export function registerPaneHandlers(ctx: AppContext): void {
-  ipcMain.handle("pty:spawn", async (_event, config) => spawnPaneInternal(ctx, config));
+  ipcMain.handle("pty:spawn", async (_event, config) => {
+    if (!config?.restoreAgentId) return spawnPaneInternal(ctx, config);
+    const agent = getAgentsService(ctx).get(config.restoreAgentId);
+    if (!agent?.conversations?.some((chat) => chat.paneId === config.paneId)) {
+      return { ok: false, error: "Esta conversa não pertence ao agente." };
+    }
+    const alreadyOpen = ctx.ptyManager.hasPane(config.paneId);
+    const history = !alreadyOpen && ctx.chat ? conversationHandoff(ctx.chat.history(config.paneId).messages) : "";
+    const context = history ? await maskAccessSecrets(ctx, history).catch(() => "") : "";
+    const result = await spawnPaneInternal(ctx, config);
+    if (result.ok && result.paneId && !alreadyOpen && context) {
+      const transport = (ctx.ptyManager.structured(result.paneId) as StructuredPane | undefined)?.current;
+      const resumed = config.session?.id && (!transport || transport.sessionId === config.session.id);
+      if (!resumed) ctx.chat?.setContinuation(result.paneId, context);
+    }
+    return result;
+  });
 
   ipcMain.handle("pty:write", async (_event, paneId: string, data: string) => {
     try { ctx.ptyManager.write(paneId, data); return { ok: true }; }

@@ -43,7 +43,7 @@ afterEach(() => store.close());
 it("saves the briefing, updates the task through the structured turn, and stores the masked report", async () => {
   const start = await launchLocalTask(ctx, request);
   expect(start.ok).toBe(true);
-  if (!start.ok) throw Error(start.error);
+  if (start.ok === false) throw Error(start.error);
   expect(send).toHaveBeenCalledWith(start.paneId, request.brief);
   expect(store.listUnfinishedLocalTaskOwners()).toEqual([process.pid]);
   expect(attachPane).toHaveBeenCalledWith(request.agentId, start.paneId);
@@ -71,7 +71,7 @@ it("rejects another project's agent and removes the task and conversation when d
 
 it("shows an error if the separate conversation exits before the report", async () => {
   const start = await launchLocalTask(ctx, request);
-  if (!start.ok) throw Error(start.error);
+  if (start.ok === false) throw Error(start.error);
   manager.emit("exit", start.paneId);
   await vi.waitFor(() => expect(listTasks(ctx, { workspace }).tasks).toMatchObject([{ status: "error" }]));
   expect(listTasks(ctx, { workspace }).tasks[0]?.result).toBeUndefined();

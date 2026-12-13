@@ -141,7 +141,7 @@ describe("Memória", () => {
 
 describe("Tarefas", () => {
   it("explica no relatório que o Codebrain fechou antes de a tarefa terminar", async () => {
-    app.tasks.list.mockResolvedValue({ ok: true, tasks: [{
+    app.tasks.list.mockResolvedValue({ ok: true, workspace: WS, tasks: [{
       id: "interrupted", label: "Conferir importação", description: "Confira os registros.",
       status: "error", interruptedByRestart: true, createdAt: Date.now(),
     }] });
@@ -156,7 +156,7 @@ describe("Tarefas", () => {
     useAgentsStore.setState({ loaded: true, agents: [{ id: "saved", name: "QA", cli: "codex", workspacePath: WS }] as any });
     const task = { id: "new-task", label: "Revisar fixture", description: "Confira a saída.", status: "running", createdAt: Date.now() };
     app.tasks.start = vi.fn(async () => {
-      app.tasks.list.mockResolvedValue({ ok: true, tasks: [task] });
+      app.tasks.list.mockResolvedValue({ ok: true, workspace: WS, tasks: [task] });
       return { ok: true, taskId: task.id, paneId: "task-pane" };
     });
     let changed: () => void = () => {};
@@ -169,7 +169,7 @@ describe("Tarefas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Iniciar tarefa" }));
     expect(await screen.findByRole("complementary", { name: task.label })).toBeTruthy();
     expect(app.tasks.start).toHaveBeenCalledWith({ workspace: WS, agentId: "saved", title: task.label, brief: task.description });
-    app.tasks.list.mockResolvedValue({ ok: true, tasks: [{ ...task, status: "done", result: "Saída conferida." }] });
+    app.tasks.list.mockResolvedValue({ ok: true, workspace: WS, tasks: [{ ...task, status: "done", result: "Saída conferida." }] });
     act(() => changed());
     expect(await screen.findByText("Saída conferida.")).toBeTruthy();
     useAgentsStore.setState({ loaded: false, agents: [] });

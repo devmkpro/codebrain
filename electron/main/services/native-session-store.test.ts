@@ -30,4 +30,22 @@ describe("native conversation persistence", () => {
     expect(sessionScope("codex", "/p", "one", { CODEX_HOME: "/a" })).not.toBe(sessionScope("codex", "/p", "one", { CODEX_HOME: "/b" }));
     expect(sessionScope("kiro", "/p")).not.toBe(sessionScope("kiro", "/q"));
   });
+  it("looks up the latest session by the original conversation ID after restarting", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cb-resume-")); dirs.push(dir);
+    const store = new NativeSessionStore(dir);
+    store.save(fixture("first"));
+    const latest = fixture("replacement");
+    latest.session.capturedAt = 3;
+    store.save(latest);
+    store.save({ ...latest, id: "opened-from-history" });
+    const reopened = fixture("first");
+    reopened.session.capturedAt = 4;
+    store.save({ ...reopened, id: "another-pane" });
+
+    const restarted = new NativeSessionStore(dir);
+    expect(restarted.forPane("pane")?.session.id).toBe("replacement");
+    expect(restarted.forPane("opened-from-history")?.session.id).toBe("replacement");
+    expect(restarted.forPane("another-pane")?.session.id).toBe("first");
+    expect(restarted.forPane("other")).toBeNull();
+  });
 });

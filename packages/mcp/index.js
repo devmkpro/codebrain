@@ -5423,7 +5423,6 @@ function createCodebrainMCPServer(bridge) {
     "pane_list",
     "pane_send_message",
     "pane_read_messages",
-    "team_activity",
     "memory_search",
     "memory_write",
     "pattern_list",

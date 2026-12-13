@@ -108,6 +108,20 @@ const historyCache = new Map<string, HistorySnapshot>();
 /** Rascunho de cada agente, para não se perder ao trocar de conversa. */
 export const chatDrafts = new Map<string, string>();
 
+export function cachedTopicPreview(paneId: string): string {
+  const messages = historyCache.get(paneId)?.messages;
+  if (!messages) return "";
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message.role !== "user" && message.role !== "peer") continue;
+    const text = message.text.trim().split("\n", 1)[0].trim();
+    if (!text || /^@(?:[A-Za-z]:[\\/]|\/)/.test(text)) continue;
+    const chars = Array.from(text.slice(0, 100));
+    return chars.length > 46 ? chars.slice(0, 45).join("") + "…" : text;
+  }
+  return "";
+}
+
 function remember(paneId: string, snapshot: HistorySnapshot): void {
   historyCache.delete(paneId);
   historyCache.set(paneId, snapshot);

@@ -55,7 +55,7 @@ import { navigateToPane, openPaneRoute } from "../shell/shell-navigation";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
 import { VoiceSettings } from "./VoiceSettings";
 import { useAgentsUi } from "../agents/use-agents";
-import { saveQuickAgent } from "../agents/agent-launch";
+import { openAgent, saveQuickAgent } from "../agents/agent-launch";
 import { useAgentsStore } from "../../stores/agents-store";
 import type { Agent } from "../../types/agents";
 import {
@@ -186,8 +186,17 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
   const { statusFor } = useCliLogin();
   const loginStatus = statusFor(pane.agent);
   const [loginOpen, setLoginOpen] = React.useState(false);
+  const [openingTopic, setOpeningTopic] = React.useState(false);
+  const savedAgent = usePaneAgent(pane);
   const name = agentName(pane);
   const cli = cliDisplayName(pane.agent);
+  const openTopic = async (agent: Agent, options: Parameters<typeof openAgent>[1]) => {
+    setOpeningTopic(true);
+    try {
+      const result = await openAgent(agent, options);
+      if (!result.ok) notify(t("chat.header.openTopicFailed"), result.error, "error");
+    } finally { setOpeningTopic(false); }
+  };
 
   return (
     <header className="window-drag conversation-header" data-tabs="">
@@ -214,9 +223,24 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
               </h1>
             </button>
           </div>
-          <button type="button" className={`${ICON_BUTTON} agent-threads-new no-drag`} aria-label={t("chat.header.newAgent")} title={t("chat.header.newAgentHint")} onClick={() => openNewAgent()}>
+          {savedAgent && (savedAgent.conversations?.length ?? 0) > 1 && <select
+            className="ui-input agent-topic-picker no-drag"
+            aria-label={t("chat.header.topics")}
+            value={savedAgent.conversations?.some((topic) => topic.paneId === pane.id) ? pane.id : ""}
+            disabled={openingTopic}
+            onChange={(event) => void openTopic(savedAgent, { paneId: event.currentTarget.value })}
+          >
+            <option value="" disabled>{t("chat.header.topics")}</option>
+            {savedAgent.conversations?.map((topic) => <option key={topic.paneId} value={topic.paneId}>
+              {new Date(topic.createdAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" })}
+            </option>)}
+          </select>}
+          <button type="button" className={`${ICON_BUTTON} agent-threads-new no-drag`} aria-label={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgent")} title={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgentHint")} disabled={openingTopic} onClick={() => savedAgent ? void openTopic(savedAgent, { newTopic: true }) : openNewAgent()}>
             <Plus aria-hidden />
           </button>
+          {savedAgent?.conversations?.some((topic) => topic.paneId === pane.id) && (status === "exited" || status === "failed") && <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm no-drag" disabled={openingTopic} onClick={() => void openTopic(savedAgent, { paneId: pane.id })}>
+            {t("chat.header.reopenTopic")}
+          </button>}
         </div>
       </div>
       <div className="conversation-header-actions no-drag">
@@ -281,8 +305,9 @@ function HeaderModelPicker({ pane }: { pane: ChatPane }) {
     host: agent.id,
     label: providers.some((item) => item.label === agent.name) ? `${agent.name} (ACP)` : agent.name,
     type: "cli",
-    models: customModels[agent.id] === null ? [] : (customModels[agent.id]?.length ? customModels[agent.id] : [""]),
-    modelsLoading: customModels[agent.id] === null,
+    models: agent.kind === "kiro" ? customModels[agent.id] ?? [] : [""],
+    modelsLoading: agent.kind === "kiro" && customModels[agent.id] == null,
+    modelsFailed: agent.kind === "kiro" && customModels[agent.id]?.length === 0,
   }))];
   const activeProvider = catalog.find((item) => item.id === pane.providerId && item.host === pane.agent)
     ?? catalog.find((item) => item.host === pane.agent || item.id === pane.agent);
@@ -298,13 +323,18 @@ function HeaderModelPicker({ pane }: { pane: ChatPane }) {
 
   const discoverModels = React.useCallback((id: string) => {
     const api = window.codeBrainApp?.customAcp;
-    if (!id.startsWith("custom-acp:") || !api?.models || customModels[id]?.length || modelRequests.current.has(id)) return;
+    if (!customAgents.some((agent) => agent.id === id && agent.kind === "kiro") || !api?.models || customModels[id]?.length || modelRequests.current.has(id)) return;
     modelRequests.current.add(id);
     setCustomModels((previous) => ({ ...previous, [id]: null }));
-    void api.models(id, pane.id).catch(() => []).then((models) => {
+    const load = () => api.models(id, pane.id).catch(() => []);
+    void load().then(async (models) => {
+      if (models.length) return models;
+      await new Promise((resolve) => window.setTimeout(resolve, 1_000));
+      return load();
+    }).then((models) => {
       setCustomModels((previous) => ({ ...previous, [id]: models }));
     }).finally(() => modelRequests.current.delete(id));
-  }, [customModels, pane.id]);
+  }, [customAgents, customModels, pane.id]);
 
   React.useEffect(() => {
     if (pane.opening) return;

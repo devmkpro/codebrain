@@ -58,6 +58,11 @@ describe("mensagens entre agentes", () => {
     expect(team.map((member) => [member.name, member.you])).toEqual([["Frontend", undefined], ["QA", true], ["Backend", undefined]]);
   });
 
+  it("lista agentes ativos mesmo sem dados de atividade", () => {
+    const { api } = setup({ agentActivity: undefined });
+    expect(api.teamActivity({ workspace: "C:/w" }).map(member => member.name)).toEqual(["pane_frontend_1", "pane_qa_2", "pane_back_3"]);
+  });
+
   it("a entrega final do trabalho também não espera o turno do piloto", async () => {
     const { pty, opts } = setup();
     opts.paneConfigs.set("pane_qa_2", { ...opts.paneConfigs.get("pane_qa_2"), parentPaneId: "pane_frontend_1" });

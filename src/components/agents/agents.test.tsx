@@ -284,6 +284,20 @@ describe("abrir e salvar agentes", () => {
     expect(bridge.attachPane).toHaveBeenCalledWith({ agentId: agent!.id, paneId: result.paneId });
   });
 
+  it("retoma o tópico salvo pelo mesmo ID e com a sessão do provedor", async () => {
+    const { agent } = await useAgentsStore.getState().create({ name: "A", workspacePath: "D:\\proj" });
+    const session = { provider: "codex", id: "native-1", capturedAt: 2, confidence: "high", source: "test" };
+    const conversationSession = vi.fn(async () => ({ session, agent: "codex", cwd: "D:\\proj", providerId: "codex-oauth" }));
+    Object.assign(bridge, { conversationSession });
+    spawn.mockImplementationOnce(async (config) => ({ ok: true, paneId: config.paneId, agent: config.agent }));
+
+    expect(await openAgent({ ...agent!, conversations: [{ paneId: "existing", workspacePath: "D:\\proj", createdAt: 1 }] }))
+      .toEqual({ ok: true, paneId: "existing" });
+    expect(conversationSession).toHaveBeenCalledWith({ agentId: agent!.id, paneId: "existing" });
+    expect(spawn).toHaveBeenCalledWith(expect.objectContaining({ paneId: "existing", session, agent: "codex", sessionContext: undefined }));
+    expect(navigateToPane).toHaveBeenCalledWith("existing");
+  });
+
   it("sem projeto, avisa em vez de abrir", async () => {
     useNavStore.setState({ tabs: [], activeTabIndex: 0, onHome: true } as any);
     const { agent } = await useAgentsStore.getState().create({ name: "A" });

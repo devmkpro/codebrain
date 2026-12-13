@@ -15,6 +15,16 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     "version": "2.0.16",
+    "date": "em desenvolvimento",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "aproxima o Codebrain da interface e dos recursos do OpenBot"
+      }
+    ]
+  },
+  {
+    "version": "2.0.16",
     "date": "dezembro 2026",
     "highlights": [
       {

@@ -34,6 +34,21 @@ beforeEach(async () => {
 afterEach(() => { manager.kill("receiver"); vi.useRealTimers(); vi.unstubAllEnvs(); });
 
 describe("PTY transport preserves TUI state", () => {
+  it("keeps a reopened conversation alive when the old process exits late", async () => {
+    const oldExit = native.exit;
+    const oldOutput = native.output;
+    const exit = vi.fn();
+    manager.on("exit", exit);
+    manager.kill("receiver");
+    await manager.spawn({ paneId: "receiver", agent: "shell", cwd: process.cwd() });
+    oldOutput("old session");
+    oldExit({ exitCode: 0 });
+    native.output("new session");
+    expect(manager.hasPane("receiver")).toBe(true);
+    expect(manager.readRawText("receiver")).toBe("new session");
+    expect(exit).not.toHaveBeenCalled();
+  });
+
   it("preserves Windows identity in the child environment for official installers", async () => {
     vi.stubEnv("OS", "Windows_NT");
     manager.kill("receiver");

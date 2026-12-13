@@ -6,6 +6,10 @@ export interface CustomAcpAgent { id: string; name: string; command: string; arg
 export type CustomAcpDraft = Omit<CustomAcpAgent, 'id'> & { id?: string };
 const DETECTED_KIRO_ID = 'custom-acp:752c75ca-7cb4-4daa-9346-d5def682eea4';
 
+export function isCustomAcpId(value: string): boolean {
+  return /^custom-acp:[0-9a-f-]{36}$/i.test(value);
+}
+
 export function isKiroAcpCommand(command: string, args: readonly string[]): boolean {
   return /^kiro-cli(?:\.exe)?$/i.test(path.win32.basename(command)) && args[0] === 'acp';
 }
@@ -13,7 +17,7 @@ const file = (dir: string) => path.join(dir, 'custom-acp-agents.json');
 const valid = (x: unknown): x is CustomAcpAgent => {
   if (!x || typeof x !== 'object') return false;
   const a = x as CustomAcpAgent;
-  return typeof a.id === 'string' && /^custom-acp:[0-9a-f-]{36}$/i.test(a.id) && typeof a.name === 'string' && !!a.name.trim() && typeof a.command === 'string' && !!a.command.trim() && !a.command.includes('\0') && Array.isArray(a.args) && a.args.length <= 100 && a.args.every(v => typeof v === 'string' && !v.includes('\0'));
+  return typeof a.id === 'string' && isCustomAcpId(a.id) && typeof a.name === 'string' && !!a.name.trim() && typeof a.command === 'string' && !!a.command.trim() && !a.command.includes('\0') && Array.isArray(a.args) && a.args.length <= 100 && a.args.every(v => typeof v === 'string' && !v.includes('\0'));
 };
 export function listCustomAcpAgents(dir: string): CustomAcpAgent[] {
   try { const entries: unknown = JSON.parse(fs.readFileSync(file(dir), 'utf8')); if (!Array.isArray(entries) || !entries.every(valid)) throw new Error('Invalid custom ACP data'); return entries; }

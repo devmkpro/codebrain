@@ -15,7 +15,7 @@
  *   await installWhisper({ model: "small", onProgress: (p) => ... });
  */
 
-import { createWriteStream, existsSync, mkdirSync, readdirSync, chmodSync, renameSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readdirSync, chmodSync, renameSync, statSync } from "node:fs";
 import { rm, mkdtemp } from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -100,16 +100,26 @@ async function download(url, destPath, digest, onProgress, label) {
 
 function commandExists(name) {
   try {
-    const r = spawnSync(IS_WIN ? "where" : "command", IS_WIN ? [name] : ["-v", name], {
+    const command = IS_WIN && !name.endsWith(".exe") ? `${name}.exe` : name;
+    const r = spawnSync(IS_WIN ? "where.exe" : "command", IS_WIN ? [command] : ["-v", command], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
       timeout: 2000,
       shell: !IS_WIN,
     });
-    const found = r.stdout?.split(/\r?\n/)[0]?.trim();
-    return r.status === 0 && found ? found : null;
+    if (r.status !== 0) return null;
+    return r.stdout?.split(/\r?\n/).map((file) => file.trim()).find(isBinaryFile) ?? null;
   } catch {
     return null;
+  }
+}
+
+function isBinaryFile(file) {
+  if (!file || (IS_WIN && path.extname(file).toLowerCase() !== ".exe")) return false;
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
   }
 }
 
@@ -174,8 +184,9 @@ export async function installWhisper(opts = {}) {
 
   // ---- 1) whisper.cpp binary ----
   const exeName = IS_WIN ? "whisper-cli.exe" : "whisper-cli";
-  let binary = opts.binary && existsSync(opts.binary) ? opts.binary : null;
-  binary ??= existsSync(path.join(binDir, exeName)) ? path.join(binDir, exeName) : commandExists(exeName);
+  const installedBinary = path.join(binDir, exeName);
+  let binary = isBinaryFile(opts.binary) ? opts.binary : null;
+  binary ??= isBinaryFile(installedBinary) ? installedBinary : commandExists(exeName);
   if (!binary) {
     const asset = WHISPER_ASSETS[`${PLATFORM}-${process.arch}`];
     if (!asset) throw new Error("Whisper CLI n?o est? dispon?vel automaticamente nesta plataforma.");
@@ -194,7 +205,7 @@ export async function installWhisper(opts = {}) {
           copyFileSync(path.join(srcDir, file), path.join(binDir, file));
         }
       }
-      binary = path.join(binDir, exeName);
+      binary = installedBinary;
       renameSync(found, binary);
       if (!IS_WIN) chmodSync(binary, 0o755);
     } finally {

@@ -114,6 +114,35 @@ describe("ChatService.send", () => {
 });
 
 describe("ChatService.history", () => {
+  it("reads completed turns after restarting and gives a new topic an empty history", () => {
+    const { chat, deps } = setup({ transcriptFile: () => "/missing.jsonl", readEntries: () => [] });
+    chat.send("a", "Lembre da palavra mirtilo");
+    chat.onStructured("a", { type: "turn-started", turnId: "t1" });
+    chat.onStructured("a", { type: "message", itemId: "answer", text: "Vou lembrar de mirtilo." });
+    chat.onStructured("a", { type: "turn-completed", turnId: "t1", status: "completed" });
+
+    const reopened = new ChatService(deps);
+    expect(reopened.history("a").messages.map((message) => message.text)).toEqual([
+      "Lembre da palavra mirtilo", "Vou lembrar de mirtilo.",
+    ]);
+    expect(reopened.history("b").messages).toEqual([]);
+  });
+
+  it("sends a history handoff once and keeps it out of the visible message", () => {
+    const { chat, submit } = setup();
+    chat.setContinuation("a", "User: Lembre de mirtilo");
+    chat.send("a", "Qual era a palavra?");
+    expect(submit).toHaveBeenCalledWith("a", expect.stringContaining("> User: Lembre de mirtilo"));
+    expect(chat.history("a").messages[0].text).toBe("Qual era a palavra?");
+    chat.onIdle("a");
+    chat.send("a", "Obrigado");
+    expect(submit).toHaveBeenLastCalledWith("a", "Obrigado");
+
+    chat.setContinuation("b", "User: já está na sessão");
+    chat.onStructured("b", { type: "session", sessionId: "saved", resumed: true });
+    chat.send("b", "Continue");
+    expect(submit).toHaveBeenLastCalledWith("b", "Continue");
+  });
   it("keeps the previous native history when the same pane gets a different transcript", () => {
     let file = "/anterior.jsonl";
     const native = (id: string, timestamp: number) => ({

@@ -30,12 +30,11 @@ function describeActivity(activity) {
 
 /** Agentes do mesmo projeto, sem terminais nem navegadores. */
 function teamActivity(ptyManager, opts, { workspace, exclude = [] } = {}) {
-  if (typeof opts.agentActivity !== "function") return [];
   const key = (value) => String(value || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
   return (ptyManager.list?.() || [])
     .filter((pane) => pane.agent && pane.agent !== "shell" && pane.agent !== "browser" && !exclude.includes(pane.paneId))
     .filter((pane) => !workspace || key(pane.workspacePath || pane.cwd) === key(workspace))
-    .map((pane) => ({ paneId: pane.paneId, name: labelOf(opts, pane.paneId), agent: pane.agent, ...(opts.agentActivity(pane.paneId) || {}) }));
+    .map((pane) => ({ paneId: pane.paneId, name: labelOf(opts, pane.paneId), agent: pane.agent, ...(opts.agentActivity?.(pane.paneId) || {}) }));
 }
 
 /**

@@ -25,7 +25,7 @@ export interface PromptBuilderConfig {
 function buildSkillsSection(): string {
   // Keep discovery constant-size as installed catalogs grow. Descriptions,
   // triggers and full resources remain available through the skills tools.
-  return "\n\n## Skills (lazy)\nFor task-specific guidance, activate `skills`, then call `skill_list` to discover project/global skills and their descriptions/triggers. Load matching instructions and resources with `skill_get({ id })` before use; project skills take precedence. Do not preload the catalog.";
+  return "\n\n## Skills (lazy)\nActivate `skills` and use `skill_list` to discover guidance. Load matches with `skill_get({ id })`; project skills take precedence. Do not preload the catalog.";
 }
 
 function buildActiveAgentsContext(ctx: AppContext, workspace: string, ownPaneId: string): string {
@@ -35,8 +35,7 @@ function buildActiveAgentsContext(ctx: AppContext, workspace: string, ownPaneId:
       const paneWorkspace = pane.workspacePath ?? pane.cwd ?? "";
       return paneWorkspace && workspace && path.resolve(paneWorkspace) === path.resolve(workspace);
     });
-    if (panes.length === 0) return "";
-    return `\n\n## Active panes\n${panes.map((pane: any) => `- ${pane.label || pane.agent || "agent"} · ${pane.paneId}`).join("\n")}\nThis list is from when you started. \`team_activity({ callerPaneId: "${ownPaneId}" })\` shows what each agent is doing right now: check it before work that may overlap. \`pane_send_message\` reaches an agent immediately, even while it works, so tell the others what affects them (changed contracts, shared files, blockers) and ask directly instead of waiting.`;
+    return `\n\n## Agents\n${panes.length ? `At startup:\n${panes.map((pane: any) => `- ${pane.label || pane.agent || "agent"} · ${pane.paneId}`).join("\n")}\n` : ""}Find live agents via \`tool_invoke({ name: "team_activity", arguments: { callerPaneId: "${ownPaneId}" } })\`; use \`pane_send_message\` with their pane ID. For offline agents use \`tool_invoke({ name: "saved_agents_list" })\`. They need a session to receive messages.`;
   } catch {
     return "";
   }

@@ -629,6 +629,7 @@ export class PtyManager extends EventEmitter {
     const buffer = new OutputBuffer();
 
     ptyProcess.onData((data: string) => {
+      if (this.panes.get(paneId)?.pty !== ptyProcess) return;
       // A TUI redraw is a stateful ANSI stream, not detachable "echo" text.
       // Dropping even a matching prompt frame loses cursor/erase operations.
       buffer.push(data);
@@ -637,10 +638,11 @@ export class PtyManager extends EventEmitter {
     });
 
     ptyProcess.onExit(({ exitCode }: { exitCode: number }) => {
+      const state = this.panes.get(paneId);
+      if (state && state.pty !== ptyProcess) return;
       this.inputs.get(paneId)?.cancel();
       this.inputs.delete(paneId);
       this.idleDetector.cancel(paneId);
-      const state = this.panes.get(paneId);
       if (state) {
         this.zombieBuffers.set(paneId, { buffer: state.buffer, exitedAt: Date.now() });
         this.panes.delete(paneId);
@@ -669,19 +671,25 @@ export class PtyManager extends EventEmitter {
     let handle: StructuredHandle | undefined;
     const io: StructuredPaneIo = {
       output: (data) => {
+        if (this.panes.get(paneId)?.structured !== handle) return;
         buffer.push(data);
         this.emit("output", paneId, data);
       },
-      idle: () => this.emit("idle", { paneId, idle: { lastOutput: buffer.readPlain(20) } }),
+      idle: () => {
+        if (this.panes.get(paneId)?.structured === handle) this.emit("idle", { paneId, idle: { lastOutput: buffer.readPlain(20) } });
+      },
       exit: (code) => {
         const state = this.panes.get(paneId);
-        if (state && state.structured === handle) {
+        if (state && state.structured !== handle) return;
+        if (state) {
           this.zombieBuffers.set(paneId, { buffer: state.buffer, exitedAt: Date.now() });
           this.panes.delete(paneId);
         }
         this.emit("exit", paneId, code ?? 0);
       },
-      event: (event) => this.emit("structured", paneId, event),
+      event: (event) => {
+        if (this.panes.get(paneId)?.structured === handle) this.emit("structured", paneId, event);
+      },
     };
     handle = connect(io);
     const pty = { write: (data: string) => handle!.write(data), kill: () => handle!.kill(), resize: () => {}, get pid() { return handle!.pid; } };

@@ -1,6 +1,7 @@
 import { ChatWindows, registerChatWindowHandlers } from "../services/chat/chat-windows";
 import { createChatWindow } from "../window";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import log from "electron-log/main.js";
 import * as path from "node:path";
 import { ClaudeHistoryImport } from "../services/chat/claude-history-import";
 import { spawn } from "node:child_process";
@@ -81,9 +82,10 @@ export function structuredPane(ctx: AppContext, paneId: string): StructuredPane 
 
 export function createChatService(ctx: AppContext, logins?: LoginSessions, chatWindows?: ChatWindows): ChatService {
   const pane = (paneId: string) => {
-    const cfg = ctx.paneConfigs.get(paneId);
+    const live = ctx.paneConfigs.get(paneId);
+    const cfg = live ?? ctx.nativeSessions?.forPane(paneId);
     if (!cfg) return undefined;
-    return { agent: cfg.agent, cwd: cfg.cwd, workspacePath: cfg.workspacePath, name: cfg.agentName || cfg.label || cfg.role || cfg.agent };
+    return { agent: cfg.agent, cwd: cfg.cwd, workspacePath: cfg.workspacePath, name: cfg.agentName || live?.label || cfg.role || cfg.agent };
   };
   return new ChatService({
     submit: (paneId, text) => ctx.ptyManager.submit(paneId, text),
@@ -92,7 +94,7 @@ export function createChatService(ctx: AppContext, logins?: LoginSessions, chatW
     pane,
     livePaneIds: () => ctx.ptyManager.list().map((info) => info.paneId),
     transcriptFile: (paneId) => {
-      const cfg = ctx.paneConfigs.get(paneId);
+      const cfg = ctx.paneConfigs.get(paneId) ?? ctx.nativeSessions?.forPane(paneId);
       if (!cfg) return undefined;
       if (cfg.agent === "codex") return ctx.paneTranscriptFiles.get(paneId);
       if (cfg.agent === "claude" || cfg.agent === "openclaude") {
@@ -221,7 +223,17 @@ export function registerChatHandlers(ctx: AppContext): void {
   ctx.ptyManager.on("idle", ({ paneId }: { paneId: string }) => setImmediate(() => chat.onIdle(paneId)));
   ctx.ptyManager.on("exit", (paneId: string) => chat.onExit(paneId));
   // C1.6: eventos tipados dos panes com transporte estruturado.
-  ctx.ptyManager.on("structured", (paneId: string, event: TransportEvent) => chat.onStructured(paneId, event));
+  ctx.ptyManager.on("structured", (paneId: string, event: TransportEvent) => {
+    if (event.type === "session") {
+      const cfg = ctx.paneConfigs.get(paneId);
+      if (cfg && cfg.session?.id !== event.sessionId) {
+        try {
+          captureNativeSession(ctx, paneId, { provider: cfg.agent, id: event.sessionId, capturedAt: Date.now(), confidence: "high", source: "structured-transport" }, !event.resumed);
+        } catch (error) { log.warn("[chat] Could not save the provider session", error); }
+      }
+    }
+    chat.onStructured(paneId, event);
+  });
   ipcMain.handle("chat:respondApproval", (_event, args: { paneId?: string; id?: string; optionId?: string }) =>
     chat.respondApproval(String(args?.paneId ?? ""), String(args?.id ?? ""), String(args?.optionId ?? "")),
   );

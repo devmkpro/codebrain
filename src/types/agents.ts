@@ -7,6 +7,7 @@
  */
 
 import type { FolderAccessPolicy } from "./folder-access";
+import type { NativeResumePane } from "./native-session";
 
 /** Cores do avatar. Mesma lista de AvatarColorId em src/components/ui/ob/agent-avatar.ts
  *  (repetida aqui porque o processo main não compila o renderer). */
@@ -34,6 +35,12 @@ export interface AgentModelChoice {
   model: string;
 }
 export type AgentStatus = "offline" | "starting" | "ready" | "working" | "waiting";
+
+export interface AgentConversation {
+  paneId: string;
+  workspacePath: string | null;
+  createdAt: number;
+}
 
 export interface Agent {
   /** "agt_" + 12 caracteres. */
@@ -69,9 +76,10 @@ export interface Agent {
   status: AgentStatus;
   /** Panes vivos ligados a ele, calculado. */
   paneIds: string[];
+  conversations?: AgentConversation[];
 }
 
-type Computed = "id" | "createdAt" | "updatedAt" | "status" | "paneIds";
+type Computed = "id" | "createdAt" | "updatedAt" | "status" | "paneIds" | "conversations";
 export type AgentCreateInput = Partial<Omit<Agent, Computed>> & { name: string };
 export type AgentPatch = Partial<Omit<Agent, Computed>>;
 export interface AgentResult {
@@ -96,6 +104,7 @@ export interface AgentsBridge {
   remove: (args: { id: string }) => Promise<AgentResult>;
   restore: (args: { id: string }) => Promise<AgentResult>;
   attachPane: (args: { agentId: string; paneId: string }) => Promise<{ ok: boolean; error?: string }>;
+  conversationSession?: (args: { agentId: string; paneId: string }) => Promise<NativeResumePane | null>;
   detachPane: (args: { paneId: string }) => Promise<{ ok: boolean }>;
   skills: () => Promise<AgentSkillInfo[]>;
   pickFolder: (args?: { title?: string }) => Promise<string | null>;

@@ -53,6 +53,15 @@ describe("prompt builder token budget", () => {
     expect(JSON.parse(fs.readFileSync(path.join(cwd, ".codebrain", "skills", "design-0", "skill.json"), "utf8")).description).toBe(description);
   });
 
+  it("explains how to find agents opened after startup", () => {
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "codebrain-prompt-"));
+    temporaryDirs.push(cwd);
+    const prompt = fs.readFileSync(buildSystemPrompt(makeContext(), { paneId: "p1", cwd }), "utf8");
+    expect(prompt).toContain('tool_invoke({ name: "team_activity", arguments: { callerPaneId: "p1" } })');
+    expect(prompt).toContain("saved_agents_list");
+    expect(prompt).toContain("pane_send_message");
+  });
+
   it.each(CLI_REGISTRY.map((entry) => entry.id))(
     "keeps the %s worker prompt compact and lazy",
     (agent) => {

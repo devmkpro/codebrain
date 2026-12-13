@@ -122,6 +122,25 @@ describe("AgentsService (C2)", () => {
     expect(svc.attachPane("agt_x", "p2").ok).toBe(false);
   });
 
+  it("restores separate conversations for their owner after restarting the store", () => {
+    const service = make();
+    const agent = service.create({ name: "A", workspacePath: abs }).agent!;
+    const other = service.create({ name: "B" }).agent!;
+    service.attachPane(agent.id, "first");
+    clock += 1;
+    service.attachPane(agent.id, "second");
+    service.detachPane("first");
+
+    const reopened = make();
+    expect(reopened.get(agent.id)).toMatchObject({ status: "offline", paneIds: [], conversations: [
+      { paneId: "second", workspacePath: abs }, { paneId: "first", workspacePath: abs },
+    ] });
+    expect(reopened.attachPane(other.id, "first").ok).toBe(false);
+    expect(reopened.attachPane(agent.id, "first").ok).toBe(true);
+    expect(reopened.get(agent.id)?.conversations).toHaveLength(2);
+    expect(service.duplicate(agent.id).agent?.conversations).toEqual([]);
+  });
+
   it("migra lista antiga preservando campos desconhecidos", () => {
     fs.writeFileSync(path.join(dir, "agents.json"), JSON.stringify([{ id: "agt_old000000000", name: "Antigo", futuro: { x: 1 } }]));
     const svc = make();
@@ -131,6 +150,26 @@ describe("AgentsService (C2)", () => {
     const file = JSON.parse(fs.readFileSync(path.join(dir, "agents.json"), "utf8"));
     expect(file.schemaVersion).toBe(1);
     expect(file.agents[0].futuro).toEqual({ x: 1 });
+  });
+
+  it("mantém o agente e a conversa em uso quando a gravação falha", () => {
+    const service = make();
+    const agent = service.create({ name: "Revisor" }).agent!;
+    service.attachPane(agent.id, "active");
+    fs.mkdirSync(path.join(dir, `agents.json.${process.pid}.${clock}.tmp`));
+    expect(() => service.remove(agent.id)).toThrow();
+    expect(service.get(agent.id)?.paneIds).toEqual(["active"]);
+    expect(service.agentForPane("active")).toBe(agent.id);
+    clock += 1;
+    service.create({ name: "Outro" });
+    expect(make().get(agent.id)?.conversations?.[0].paneId).toBe("active");
+  });
+
+  it("não trata um erro de leitura como arquivo corrompido", () => {
+    const target = path.join(dir, "agents.json");
+    fs.mkdirSync(target);
+    expect(() => make().list()).toThrow();
+    expect(fs.statSync(target).isDirectory()).toBe(true);
   });
 
   it("arquivo ilegível é renomeado para .corrupt-<ms> e nunca apagado", () => {

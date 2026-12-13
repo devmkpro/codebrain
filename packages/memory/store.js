@@ -1818,13 +1818,13 @@ function createMemoryStore(dbPath) {
       if (!paneId) return { ok: false, error: "paneId is required" };
       const safeLimit = Math.max(1, Math.min(Number(limit) || 200, 500));
       const rows = db.prepare(`
-        SELECT * FROM (
-          SELECT * FROM agent_messages
+        SELECT * FROM agent_messages WHERE rowid IN (
+          SELECT rowid FROM agent_messages
           WHERE (from_pane = @pane_id OR to_pane = @pane_id)
             AND (@workspace IS NULL OR workspace = @workspace)
-          ORDER BY created_at DESC
+          ORDER BY created_at DESC, rowid DESC
           LIMIT @limit
-        ) ORDER BY created_at ASC
+        ) ORDER BY created_at ASC, rowid ASC
       `).all({ pane_id: paneId, workspace: workspace || null, limit: safeLimit });
       return { ok: true, messages: rows, count: rows.length };
     },

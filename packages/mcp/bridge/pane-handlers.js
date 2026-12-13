@@ -48,6 +48,21 @@ const IDLE_UNPRODUCTIVE_THRESHOLD_S = 120;
 function createPaneHandlers(ptyManager, opts) {
   const roleMap = opts.roleMap || new Map();
   const idleWaiters = new Map();
+  const previousHandoffs = new Map();
+
+  function resolveIdleWaiters(paneId, result) {
+    const waiters = idleWaiters.get(paneId);
+    if (!waiters) return;
+    idleWaiters.delete(paneId);
+    for (const finish of waiters) finish(result);
+  }
+
+  function currentHandoff(paneId) {
+    const result = opts.memoryStore?.getHandoff?.({ paneId });
+    if (!result?.ok || !result.handoff) return null;
+    if (previousHandoffs.has(paneId) && result.handoff.id === previousHandoffs.get(paneId)) return null;
+    return result.handoff;
+  }
   // Serializes pokeOrchestrator writes per worker pane to avoid race conditions
   const handoffPokeChain = new Map();
   const handoffDeliveryQueue = new Map();
@@ -92,13 +107,7 @@ function createPaneHandlers(ptyManager, opts) {
   });
 
   ptyManager.on("idle", ({ paneId, idle }) => {
-    // Resolve waiting pane_wait_idle calls
-    const waiter = idleWaiters.get(paneId);
-    if (waiter) {
-      clearTimeout(waiter.timer);
-      idleWaiters.delete(paneId);
-      waiter.resolve({ idle: true, lastOutput: idle?.lastOutput });
-    }
+    resolveIdleWaiters(paneId, { idle: true, lastOutput: idle?.lastOutput });
     // Update actor registry: pane went idle → success
     try {
       const store = opts.memoryStore;
@@ -172,6 +181,8 @@ function createPaneHandlers(ptyManager, opts) {
 
   // ── Watchdog: poke orchestrator when a worker exits unexpectedly ──────────
   ptyManager.on("exit", (paneId, exitCode) => {
+    resolveIdleWaiters(paneId, { idle: false, exited: true, exitCode });
+    previousHandoffs.delete(paneId);
     try {
       // Only alert for workers (not orchestrators, not shell, not browser)
       const store = opts.memoryStore;
@@ -514,6 +525,7 @@ function createPaneHandlers(ptyManager, opts) {
       // known agent runtime may receive natural-language task decorations.
       const agent = safety.agent;
       const isAgentPane = Boolean(agent && agent !== "shell" && agent !== "browser");
+      if (context.recorded && !isAgentPane) return { ok: false, code: "not_agent_pane", error: "Recipient is not an agent" };
       // Tarefa mandada por outro agente: fica na conversa dos dois, com remetente
       // e estado da equipe, em vez de parecer digitada pelo usuário.
       const sender = context.fromPaneId;
@@ -595,7 +607,9 @@ function createPaneHandlers(ptyManager, opts) {
           return { ok: true };
         }
         if (isAgentPane && submit && canDeliver(ptyManager, opts)) {
+          const previous = opts.memoryStore?.getHandoff?.({ paneId });
           const delivery = await deliverToAgent(ptyManager, opts, paneId, pasteText);
+          if (previous?.ok && previous.handoff?.id) previousHandoffs.set(paneId, previous.handoff.id);
           return opts.deliverToAgent ? { ok: true, delivery } : { ok: true };
         }
         if (pagerQuit || controlInput) ptyManager.write(paneId, text);
@@ -616,14 +630,18 @@ function createPaneHandlers(ptyManager, opts) {
     },
 
     async waitPaneIdle(paneId, timeout = 300000) {
+      if (ptyManager.hasPane?.(paneId) === false) return { idle: false, error: "pane not found" };
       return new Promise((resolve) => {
-        const existing = idleWaiters.get(paneId);
-        if (existing) clearTimeout(existing.timer);
-        const timer = setTimeout(() => {
-          idleWaiters.delete(paneId);
-          resolve({ idle: true, timedOut: true });
-        }, timeout);
-        idleWaiters.set(paneId, { resolve, timer });
+        const waiters = idleWaiters.get(paneId) ?? new Set();
+        const finish = (result) => {
+          clearTimeout(timer);
+          waiters.delete(finish);
+          if (!waiters.size) idleWaiters.delete(paneId);
+          resolve(result);
+        };
+        const timer = setTimeout(() => finish({ idle: false, timedOut: true }), timeout);
+        waiters.add(finish);
+        idleWaiters.set(paneId, waiters);
       });
     },
 
@@ -706,7 +724,8 @@ function createPaneHandlers(ptyManager, opts) {
     async messagePane(paneId, message, submit = false) {
       try {
         if (!ptyManager.hasPane(paneId)) return { ok: false, error: "pane not found" };
-        if (paneSafety(ptyManager, opts, paneId).agent === "shell")
+        const { agent } = paneSafety(ptyManager, opts, paneId);
+        if (!agent || agent === "shell" || agent === "browser")
           return { ok: false, code: "not_agent_pane", error: "Mensagens de agentes não são comandos de shell. Use shell_run com aprovação ou um pane próprio com estado confirmado." };
         // Use bracketed paste so message formatting remains literal, then
         // submit with a separate CR after readline has processed the paste.
@@ -844,8 +863,8 @@ function createPaneHandlers(ptyManager, opts) {
       while (Date.now() < deadline) {
         const results = [];
         for (const pid of paneIds) {
-          const handoff = store.getHandoff({ paneId: pid });
-          if (handoff.ok) results.push(handoff.handoff);
+          const handoff = currentHandoff(pid);
+          if (handoff) results.push(handoff);
         }
 
         if (returnOn === "any" && results.length > 0) {
@@ -856,14 +875,14 @@ function createPaneHandlers(ptyManager, opts) {
         }
 
         // Wait before next poll
-        await new Promise(r => setTimeout(r, pollInterval));
+        await new Promise(r => setTimeout(r, Math.min(pollInterval, deadline - Date.now())));
       }
 
       // Timeout — return whatever we have
       const finalResults = [];
       for (const pid of paneIds) {
-        const handoff = store.getHandoff({ paneId: pid });
-        if (handoff.ok) finalResults.push(handoff.handoff);
+        const handoff = currentHandoff(pid);
+        if (handoff) finalResults.push(handoff);
       }
       return { ok: true, handoffs: finalResults, timedOut: true };
     },
@@ -909,6 +928,7 @@ function createPaneHandlers(ptyManager, opts) {
 
       // 2. Wait for idle with timeout
       const waitResult = await this.waitPaneIdle(paneId, timeoutMs);
+      if (waitResult.error || waitResult.exited) return { ok: false, paneId, ...waitResult, error: waitResult.error || "pane exited before idle" };
 
       // 3. Read output
       const { lines } = await this.readPane(paneId, 300);
@@ -1002,38 +1022,24 @@ function createPaneHandlers(ptyManager, opts) {
 
       const deadline = Date.now() + timeoutMs;
       const pollMs = 500;
-      const idleSet = new Set();
+      const doneIds = new Set();
 
       // Subscribe to idle events for fast detection
       const onIdle = ({ paneId }) => {
-        if (paneIds.includes(paneId)) idleSet.add(paneId);
+        if (paneIds.includes(paneId)) doneIds.add(paneId);
       };
       ptyManager.on("idle", onIdle);
 
       try {
-        while (Date.now() < deadline) {
-          // Also check handoff submissions as a completion signal
-          const store = opts.memoryStore;
-          const handoffIds = new Set();
-          if (store?.getHandoff) {
-            for (const pid of paneIds) {
-              const h = store.getHandoff({ paneId: pid });
-              if (h.ok && h.handoff) handoffIds.add(pid);
+        while (true) {
+          for (const pid of paneIds) {
+            if (doneIds.has(pid)) continue;
+            if (currentHandoff(pid)) doneIds.add(pid);
+            else if (matchStrings.length && ptyManager.hasPane(pid)) {
+              const text = ptyManager.read(pid, 30).join("\n");
+              if (matchStrings.some(s => text.includes(s))) doneIds.add(pid);
             }
           }
-
-          // Check matchStrings in recent output
-          const matchedIds = new Set();
-          if (matchStrings.length > 0) {
-            for (const pid of paneIds) {
-              if (!ptyManager.hasPane(pid)) continue;
-              const lines = ptyManager.read(pid, 30);
-              const text = lines.join("\n");
-              if (matchStrings.some(s => text.includes(s))) matchedIds.add(pid);
-            }
-          }
-
-          const doneIds = new Set([...idleSet, ...handoffIds, ...matchedIds]);
 
           if (returnOn === "any" && doneIds.size > 0) {
             return { ok: true, done: [...doneIds], remaining: paneIds.filter(p => !doneIds.has(p)), returnOn };
@@ -1042,10 +1048,11 @@ function createPaneHandlers(ptyManager, opts) {
             return { ok: true, done: [...doneIds], remaining: [], returnOn };
           }
 
-          await new Promise(r => setTimeout(r, pollMs));
+          const remainingMs = deadline - Date.now();
+          if (remainingMs <= 0) break;
+          await new Promise(r => setTimeout(r, Math.min(pollMs, remainingMs)));
         }
-        // Timeout
-        return { ok: true, done: [...idleSet], remaining: paneIds.filter(p => !idleSet.has(p)), timedOut: true };
+        return { ok: true, done: [...doneIds], remaining: paneIds.filter(p => !doneIds.has(p)), timedOut: true };
       } finally {
         ptyManager.off("idle", onIdle);
       }

@@ -245,6 +245,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     remove: (args: { id: string }) => ipcRenderer.invoke("agents:remove", args),
     restore: (args: { id: string }) => ipcRenderer.invoke("agents:restore", args),
     attachPane: (args: { agentId: string; paneId: string }) => ipcRenderer.invoke("agents:attachPane", args),
+    conversationSession: (args: { agentId: string; paneId: string }) => ipcRenderer.invoke("agents:conversationSession", args),
     detachPane: (args: { paneId: string }) => ipcRenderer.invoke("agents:detachPane", args),
     skills: () => ipcRenderer.invoke("agents:skills"),
     pickFolder: (args?: { title?: string }) => ipcRenderer.invoke("agents:pickFolder", args),

@@ -32,7 +32,7 @@ import type {
 import { chatCapabilities, interruptKeys } from "./capabilities";
 import { appendScreenTail, cursorOptionIndex, describeCliPrompt, describeLoginScreen, detectCliPrompt, detectLoginScreen, isPressEnterPrompt, stripCliNoise, themeMenu } from "./cli-screens";
 import { parseTranscript, TranscriptReader } from "./transcript";
-import { quoteOf, readUserMessage, withQuote } from "./message-format";
+import { quoteOf, readUserMessage, withConversationHandoff, withQuote } from "./message-format";
 import type { AgentDeliveryMode } from "./structured-pane";
 import type { TransportEvent } from "./transports/types";
 
@@ -150,12 +150,14 @@ export interface AgentActivity {
 
 const PEER_TYPES = new Set(["update", "question", "task", "result"]);
 const AGENT_MESSAGE_HEADER = /(^|\n)\[MESSAGE from /;
+const AGENT_DELIVERY = /^\[MESSAGE from (.+?) \(([^()\r\n]+)\) \| (UPDATE|QUESTION|TASK|RESULT)\] ([\s\S]*?)\n\nSender now: [^\n]*\n(?:Team now:\n(?:- [^\n]*\n)*)?Reply with pane_send_message\(\{ to: "[^"\r\n]+" \}\) only when an answer or a result is needed\. Keep working on your own task otherwise\.$/;
 
 interface PaneRuntime {
   status: ChatAgentStatus;
   /** Mensagens de agentes seguradas enquanto o TUI mostra login ou uma escolha: Enter ali responderia à tela. */
   heldFromAgents?: string[];
   previousRuntimeMessages?: ChatMessage[];
+  continuation?: string;
   directingMessage?: string;
   queue: ChatQueuedMessage[];
   sent: ChatMessage[];
@@ -206,10 +208,18 @@ function peerType(type: string): Pick<ChatMessage, "peerType"> {
 
 /** A sessão nativa guarda a mensagem de outro agente como se fosse do usuário; o mailbox já a mostra com o remetente. */
 function isAgentEcho(message: ChatMessage, rows: readonly MailboxRow[]): boolean {
-  if (rows.some((row) => sameText(message.text, row.content))) return true;
   if (!AGENT_MESSAGE_HEADER.test(message.text)) return false;
-  const text = message.text.replace(/\s+/g, " ");
-  return rows.some((row) => text.includes(row.content.replace(/\s+/g, " ").trim()));
+  return rows.some((row) => {
+    // Compare o cabe?alho e o corpo inteiro; uma cita??o ou trecho igual n?o prova entrega.
+    const header = /^\[MESSAGE from (.*?) \| ([A-Z]+)\] ([\s\S]*)$/.exec(message.text);
+    if (!header || header[2] !== row.type.toUpperCase()) return false;
+    if (header[1] !== row.from_pane && !header[1].endsWith(` (${row.from_pane})`)) return false;
+    const full = AGENT_DELIVERY.exec(message.text);
+    if (sameText(full ? full[4] : header[3], row.content)) return true;
+    // Sess?es antigas podem conter apenas o primeiro campo do contexto.
+    const prefix = `${row.content}\n\nSender now: `;
+    return header[3].startsWith(prefix) && !header[3].slice(prefix.length).includes("\n");
+  });
 }
 
 let sequence = 0;
@@ -271,7 +281,23 @@ export class ChatService {
     const rows = this.mailbox(paneId);
     const previous = runtime.previousRuntimeMessages ?? [];
     const fromPeers = rows.filter((row) => row.to_pane === paneId && row.from_pane !== OPERATOR && !row.from_pane.startsWith("codebrain:") && row.content.trim());
-    const messages: ChatMessage[] = [...previous, ...(native ?? [])].filter((message) => message.role !== "user" || !isAgentEcho(message, fromPeers));
+    const messages: ChatMessage[] = [];
+    for (const message of [...previous, ...(native ?? [])]) {
+      if (message.role !== "user") { messages.push(message); continue; }
+      // A mensagem humana registrada no mailbox tem prioridade, mesmo se citar o protocolo.
+      const human = rows.some((row) => row.from_pane === OPERATOR && row.to_pane === paneId && sameText(readUserMessage({ ...message, text: row.content }).text, message.text));
+      if (human) { messages.push(message); continue; }
+      if (isAgentEcho(message, fromPeers)) continue;
+      // O mailbox pode ter sido truncado ou removido. Recupere apenas o envelope completo
+      // gerado pelo bridge; entradas humanas sem essa assinatura permanecem intactas.
+      const delivery = AGENT_DELIVERY.exec(message.text);
+      if (delivery) {
+        messages.push({ ...message, role: "peer", authorName: delivery[1], authorPaneId: delivery[2], ...peerType(delivery[3].toLowerCase()), text: delivery[4] });
+      } else messages.push(message);
+    }
+    const persistedNative = [...previous, ...(native ?? [])];
+    const alreadyRecorded = (role: "user" | "agent", text: string, createdAt: number) =>
+      persistedNative.some((message) => message.role === role && Math.abs(message.createdAt - createdAt) < 5_000 && sameText(message.text, text));
     let terminalReplies = 0;
 
     for (const row of rows) {
@@ -279,14 +305,15 @@ export class ChatService {
       const fromOperator = row.from_pane === OPERATOR;
       if (fromOperator && row.to_pane === paneId) {
         const sent = readUserMessage({ id: row.id, paneId, role: "user", text: row.content, createdAt, source: "mailbox", status: "sent", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
-        if (native || previous.some((message) => message.role === "user" && sameText(message.text, sent.text) && Math.abs(message.createdAt - createdAt) < 5_000)) continue;
+        if (alreadyRecorded("user", sent.text, createdAt)) continue;
         messages.push(sent);
       } else if (row.from_pane === paneId && row.to_pane === OPERATOR) {
-        if (row.type === "answer" && (native || previous.some((message) => message.role === "agent" && sameText(message.text, stripCliNoise(row.content)) && Math.abs(message.createdAt - createdAt) < 5_000))) continue;
-        const text = row.type === "answer" ? stripCliNoise(row.content) : row.content;
+        const isAnswer = row.type === "answer" || row.type === "structured_answer";
+        const text = isAnswer ? stripCliNoise(row.content) : row.content;
+        if ((row.type === "answer" && native) || (isAnswer && alreadyRecorded("agent", text, createdAt))) continue;
         if (!text) continue;
-        if (row.type === "answer") terminalReplies += 1;
-        messages.push({ id: row.id, paneId, role: "agent", text, createdAt, source: row.type === "answer" ? "terminal" : "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
+        if (isAnswer) terminalReplies += 1;
+        messages.push({ id: row.id, paneId, role: "agent", text, createdAt, source: isAnswer ? "terminal" : "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
       } else if (row.to_pane === paneId && row.from_pane.startsWith("codebrain:")) {
         // Só o início e o fim do CLI aparecem, traduzíveis; o resto é evento interno.
         const agent = this.deps.pane(paneId)?.agent ?? "";
@@ -387,7 +414,7 @@ export class ChatService {
       const last = [...rows].reverse().find((row) => (row.to_pane === paneId || row.from_pane === paneId) && !row.from_pane.startsWith("codebrain:") && Boolean(stripCliNoise(row.content)));
       if (last) runtime.preview = previewOf(stripCliNoise(last.content));
     }
-    const transcript: ChatTranscriptKind = this.deps.transcriptFile(paneId) ? "native" : rows.some((row) => row.from_pane === paneId && row.type === "answer") ? "terminal" : "none";
+    const transcript: ChatTranscriptKind = this.deps.transcriptFile(paneId) ? "native" : rows.some((row) => row.from_pane === paneId && (row.type === "answer" || row.type === "structured_answer")) ? "terminal" : "none";
     return {
       paneId,
       status,
@@ -420,7 +447,7 @@ export class ChatService {
     const request = [...rows].reverse().find((row) => row.to_pane === paneId && !row.from_pane.startsWith("codebrain:") && (row.from_pane === OPERATOR || row.type === "task"));
     const said = [...runtime.live.values()].filter((item) => !item.thinking && item.text.trim()).at(-1)?.text
       ?? [...native].reverse().find((message) => message.role === "agent" && !message.thinking && message.text)?.text
-      ?? [...rows].reverse().find((row) => row.from_pane === paneId && row.type === "answer")?.content;
+      ?? [...rows].reverse().find((row) => row.from_pane === paneId && (row.type === "answer" || row.type === "structured_answer"))?.content;
     const waitingFor = state.status !== "waiting" ? undefined : runtime.login ? "login" : runtime.approvals.length ? "approval" : "the user";
     return {
       ...(pane.name ? { name: pane.name } : {}),
@@ -487,7 +514,8 @@ export class ChatService {
     if (saved && !saved.ok) throw new Error(saved.error || "Não foi possível registrar a mensagem.");
     if (this.deps.structured?.(paneId)) runtime.turnParentId = saved?.id;
     else this.deps.beginTurn?.({ paneId, parentId: saved?.id, workspace });
-    this.deps.submit(paneId, wire);
+    this.deps.submit(paneId, withConversationHandoff(wire, runtime.continuation));
+    runtime.continuation = undefined;
     const now = this.now();
     const message = readUserMessage({ id: saved?.id ?? localId("chat", now), paneId, role: "user", text, createdAt: now, source: "mailbox", status: "sent", ...replyFields({ replyTo, quote }) });
     runtime.sent.push(message);
@@ -769,6 +797,9 @@ export class ChatService {
     const now = this.now();
     runtime.lastActivityAt = now;
     switch (event.type) {
+      case "session":
+        if (event.resumed) runtime.continuation = undefined;
+        return;
       case "turn-started":
         runtime.status = "working";
         runtime.live.clear();
@@ -834,11 +865,12 @@ export class ChatService {
         try { this.deps.recordUsage?.(paneId, event); } catch { /* uso é melhor esforço */ }
         return;
       case "turn-completed": {
-        // Sem sessão nativa legível, a resposta fica no mailbox (como o rastreador do PTY faria).
-        const answer = [...runtime.live.values()].filter((item) => !item.thinking && item.text.trim()).map((item) => item.text.trim()).join("\n\n");
-        if (answer && !this.deps.transcriptFile(paneId)) {
-          const pane = this.deps.pane(paneId);
-          try { this.deps.saveMessage?.({ fromPane: paneId, toPane: OPERATOR, content: answer, type: "answer", parentId: runtime.turnParentId, workspace: pane?.workspacePath ?? pane?.cwd }); } catch { /* mailbox indisponível */ }
+        const pane = this.deps.pane(paneId);
+        const answerType = this.deps.transcriptFile(paneId) ? "structured_answer" : "answer";
+        for (const item of runtime.live.values()) {
+          const text = item.text.trim();
+          if (item.thinking || !text) continue;
+          try { this.deps.saveMessage?.({ fromPane: paneId, toPane: OPERATOR, content: text, type: answerType, parentId: runtime.turnParentId, workspace: pane?.workspacePath ?? pane?.cwd }); } catch { /* mailbox indisponível */ }
         }
         if (event.status === "failed" && !runtime.login) {
           const pane = this.deps.pane(paneId);
@@ -1028,6 +1060,20 @@ export class ChatService {
     this.resetTheme(runtime);
     this.publish(paneId);
     this.deps.emitUpdated(paneId);
+  }
+
+  onPaneOpened(paneId: string): void {
+    const previous = this.panes.get(paneId);
+    if (previous?.status !== "exited") return;
+    this.forget(paneId);
+    const runtime = this.runtime(paneId);
+    runtime.queue = previous.queue;
+    runtime.previousRuntimeMessages = previous.previousRuntimeMessages;
+    this.publish(paneId);
+  }
+
+  setContinuation(paneId: string, text: string): void {
+    this.runtime(paneId).continuation = text || undefined;
   }
 
   forget(paneId: string): void {

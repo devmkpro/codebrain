@@ -14,6 +14,26 @@ const QUOTE_HEADER: Record<ChatQuote["author"], string> = {
 };
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|avif|svg)$/i;
 const ATTACHMENT_LINE = /^@((?:[A-Za-z]:[\\/]|\\\\|\/)[^\r\n]+)$/;
+const HISTORY_HEADER = "[Previous conversation, quoted for context]";
+
+/** Bounded handoff for a provider that cannot reopen its previous session. */
+export function conversationHandoff(messages: readonly ChatMessage[]): string {
+  return messages.filter((message) => !message.streaming && !message.thinking && message.status !== "queued" &&
+    (message.role === "user" || message.role === "agent") && message.text.trim())
+    .slice(-12)
+    .map((message) => `${message.role === "user" ? "User" : "Assistant"}: ${message.text.slice(0, 450)}`)
+    .join("\n");
+}
+
+export function withConversationHandoff(text: string, history: string | undefined): string {
+  return history ? `${HISTORY_HEADER}\n${history.split("\n").map((line) => `> ${line}`).join("\n")}\n\n${text}` : text;
+}
+
+function withoutConversationHandoff(text: string): string {
+  if (!text.startsWith(`${HISTORY_HEADER}\n> `)) return text;
+  const end = text.indexOf("\n\n", HISTORY_HEADER.length);
+  return end === -1 ? text : text.slice(end + 2);
+}
 
 export function quoteOf(message: ChatMessage | undefined): ChatQuote | undefined {
   const text = message?.text.trim();
@@ -54,9 +74,10 @@ function splitAttachments(text: string): { text: string; attachments: ChatAttach
 /** Texto gravado pelo CLI (ou no mailbox) → mensagem com citação e anexos separados. */
 export function readUserMessage(message: ChatMessage): ChatMessage {
   if (message.role !== "user") return message;
-  const reply = splitQuote(message.text);
+  const text = withoutConversationHandoff(message.text);
+  const reply = splitQuote(text);
   const body = splitAttachments(reply.text);
-  if (!reply.quote && !body.attachments.length) return message;
+  if (!reply.quote && !body.attachments.length && text === message.text) return message;
   const known = (message.attachments ?? []).filter((item) => item.path || item.kind !== "image" || !body.attachments.some((attachment) => attachment.kind === "image"));
   const attachments = [...known, ...body.attachments];
   return { ...message, text: body.text, ...(reply.quote ? { quote: reply.quote } : {}), ...(attachments.length ? { attachments } : {}) };

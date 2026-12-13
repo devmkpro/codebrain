@@ -1,6 +1,7 @@
 {
   "modelPicker.choose": "Choose model",
   "modelPicker.defaultModel": "Default model",
+  "modelPicker.retryModels": "Retry loading models",
   "modelPicker.loadingModels": "Finding provider models…",
   "modelPicker.agentModel": "Agent model",
   "modelPicker.model": "Model",

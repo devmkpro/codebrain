@@ -20,7 +20,8 @@ import { attachCodebrainContext, prepareCodebrainAdapter, writeSharedCodebrainGu
 import { externalMcpOverrides, mergeMcpFile, readExternalMcpServers } from "./external-mcp";
 import { briefSummary, createSpawnBrief, shellMetadata, type SpawnBrief, type ShellMetadata } from "./spawn/spawn-metadata";
 import { ensureClaudeWorkspaceSettings } from "./claude-metadata";
-import { nativeResumeArgs, resumeHarnessId } from "./spawn/session-resume";
+import { nativeResumeArgs, nativeResumeSupport, resumeHarnessId, validateSessionId } from "./spawn/session-resume";
+import { transportKindFor } from "./chat/transports";
 import { withCodexNoUpdateArgs } from "./spawn/cli-update-guard";
 import { openStructuredPane, transportFactory, type StructuredSpawnInput } from "./chat/structured-spawn";
 import { usesOutputSaver, withOutputSaverSystemPrompt } from "./chat/output-saver";
@@ -205,8 +206,10 @@ const resumeFlights = new WeakMap<AppContext, Map<string, Promise<Awaited<Return
 /** Coalesce concurrent requests for the same conversation before any await. */
 export async function spawnPaneInternal(ctx: AppContext, config: SpawnPaneConfig) {
   const id = config.session?.id ?? config.claudeSessionId;
-  if (!id) return spawnPaneOnce(ctx, config);
-  const key = JSON.stringify([config.agent, config.accountId ?? "", config.cwd ?? ctx.currentWorkspacePath, config.session?.scopeKey ?? "", id]);
+  if (!id && !config.paneId) return spawnPaneOnce(ctx, config);
+  const key = id
+    ? JSON.stringify([config.agent, config.accountId ?? "", config.cwd ?? ctx.currentWorkspacePath, config.session?.scopeKey ?? "", id])
+    : `pane:${config.paneId}`;
   let flights = resumeFlights.get(ctx);
   if (!flights) { flights = new Map(); resumeFlights.set(ctx, flights); }
   const active = flights.get(key);
@@ -268,6 +271,10 @@ async function spawnPaneOnce(
   // C1.6: pedido original, para o "Tentar de novo" quando o protocolo não abrir.
   const requestedConfig = config;
   try {
+    if (config.paneId && ctx.ptyManager.hasPane?.(config.paneId)) {
+      const existing = ctx.paneConfigs.get(config.paneId);
+      if (existing) return { ok: true, paneId: config.paneId, agent: existing.agent, cwd: existing.cwd, workspacePath: existing.workspacePath, providerId: existing.providerId, model: existing.model };
+    }
     const requestedSession = config.session ?? (config.claudeSessionId && ["claude", "openclaude"].includes(config.agent ?? "")
       ? { provider: config.agent!, id: config.claudeSessionId, confidence: "high" as const, capturedAt: Date.now(), source: "legacy-explicit-id" } : undefined);
     if (requestedSession && requestedSession.confidence !== "high") throw new Error("O ID desta conversa ainda não foi confirmado; informe o ID nativo para retomar.");
@@ -321,6 +328,7 @@ async function spawnPaneOnce(
     let agent = resolved.agent;
     const customAcp = agent.startsWith("custom-acp:") ? getCustomAcpAgent(ctx.DATA_DIR, agent, ctx.cliDetector?.getAll?.()?.kiro?.path) : undefined;
     if (agent.startsWith("custom-acp:") && !customAcp) return { ok: false, error: "Agente ACP personalizado não encontrado. Confira o cadastro nas configurações." };
+    const acpOnlyResume = Boolean(requestedSession && transportKindFor(agent) === "acp" && !nativeResumeSupport(agent));
     let provider = resolved.provider;
     let providerId = resolved.providerId;
     // An ID-only resume uses the model retained by the harness, not today's
@@ -388,8 +396,9 @@ async function spawnPaneOnce(
     let nativeSession: NativeSession | undefined = requestedSession ? { ...requestedSession, scopeKey, provider: agent, harnessId: agent, capturedAt: Date.now() } : undefined;
     if (requestedSession) {
       // Validate selection before writing adapter files or spawning a process.
-      nativeResumeArgs(agent, args, requestedSession.id);
-      const existing = [...ctx.paneConfigs].find(([, cfg]) => cfg.session?.id === requestedSession.id && cfg.session?.scopeKey === scopeKey && resumeHarnessId(cfg.agent) === resumeHarnessId(agent));
+      if (acpOnlyResume) validateSessionId(requestedSession.id);
+      else nativeResumeArgs(agent, args, requestedSession.id);
+      const existing = [...ctx.paneConfigs].find(([id, cfg]) => ctx.ptyManager.hasPane?.(id) !== false && cfg.session?.id === requestedSession.id && cfg.session?.scopeKey === scopeKey && resumeHarnessId(cfg.agent) === resumeHarnessId(agent));
       if (existing) return { ok: true, paneId: existing[0], agent, cwd, workspacePath, providerId, model };
     }
 
@@ -1235,7 +1244,7 @@ async function spawnPaneOnce(
 
     // A provider selection is a strict CLI contract. Never replace Claude Code
     // with OpenClaude (or any other shell) when the intended binary is absent.
-    if (requestedSession) args = nativeResumeArgs(agent, args, requestedSession.id);
+    if (requestedSession && !acpOnlyResume) args = nativeResumeArgs(agent, args, requestedSession.id);
     const cmdCheck = customAcp
       ? { binary: customAcp.command, args: customAcp.args, unavailable: false, fellBackToOpenClaude: false }
       : resolveCommand(agent as any, args);
@@ -1335,14 +1344,10 @@ async function spawnPaneOnce(
     });
     // ACP personalizado jamais cai no shell ou envia o pedido a uma TUI.
     if (customAcp && !structuredOpen) return { ok: false, error: `N?o foi poss?vel abrir o agente ACP personalizado: ${protocolFailure?.reason ?? "transporte estruturado indispon?vel"}.` };
+    if (acpOnlyResume && !structuredOpen) return { ok: false, error: "O provedor ACP não conseguiu retomar a conversa." };
     const spawnedPaneId = structuredOpen?.paneId ?? await ctx.ptyManager.spawn(ptyConfig, cmdCheck);
     // O protocolo não abriu: o terminal fica para o painel Terminal, e o chat
     // mostra o motivo com "Tentar de novo" em vez de mandar mensagens ao TUI.
-    if (protocolFailure && !structuredOpen) {
-      protocolRetry.remember(spawnedPaneId, { agent, config: { ...requestedConfig, paneId: spawnedPaneId } });
-      (ctx as { chat?: { markProtocolFailure?: (paneId: string, failure: { agent: string; kind: "claude-sdk" | "codex-app-server" | "acp"; reason: string }) => void } }).chat?.markProtocolFailure?.(spawnedPaneId, { agent, ...protocolFailure });
-    }
-
     const storedConfig = {
       agent,
       cwd,
@@ -1374,6 +1379,11 @@ async function spawnPaneOnce(
       transport: structuredOpen?.pane.kind ?? "pty",
     };
     ctx.paneConfigs.set(paneId, storedConfig);
+    ctx.chat?.onPaneOpened?.(paneId);
+    if (protocolFailure && !structuredOpen) {
+      protocolRetry.remember(spawnedPaneId, { agent, config: { ...requestedConfig, paneId: spawnedPaneId } });
+      ctx.chat?.markProtocolFailure?.(spawnedPaneId, { agent, ...protocolFailure });
+    }
     if (requestedConfig.sessionContext) {
       let contexts = launchContexts.get(ctx);
       if (!contexts) {

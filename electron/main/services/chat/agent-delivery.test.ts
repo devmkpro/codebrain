@@ -159,6 +159,51 @@ describe("ChatService com outros agentes", () => {
   });
 });
 
+describe("entregas no hist?rico", () => {
+  it("reconcilia entrega completa do revisor com status e equipe", () => {
+    const body = "Resultado sint?tico: revis?o conclu?da.";
+    const envelope = `[MESSAGE from revisor (fixture_review_123) | UPDATE] ${body}\n\nSender now: working ? task: Revisar\nTeam now:\n- Backend (fixture_backend): idle\nReply with pane_send_message({ to: "fixture_review_123" }) only when an answer or a result is needed. Keep working on your own task otherwise.`;
+    const entries = [{ type: "user", uuid: "synthetic", timestamp: 901_000, message: { content: envelope } }];
+    const { chat, row } = service({ transcriptFile: () => "x.jsonl", readEntries: () => entries });
+    row("1", "fixture_review_123", "a", body);
+    const messages = chat.history("a").messages.filter((m) => m.role !== "system");
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toMatchObject({ role: "peer", authorPaneId: "fixture_review_123", peerType: "update", text: body });
+  });
+
+  it("reconcilia envelope sem atividade e mant?m cita??o humana parecida", () => {
+    const envelope = "[MESSAGE from QA (b) | UPDATE] O teste passou.";
+    const quote = envelope + "\nCitado por mim.";
+    const entries = [
+      { type: "user", uuid: "u1", timestamp: 901_000, message: { content: envelope } },
+      { type: "user", uuid: "u2", timestamp: 902_000, message: { content: quote } },
+    ];
+    const { chat, row } = service({ transcriptFile: () => "x.jsonl", readEntries: () => entries });
+    row("1", "b", "a", "O teste passou.");
+    const messages = chat.history("a").messages.filter((m) => m.role !== "system");
+    expect(messages.filter((m) => m.role === "peer" && m.text === "O teste passou.")).toHaveLength(1);
+    expect(messages.some((m) => m.role === "user" && m.text === envelope)).toBe(false);
+    expect(messages.some((m) => m.role === "user" && m.text === quote)).toBe(true);
+  });
+
+  it("recupera envelope sem mailbox e preserva texto humano igual ao de um agente", () => {
+    const injected = '[MESSAGE from QA (b) | UPDATE] O teste passou.\n\nSender now: idle\nTeam now:\n- Dev (c): working\nReply with pane_send_message({ to: "b" }) only when an answer or a result is needed. Keep working on your own task otherwise.';
+    const entries = [
+      { type: "user", uuid: "u1", timestamp: 901_000, message: { content: injected } },
+      { type: "user", uuid: "u2", timestamp: 902_000, message: { content: "mesmo texto" } },
+    ];
+    const { chat, row } = service({ transcriptFile: () => "x.jsonl", readEntries: () => entries });
+    row("1", "b", "a", "mesmo texto");
+    row("2", "operator", "a", "mesmo texto", "question");
+    const messages = chat.history("a").messages.filter((m) => m.role !== "system");
+    expect(messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ role: "peer", authorName: "QA", authorPaneId: "b", peerType: "update", text: "O teste passou." }),
+      expect.objectContaining({ role: "user", text: "mesmo texto" }),
+    ]));
+    expect(messages.some((m) => m.text.includes("Sender now:"))).toBe(false);
+  });
+});
+
 describe("mensagem lida no meio do turno na sessão do Claude", () => {
   it("vem do anexo queued_command; avisos de tarefa do próprio CLI ficam de fora", () => {
     const entry = (uuid: string, prompt: unknown, commandMode = "prompt") => ({ type: "attachment", uuid, timestamp: 5, attachment: { type: "queued_command", prompt, commandMode } });

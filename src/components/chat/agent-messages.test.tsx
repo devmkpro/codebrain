@@ -40,8 +40,8 @@ describe("timelineRows", () => {
     expect(ids([message("u"), from("a", "qa"), to("b", "dev"), from("d", "dev"), message("r", { role: "agent" }), from("c", "qa")])).toEqual(["u", ["a", "b", "d"], "r", ["c"]]);
   });
 
-  it("até duas, cada aviso aparece inteiro", () => {
-    expect(ids([from("a", "qa"), to("b", "dev"), message("r", { role: "agent" })])).toEqual([["a"], ["b"], "r"]);
+  it("agrupa duas mensagens consecutivas e mantém uma isolada", () => {
+    expect(ids([from("a", "qa"), to("b", "dev"), message("r", { role: "agent" }), from("c", "qa")])).toEqual([["a", "b"], "r", ["c"]]);
   });
 
   it("conta cada agente uma vez, quem mandou e quem recebeu", () => {
@@ -50,6 +50,14 @@ describe("timelineRows", () => {
 });
 
 describe("AgentMessageMarker", () => {
+  it("mostra duas mensagens com o mesmo agente e permite consultar a troca", () => {
+    render(<AgentMessageMarker messages={[to("a", "qa"), from("b", "qa")]} lookup={lookup} />);
+    expect(screen.getByText("2 mensagens com")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar 2 mensagens com QA" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Mostrar a mensagem de QA" }));
+    expect(screen.getByText("texto b")).toBeTruthy();
+  });
   it("resume o grupo em uma linha e abre a lista no clique", () => {
     render(<AgentMessageMarker messages={[from("a", "qa"), to("b", "dev"), from("c", "qa")]} lookup={lookup} />);
     expect(screen.getByText("3 mensagens com")).toBeTruthy();

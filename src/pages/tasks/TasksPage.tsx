@@ -9,6 +9,7 @@ import { AgentAvatar } from "../../components/ui/ob/AgentAvatar";
 import { navigateToPane } from "../../components/shell/shell-navigation";
 import { notify } from "../../lib/notify";
 import { usePanesStore } from "../../stores/panes-store";
+import { taskWorkspaceKey } from "../../stores/tasks-store";
 import type { Task } from "../../types/electron";
 import { TaskStartForm } from "./TaskStartForm";
 import {
@@ -82,19 +83,26 @@ function ProjectTasks({ workspace, openProject }: ReturnType<typeof useActivePro
   const list = useResource<Task[]>(
     async () => {
       if (!workspace) return [];
-      const api = (window as any).codeBrainApp?.tasks;
+      const api = window.codeBrainApp?.tasks;
       const result = await api?.list?.({ workspace });
-      if (!result || result.ok === false) throw new Error(result?.error || t("tasks.loadFailed"));
-      return (result.tasks ?? []) as Task[];
+      const key = taskWorkspaceKey(workspace);
+      if (!result?.ok || taskWorkspaceKey(result.workspace) !== key) {
+        throw new Error(result?.error || t("tasks.loadFailed"));
+      }
+      return result.tasks.filter((task) => !task.workspacePath || taskWorkspaceKey(task.workspacePath) === key);
     },
     [workspace],
     [],
   );
 
   React.useEffect(() => {
-    const off = (window as any).codeBrainApp?.tasks?.onUpdated?.(() => void list.reload());
+    if (!workspace) return;
+    const key = taskWorkspaceKey(workspace);
+    const off = window.codeBrainApp?.tasks?.onUpdated?.((event) => {
+      if (!event?.workspace || taskWorkspaceKey(event.workspace) === key) void list.reload();
+    });
     return () => off?.();
-  }, [list.reload]);
+  }, [workspace, list.reload]);
 
   const shown = list.data.filter((task) => matchesQuery(query, task.label, task.name, task.description, task.result));
   const sections = TASK_SECTIONS.map((id) => ({ id, tasks: shown.filter((task) => sectionOf(task) === id) }));
