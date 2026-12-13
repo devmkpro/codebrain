@@ -50,6 +50,9 @@ const CHROME_PATHS_UNIX = [
   PACKAGED_CHROMIUM_UNIX,
   // 2. System Chrome/Chromium
   "/usr/bin/google-chrome",
+  "/usr/bin/google-chrome-stable",
+  "/opt/google/chrome/chrome",
+  "/snap/bin/chromium",
   "/usr/bin/chromium-browser",
   "/usr/bin/chromium",
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -503,7 +506,12 @@ class CDPClient {
     const paths = isWin ? CHROME_PATHS_WIN : CHROME_PATHS_UNIX;
 
     for (const p of paths) {
-      if (fs.existsSync(p)) return p;
+      try {
+        fs.accessSync(p, isWin ? fs.constants.F_OK : fs.constants.X_OK);
+        if (fs.statSync(p).isFile()) return p;
+      } catch {
+        continue;
+      }
     }
 
     // Try `where chrome` (Windows) or `which google-chrome` (Unix)
@@ -741,7 +749,7 @@ class CDPClient {
       "--disable-component-update",
       "--disable-default-apps",
       `--user-data-dir=${userDataDir}`,
-      "--window-size=1280,800",
+      "--start-maximized",
     ];
 
     this.log(`[CDP] Launching Chrome: ${exe} ${args.join(" ")}`);

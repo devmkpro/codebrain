@@ -54,14 +54,15 @@ function pythonCandidates(explicitPython) {
 }
 
 function normalizeStartArgs(args = {}) {
+  const responsive = !args.headless && args.window_width == null && args.window_height == null;
   return {
     headless: args.headless === true,
     profile_path: args.profile_path || null,
     profile_directory: args.profile_directory || null,
     browser_binary: args.browser_binary || null,
     version_main: Number.isInteger(args.version_main) ? args.version_main : null,
-    window_width: Math.max(320, Math.min(7680, Math.trunc(Number(args.window_width)) || 1920)),
-    window_height: Math.max(320, Math.min(4320, Math.trunc(Number(args.window_height)) || 1080)),
+    window_width: responsive ? null : Math.max(320, Math.min(7680, Math.trunc(Number(args.window_width)) || 1920)),
+    window_height: responsive ? null : Math.max(320, Math.min(4320, Math.trunc(Number(args.window_height)) || 1080)),
     page_load_timeout_ms: Math.max(
       5_000,
       Math.min(300_000, Number(args.page_load_timeout_ms) || 90_000)
@@ -342,6 +343,7 @@ function createScrapingHandlers(opts = {}) {
       const normalized = normalizeStartArgs(args);
       const result = await manager.start(normalized);
       if (!result?.ok || !result.session_id) return result;
+      if (normalized.window_width === null) return { ...result, responsive: true };
       const requested_viewport = { width: normalized.window_width, height: normalized.window_height };
       try {
         const { intercept } = manager.getCdpSession(result.session_id);

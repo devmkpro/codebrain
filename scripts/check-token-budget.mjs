@@ -1,20 +1,9 @@
-/**
- * Token budget guard.
- *
- * Two modes:
- *   node scripts/check-token-budget.mjs            static checks only (free, CI)
- *   node scripts/check-token-budget.mjs --measure  also spends real API calls
- *
- * The static mode guards the inputs that decide context size: prompt bytes, the
- * MCP core tool set and the native tool allowlists. The measured mode runs the
- * real CLI and asserts the end-to-end number, so a regression in something we
- * forgot to model still fails.
- */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { measureToolCatalog } from "./measure-tool-catalog.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const promptDir = path.join(root, "prompts");
@@ -26,7 +15,6 @@ const MEASURED_BASELINE_INPUT_TOKENS = 16020;
 const MEASURED_INPUT_BUDGET = 20000;
 /** A greeting must not trigger tool calls; extra turns re-send the whole context. */
 const MEASURED_TURN_BUDGET = 1;
-/** Core MCP tools advertised on every turn. Each one costs ~210 tokens per request. */
 const CORE_TOOL_BUDGET = 15;
 
 const promptBudgets = {
@@ -63,9 +51,6 @@ if (!allPrompts.includes("OK|PART|FAIL|BLOCK")) {
   fail("compact worker return contract is missing from the prompts");
 }
 
-// ── 3. MCP default surface ──────────────────────────────────────────────────
-// The core set is what every request pays for. Guard its size, not just its
-// contents: re-promoting tools into the core is how the budget silently grows.
 const mcpSource = fs.readFileSync(path.join(root, "packages", "mcp", "index.js"), "utf8");
 const coreBlock = mcpSource.match(/const coreToolNames = new Set\(\[([\s\S]*?)\]\)/);
 if (!coreBlock) {
@@ -125,7 +110,16 @@ for (const [provider, markers] of providerContracts) {
   }
 }
 
-// ── 5. Measured end-to-end turn (opt-in: spends real tokens) ────────────────
+const catalog = await measureToolCatalog();
+console.log("\noffline MCP tools/list (UTF-8 JSON bytes, not tokens):");
+for (const [name, entry] of Object.entries(catalog)) {
+  console.log(`  ${name}: ${entry.count} tools / ${entry.bytes} bytes`);
+}
+const reduction = 100 * (1 - catalog.initial.bytes / catalog.allGroups.bytes);
+console.log(`  initial catalog is ${reduction.toFixed(1)}% smaller than all groups combined`);
+if (catalog.initial.bytes >= catalog.allGroups.bytes) fail("no deferred MCP schemas");
+if (catalog.initial.bytes > 82000) fail("initial MCP catalog exceeds 82000 UTF-8 bytes");
+
 if (measure) {
   console.log("\nmeasured turn (real API call):");
   const testPrompts = JSON.parse(

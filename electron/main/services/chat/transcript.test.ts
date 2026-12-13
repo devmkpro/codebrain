@@ -106,6 +106,20 @@ describe("parseCodexTranscript", () => {
 });
 
 describe("transcript files", () => {
+  it.skipIf(process.platform === "win32")("resumes a Claude transcript saved under the physical directory of a linked project", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb-linked-"));
+    temp.push(root);
+    const project = path.join(root, "physical");
+    const cwd = path.join(root, "linked");
+    fs.mkdirSync(project);
+    fs.symlinkSync(project, cwd, "dir");
+    const dir = claudeProjectDir(fs.realpathSync.native(project), root);
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, "session.jsonl");
+    fs.writeFileSync(file, "{}\n");
+    expect(claudeTranscriptFile({ agent: "claude", cwd, sessionId: "session", env: { CLAUDE_CONFIG_DIR: root } })).toBe(file);
+  });
+
   it("finds the Claude Code project file and reads only complete JSONL lines", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "cb-chat-"));
     temp.push(root);

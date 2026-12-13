@@ -13,6 +13,14 @@ const {
 } = require("./scraping-handlers.js");
 
 describe("scraping session contract", () => {
+  it("lets the desktop window control the viewport until a size is requested", async () => {
+    const manager = { start: vi.fn(async () => ({ ok: true, session_id: "fixture", viewport: { width: 1360, height: 720 } })), getCdpSession: vi.fn() };
+    const result = await createScrapingHandlers({ scrapingSessionManager: manager }).scrapingSessionStart({});
+    expect(result).toMatchObject({ responsive: true, viewport: { width: 1360, height: 720 } });
+    expect(manager.getCdpSession).not.toHaveBeenCalled();
+    expect(normalizeStartArgs(normalizeStartArgs({})).window_width).toBeNull();
+  });
+
   it("normalizes browser limits before crossing the process boundary", () => {
     expect(
       normalizeStartArgs({

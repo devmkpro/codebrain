@@ -54,6 +54,12 @@ def challenge_state() -> dict[str, Any]:
         return {"detected": False, "type": None, "markers": [], "error": str(exc)}
 
 
+def viewport() -> dict[str, Any]:
+    return driver.execute_script(
+        "return {width: innerWidth, height: innerHeight, deviceScaleFactor: devicePixelRatio}"
+    )
+
+
 def page_state() -> dict[str, Any]:
     if driver is None:
         return {"running": False}
@@ -68,6 +74,7 @@ def page_state() -> dict[str, Any]:
         "ready_state": ready_state,
         "challenge": challenge_state(),
         "window_handles": len(driver.window_handles),
+        "viewport": viewport() if ready_state else None,
     }
 
 
@@ -89,7 +96,8 @@ def start_browser(args: dict[str, Any]) -> dict[str, Any]:
     options.page_load_strategy = "eager"
     width = int(args.get("window_width") or 1920)
     height = int(args.get("window_height") or 1080)
-    options.add_argument(f"--window-size={width},{height}")
+    responsive = not args.get("headless") and not args.get("window_width") and not args.get("window_height")
+    options.add_argument("--start-maximized" if responsive else f"--window-size={width},{height}")
     options.add_argument("--no-sandbox")
     options.add_argument("--disable-dev-shm-usage")
     options.add_argument("--js-flags=--expose-gc")
@@ -130,11 +138,20 @@ def start_browser(args: dict[str, Any]) -> dict[str, Any]:
     driver.set_page_load_timeout(timeout_seconds)
     driver.set_script_timeout(120)
     driver.implicitly_wait(2)
+    if responsive:
+        try:
+            driver.maximize_window()
+        except Exception:
+            available = driver.execute_script("return [screen.availWidth, screen.availHeight]")
+            if all(size > 0 for size in available):
+                with contextlib.suppress(Exception):
+                    driver.set_window_size(*available)
     debugger_address = (
         driver.capabilities.get("goog:chromeOptions", {}).get("debuggerAddress")
     )
     return {
         "browser": driver.capabilities.get("browserName"),
+        "viewport": viewport(),
         "browser_version": driver.capabilities.get("browserVersion"),
         "headless": bool(args.get("headless")),
         "profile_path": os.path.abspath(profile_path) if profile_path else None,
@@ -238,6 +255,9 @@ function readOne(node, field) {
   if (!node) return null;
   if (field.attribute === 'html') return node.innerHTML;
   if (field.attribute === 'outerHTML') return node.outerHTML;
+  if (field.attribute === 'value' && 'value' in node) return node.type === 'password' || node.type === 'file' ? null : node.value;
+  if (field.attribute === 'innerText') return node.innerText;
+  if (field.attribute === 'checked' && 'checked' in node) return node.checked;
   if (field.attribute) return node.getAttribute(field.attribute);
   return node.textContent;
 }

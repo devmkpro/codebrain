@@ -3,6 +3,7 @@ import React from "react";
 import { ArrowLeft, ArrowRight, Globe, RotateCw, X } from "lucide-react";
 import { useT } from "@/i18n";
 import { useChatViewStore } from "./chat-view-store";
+import { BrowserViewport } from "../panes/BrowserViewport";
 
 /* Navegador do agente no painel lateral, no desenho do BrowserPreviewSidebar
    do OpenBot: barra com voltar, avançar, recarregar e endereço, e a página
@@ -30,6 +31,14 @@ function AgentBrowser({ paneId }: { paneId: string }) {
   const [initialUrl, setInitialUrl] = React.useState(() => lastUrl.get(paneId) ?? "");
   const [input, setInput] = React.useState(initialUrl);
   const view = React.useRef<any>(null);
+  const panel = React.useRef<HTMLElement>(null);
+  const [width, setWidth] = React.useState<number | null>(null);
+  React.useLayoutEffect(() => {
+    const container = panel.current.parentElement;
+    if (!container || width === null) return;
+    container.style.setProperty("--cb-browser-width", `min(${width}px, max(50%, 100% - 300px))`);
+    return () => { container.style.removeProperty("--cb-browser-width"); };
+  }, [width]);
 
   React.useEffect(() => {
     const element = view.current;
@@ -71,7 +80,23 @@ function AgentBrowser({ paneId }: { paneId: string }) {
   };
 
   return (
-    <aside className="browser-panel cb-agent-browser" aria-label={t("sidePanel.pane.browser")}>
+    <aside ref={panel} className="browser-panel cb-agent-browser" aria-label={t("sidePanel.pane.browser")}>
+      <div className="cb-browser-divider" role="separator" aria-orientation="vertical" aria-label={t("browser.resize")}
+        tabIndex={0} onDoubleClick={() => setWidth(null)}
+        onPointerDown={event => {
+          if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId);
+        }}
+        onPointerMove={event => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          setWidth(Math.max(280, Math.round(panel.current.getBoundingClientRect().right - event.clientX)));
+        }}
+        onKeyDown={event => {
+          if (event.key === "Home") setWidth(null);
+          else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            setWidth(Math.max(280, panel.current.offsetWidth + (event.key === "ArrowLeft" ? 32 : -32)));
+          }
+        }} />
       <header className="file-preview-header cb-agent-browser-bar">
         <button type="button" className="browser-toolbar-button" aria-label={t("browser.back")} title={t("browser.back")} disabled={!initialUrl} onClick={() => call("goBack")}>
           <ArrowLeft className="browser-toolbar-icon" aria-hidden />
@@ -103,7 +128,9 @@ function AgentBrowser({ paneId }: { paneId: string }) {
       </header>
       <div className="cb-agent-browser-body">
         {initialUrl ? (
-          React.createElement("webview", { ref: view, src: initialUrl, className: "cb-agent-browser-view", partition: "persist:codebrain-agent-browser" })
+          <BrowserViewport view={view}>
+            {React.createElement("webview", { ref: view, src: initialUrl, className: "cb-agent-browser-view", partition: "persist:codebrain-agent-browser" })}
+          </BrowserViewport>
         ) : (
           <div className="cb-agent-browser-empty">
             <Globe aria-hidden />

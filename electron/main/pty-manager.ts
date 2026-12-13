@@ -1,3 +1,4 @@
+import { unixCliPaths, isUnixExecutable } from "./unix-cli-path";
 import { EventEmitter } from "node:events";
 import { createHash } from "node:crypto";
 import { execFile, execFileSync } from "node:child_process";
@@ -125,65 +126,13 @@ function commonPaths(binary: string): string[] {
     for (const d of dirs) for (const e of exts) paths.push(`${d}\\${binary}${e}`);
     return paths;
   }
-  // NVM: scan for the latest installed node version
-  const nvmPaths: string[] = [];
-  try {
-    const nvmVersionsDir = `${home}/.nvm/versions/node`;
-    if (nodefs.existsSync(nvmVersionsDir)) {
-      const versions = nodefs.readdirSync(nvmVersionsDir).sort().reverse();
-      for (const v of versions.slice(0, 3)) {
-        nvmPaths.push(`${nvmVersionsDir}/${v}/bin/${binary}`);
-      }
-    }
-  } catch {}
-
-  // FNM: scan active multishells
-  const fnmPaths: string[] = [];
-  try {
-    const fnmMultishells = `${home}/.local/share/fnm/multishells`;
-    if (nodefs.existsSync(fnmMultishells)) {
-      const shells = nodefs.readdirSync(fnmMultishells).sort().reverse();
-      for (const s of shells.slice(0, 3)) {
-        fnmPaths.push(`${fnmMultishells}/${s}/${binary}`);
-      }
-    }
-  } catch {}
-
-  // Scan node-vX.Y.Z dirs under /usr/local/lib (some Linux setups)
-  const nodeLibPaths: string[] = [];
-  try {
-    const nodeLib = "/usr/local/lib";
-    if (nodefs.existsSync(nodeLib)) {
-      for (const entry of nodefs.readdirSync(nodeLib)) {
-        if (/^node[_-]?v?\d/.test(entry)) nodeLibPaths.push(`${nodeLib}/${entry}/bin/${binary}`);
-      }
-    }
-  } catch {}
-
-  return [
-    ...nvmPaths,
-    ...fnmPaths,
-    ...nodeLibPaths,
-    `${home}/.volta/bin/${binary}`,
-    `${home}/.local/share/pnpm/${binary}`,
-    `${home}/.local/bin/${binary}`,
-    `${home}/.claude/local/${binary}`,
-    `${home}/.kimi-code/bin/${binary}`,          // Kimi (macOS/Linux installer)
-    `${home}/.cursor-agent/bin/${binary}`,       // Cursor (macOS/Linux installer)
-    `${home}/.bun/bin/${binary}`,
-    `${home}/.npm-global/bin/${binary}`,
-    "/opt/homebrew/bin/" + binary,               // Homebrew (macOS Apple Silicon)
-    "/usr/local/bin/" + binary,                  // Homebrew (macOS Intel) + Linux
-    "/usr/bin/" + binary,
-    "/snap/bin/" + binary,                       // Snap packages (Ubuntu/Linux)
-  ];
+  return unixCliPaths(binary, process.env, home);
 }
 
 function executableFile(candidate: string): boolean {
+  if (!IS_WIN) return isUnixExecutable(candidate);
   try {
-    if (!nodefs.statSync(candidate).isFile()) return false;
-    if (!IS_WIN) nodefs.accessSync(candidate, nodefs.constants.X_OK);
-    return true;
+    return nodefs.statSync(candidate).isFile();
   } catch { return false; }
 }
 

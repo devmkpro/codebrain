@@ -49,6 +49,15 @@ describe("JsonRpcPeer", () => {
 });
 
 describe("resolveSpawnTarget", () => {
+  it("finds registered Linux commands from a desktop launcher with a minimal PATH", () => {
+    const installed = new Set(["/home/user name/.local/bin/kiro-cli", "/home/user name/.opencode/bin/opencode", "/snap/bin/codex", "bin/codex"]);
+    const linux = { platform: "linux" as const, env: { HOME: "/home/user name", PATH: "bin:/usr/bin" }, exists: (file: string) => installed.has(file) };
+    expect(resolveSpawnTarget("kiro-cli", ["acp"], linux)).toEqual({ command: "/home/user name/.local/bin/kiro-cli", args: ["acp"] });
+    expect(findExecutable("opencode", linux)).toBe("/home/user name/.opencode/bin/opencode");
+    expect(findExecutable("codex", linux)).toBe("/snap/bin/codex");
+    expect(findExecutable("codex", { ...linux, allowShell: false })).toBeNull();
+  });
+
   const files = new Set(["C:\\npm\\gemini.cmd", "C:\\npm\\node_modules\\@google\\gemini-cli\\bundle\\gemini.js", "C:\\npm\\node.exe", "C:\\bin\\codex.exe", "C:\\bin\\other.cmd"]);
   const opts = { platform: "win32" as const, env: { Path: "C:\\bin;C:\\npm", COMSPEC: "C:\\Windows\\cmd.exe" }, exists: (file: string) => files.has(file), readText: (file: string) => (file.endsWith("gemini.cmd") ? 'endLocal & "%_prog%"  "%dp0%\\node_modules\\@google\\gemini-cli\\bundle\\gemini.js" %*' : "@echo off\nother.exe %*") };
 

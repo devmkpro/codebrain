@@ -186,10 +186,18 @@ export function claudeTranscriptFile(args: { agent: string; cwd: string; session
   const roots = args.agent === "openclaude"
     ? [env.OPENCLAUDE_CONFIG_DIR, path.join(os.homedir(), ".openclaude"), env.CLAUDE_CONFIG_DIR, path.join(os.homedir(), ".claude")]
     : [env.CLAUDE_CONFIG_DIR, path.join(os.homedir(), ".claude")];
+  const projects = new Set([path.resolve(args.cwd)]);
+  if (process.platform !== "win32") {
+    try {
+      projects.add(fs.realpathSync.native(args.cwd));
+    } catch {}
+  }
   for (const root of roots) {
     if (!root) continue;
-    const file = path.join(claudeProjectDir(args.cwd, root), `${args.sessionId}.jsonl`);
-    if (fs.existsSync(file)) return file;
+    for (const project of projects) {
+      const file = path.join(claudeProjectDir(project, root), `${args.sessionId}.jsonl`);
+      if (fs.existsSync(file)) return file;
+    }
   }
   return undefined;
 }

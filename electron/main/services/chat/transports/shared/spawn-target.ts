@@ -8,6 +8,9 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
+import { isUnixExecutable, unixCliPaths } from "../../../../unix-cli-path";
+import { CLI_REGISTRY, harnessSearchPaths } from "../../../spawn/cli-registry";
 
 export interface SpawnTarget {
   command: string;
@@ -42,8 +45,8 @@ function envValue(env: Record<string, string | undefined>, key: string): string 
 export function findExecutable(name: string, options: ResolveOptions = {}): string | null {
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
-  const exists = options.exists ?? defaultExists;
   const win = platform === "win32";
+  const exists = options.exists ?? (win ? defaultExists : isUnixExecutable);
   const pathApi = win ? path.win32 : path.posix;
   const extensions = win ? ["", ".exe", ".cmd", ".bat", ".com"] : [""];
   const hasExt = win && /\.(exe|cmd|bat|com)$/i.test(name);
@@ -51,14 +54,20 @@ export function findExecutable(name: string, options: ResolveOptions = {}): stri
     for (const ext of hasExt ? [""] : extensions) if (exists(name + ext)) return name + ext;
     return null;
   }
-  const dirs = (envValue(env, "PATH") ?? "").split(win ? ";" : ":").filter(Boolean);
+  const dirs = ((win ? envValue(env, "PATH") : env.PATH) ?? "").split(win ? ";" : ":").filter(Boolean);
   // Sem extensão no Windows, um arquivo sem extensão (script sh do npm) não roda: pule.
   const order = win ? (hasExt ? [""] : [".exe", ".cmd", ".bat", ".com"]) : [""];
   for (const dir of dirs) {
+    if (!win && !pathApi.isAbsolute(dir)) continue;
     for (const ext of order) {
       const candidate = pathApi.join(dir.replace(/^"|"$/g, ""), name + ext);
       if (exists(candidate)) return candidate;
     }
+  }
+  if (!win && options.allowShell !== false && CLI_REGISTRY.some(entry => entry.binaries.includes(name))) {
+    const home = env.HOME || os.homedir();
+    const paths = [...harnessSearchPaths(name, platform, env, home), ...unixCliPaths(name, env, home)];
+    return paths.find(candidate => pathApi.isAbsolute(candidate) && exists(candidate)) ?? null;
   }
   return null;
 }

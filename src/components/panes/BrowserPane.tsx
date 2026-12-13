@@ -1,4 +1,6 @@
 import React from "react";
+import type { KeyboardInputEvent, WebviewTag } from "electron";
+import { BrowserViewport } from "./BrowserViewport";
 import { ArrowLeft, ArrowRight, RotateCw, X$1 } from "../../stores/providers-store";
 import { useBrowserStore } from "../../stores/browser-store";
 import { CODEBRAIN_PANE_DRAG_TYPE } from "../../lib/pane-drag";
@@ -17,9 +19,6 @@ import {
   mouseAtScript,
   dragScript,
   scrollScript,
-  typeScript,
-  keyScript,
-  shortcutScript,
   waitForScript,
   waitForTextScript,
   waitForUrlScript,
@@ -58,9 +57,6 @@ function buildScript(type: string, payload: Record<string, unknown>): string {
     case "hover-at":        return mouseAtScript(payload.x as number, payload.y as number, "hover");
     case "drag":            return dragScript(payload.x1 as number, payload.y1 as number, payload.x2 as number, payload.y2 as number, payload.steps as number | undefined);
     case "scroll":          return scrollScript(payload.selector as string | undefined, payload.direction as string, payload.amount as number);
-    case "type":            return typeScript(payload.text as string, payload.delayMs as number | undefined);
-    case "key":             return keyScript(payload.key as string);
-    case "shortcut":        return shortcutScript(payload.keys as string);
     case "wait-for":        return waitForScript(payload.selector as string, payload.timeoutMs as number | undefined);
     case "wait-for-text":   return waitForTextScript(payload.text as string, payload.selector as string | undefined, payload.timeoutMs as number | undefined);
     case "wait-for-url":    return waitForUrlScript(payload.pattern as string, payload.timeoutMs as number | undefined);
@@ -69,6 +65,34 @@ function buildScript(type: string, payload: Record<string, unknown>): string {
     case "fill-form":       return fillFormScript(payload.fields as Array<{ selector: string; value: string }>);
     case "page-summary":    return pageSummaryScript();
     default:                throw new Error(`unknown command type: ${type}`);
+  }
+}
+
+async function sendGuestKey(view: WebviewTag, combo: string) {
+  const parts = combo === "+" ? [combo] : combo.split("+");
+  const key = parts.pop();
+  const modifiers: KeyboardInputEvent["modifiers"] = [];
+  for (const item of parts) {
+    const name = item.trim().toLowerCase();
+    if (name === "ctrl" || name === "control") modifiers.push("control");
+    else if (name === "shift") modifiers.push("shift");
+    else if (name === "option" || name === "alt") modifiers.push("alt");
+    else if (name === "meta" || name === "command" || name === "cmd") modifiers.push("meta");
+    else if (name === "cmdorctrl" || name === "commandorcontrol") modifiers.push(navigator.platform.startsWith("Mac") ? "meta" : "control");
+    else throw new Error("Invalid keyboard modifier");
+  }
+  const aliases: Record<string, string> = { arrowleft: "Left", arrowright: "Right", arrowup: "Up", arrowdown: "Down", esc: "Escape", return: "Enter", " ": "Space" };
+  const keyCode = aliases[key.toLowerCase()] ?? (key.length === 1 ? key.toUpperCase() : key.trim());
+  if (!keyCode) throw new Error("Missing key");
+  view.focus();
+  await view.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+  try {
+    if (modifiers.every(name => name === "shift")) {
+      const char = keyCode === "Enter" ? "\r" : keyCode === "Space" ? " " : key.length === 1 ? (modifiers.length ? key.toUpperCase() : key) : "";
+      if (char) await view.sendInputEvent({ type: "char", keyCode: char, modifiers });
+    }
+  } finally {
+    await view.sendInputEvent({ type: "keyUp", keyCode, modifiers });
   }
 }
 
@@ -210,70 +234,41 @@ export function BrowserPane({
           updatePane(pane.id, { url: target });
           await loadPromise;
           try { result = { ok: true, finalUrl: wv.getURL(), title: wv.getTitle() }; } catch { result = { ok: true }; }
+        } else if (type === "type") {
+          if (typeof payload.text !== "string") throw new Error("Invalid text");
+          wv.focus();
+          const delay = Number(payload.delayMs);
+          if (delay > 0) {
+            let first = true;
+            for (const char of payload.text) {
+              if (!first) await new Promise(resolve => setTimeout(resolve, delay));
+              if (webviewRef.current !== wv || !webviewReadyRef.current) throw new Error("Webview changed");
+              await wv.insertText(char);
+              first = false;
+            }
+          } else await wv.insertText(payload.text);
+          result = true;
+        } else if (type === "key" || type === "shortcut") {
+          await sendGuestKey(wv, type === "key" ? payload.key : payload.keys);
+          result = true;
         } else if (type === "screenshot") {
           if (payload.fullPage) {
-            // Full-page capture: use JS canvas stitching to capture beyond the viewport.
-            // capturePage() is limited to the visible webview bounds, so we scroll and
-            // stitch viewport-sized chunks onto a canvas.
-            const pageDims = await wv.executeJavaScript(
-              "({ w: document.documentElement.scrollWidth, h: document.documentElement.scrollHeight, vw: window.innerWidth, vh: window.innerHeight, sy: window.scrollY })"
+            const dims = await wv.executeJavaScript(
+              "({ width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight, x: window.scrollX, y: window.scrollY })"
             );
-            const fullW = pageDims.w;
-            const fullH = pageDims.h;
-            const viewH = pageDims.vh;
-            const origY = pageDims.sy;
-            // Cap at 16384px to prevent canvas OOM
-            const capH = Math.min(fullH, 16384);
-            // Stitching script: scrolls, captures each chunk, draws to canvas
-            const stitchScript = `
-              (async function() {
-                const fullW = ${fullW};
-                const capH = ${capH};
-                const viewH = ${viewH};
-                const origY = ${origY};
-                const canvas = document.createElement('canvas');
-                canvas.width = fullW;
-                canvas.height = capH;
-                const ctx = canvas.getContext('2d');
-                let y = 0;
-                while (y < capH) {
-                  window.scrollTo(0, y);
-                  await new Promise(r => setTimeout(r, 80));
-                  const chunk = await new Promise(resolve => {
-                    const req = new XMLHttpRequest();
-                    // Capture is triggered by IPC; this part runs in page context
-                    // We'll use a different approach: capture each section as an image
-                    resolve(null);
-                  });
-                  y += viewH;
-                }
-                window.scrollTo(0, origY);
-                return { done: true };
-              })()
-            `;
-            // Simpler approach: resize webview temporarily, capture, restore
-            const wvEl = webviewRef.current;
-            if (wvEl) {
-              const origStyle = wvEl.style.cssText;
-              // Expand webview to full page size (clamped)
-              const captureH = Math.min(capH, 8192);
-              wvEl.style.cssText = `position:fixed;left:0;top:0;width:${fullW}px;height:${captureH}px;z-index:-1;opacity:0.01;pointer-events:none;`;
-              await new Promise(r => setTimeout(r, 150));
-              // Force layout recalculation
-              await wv.executeJavaScript(`window.scrollTo(0,0); void document.body.offsetHeight;`);
-              await new Promise(r => setTimeout(r, 100));
-              const nativeImage = await wv.capturePage({ x: 0, y: 0, width: fullW, height: captureH });
-              // Restore original style immediately
-              wvEl.style.cssText = origStyle;
-              // Scroll back
-              await wv.executeJavaScript(`window.scrollTo(0,${origY});`);
-              const pngBuffer = nativeImage.toPNG();
-              let binary = "";
-              for (let i = 0; i < pngBuffer.length; i++) binary += String.fromCharCode(pngBuffer[i]);
-              const base64 = btoa(binary);
-              result = { ok: true, dataUrl: `data:image/png;base64,${base64}`, size: pngBuffer.length, fullPage: true, width: fullW, height: captureH };
-            } else {
-              result = { ok: false, error: "webview not available" };
+            const width = Math.min(8192, dims.width);
+            const height = Math.min(8192, dims.height, Math.floor(32_000_000 / width));
+            const originalStyle = wv.style.cssText;
+            try {
+              wv.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;pointer-events:none;display:flex;`;
+              await wv.executeJavaScript("new Promise(resolve => requestAnimationFrame(() => { window.scrollTo({left:0,top:0,behavior:'instant'}); requestAnimationFrame(() => resolve(true)); }))");
+              const image = await wv.capturePage({ x: 0, y: 0, width, height });
+              result = { ok: true, dataUrl: image.toDataURL(), size: image.toPNG().length, fullPage: true, width, height, truncated: width < dims.width || height < dims.height };
+            } finally {
+              wv.style.cssText = originalStyle;
+              if (webviewRef.current === wv) {
+                await wv.executeJavaScript(`requestAnimationFrame(() => window.scrollTo({left:${Number(dims.x)},top:${Number(dims.y)},behavior:'instant'}))`).catch(() => {});
+              }
             }
           } else {
             const nativeImage = await wv.capturePage();
@@ -561,13 +556,18 @@ export function BrowserPane({
           {error}
         </div>}
       {loading && <div className="px-2 py-0.5 font-mono text-[9px] text-gray-600">loading…</div>}
+      <BrowserViewport view={webviewRef}>
       <webview ref={el => {
       webviewRef.current = el;
     }} src={src} style={{
       flex: 1,
       width: "100%",
+      height: "100%",
+      minWidth: 0,
+      minHeight: 0,
       display: "inline-flex",
       backgroundColor: "#fff"
     }} allowpopups partition="persist:codebrain-browser" />
+      </BrowserViewport>
     </div>;
 }

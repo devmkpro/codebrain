@@ -7352,8 +7352,8 @@ function registerScrapingTools(server, bridge) {
         .positive()
         .optional()
         .describe("Chrome major version override; normally auto-detected."),
-      window_width: z.number().int().min(320).max(7680).optional().default(1920),
-      window_height: z.number().int().min(320).max(4320).optional().default(1080),
+      window_width: z.number().int().min(320).max(7680).optional().describe("Fixed CSS width. Omit both dimensions for a responsive maximized window."),
+      window_height: z.number().int().min(320).max(4320).optional(),
       page_load_timeout_ms: z.number().int().min(5000).max(300000).optional().default(90000),
       block_images: z
         .boolean()

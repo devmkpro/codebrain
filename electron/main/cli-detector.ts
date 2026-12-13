@@ -1,7 +1,8 @@
+import { unixCliPaths, isUnixExecutable } from "./unix-cli-path";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
-import { exec, execFile, execSync } from "node:child_process";
+import { exec, execFile, execFileSync, execSync } from "node:child_process";
 import { CLI_REGISTRY, detectHarnesses, harnessSearchPaths } from "./services/spawn/cli-registry";
 
 const IS_WIN = process.platform === "win32";
@@ -53,43 +54,11 @@ function commonPaths(binary: string): string[] {
     for (const d of dirs) for (const e of exts) paths.push(`${d}\\${binary}${e}`);
     return paths;
   }
-  // NVM: scan for the latest installed node version
-  const nvmPaths: string[] = [];
-  try {
-    const nvmVersionsDir = `${home}/.nvm/versions/node`;
-    if (fs.existsSync(nvmVersionsDir)) {
-      const versions = fs.readdirSync(nvmVersionsDir).sort().reverse();
-      for (const v of versions.slice(0, 3)) {
-        nvmPaths.push(`${nvmVersionsDir}/${v}/bin/${binary}`);
-      }
-    }
-  } catch {}
+  return unixCliPaths(binary, process.env, home);
+}
 
-  // FNM: scan active multishells
-  const fnmPaths: string[] = [];
-  try {
-    const fnmMultishells = `${home}/.local/share/fnm/multishells`;
-    if (fs.existsSync(fnmMultishells)) {
-      const shells = fs.readdirSync(fnmMultishells).sort().reverse();
-      for (const s of shells.slice(0, 3)) {
-        fnmPaths.push(`${fnmMultishells}/${s}/${binary}`);
-      }
-    }
-  } catch {}
-
-  return [
-    ...nvmPaths,
-    ...fnmPaths,
-    `${home}/.volta/bin/${binary}`,
-    `${home}/.local/share/pnpm/${binary}`,
-    `${home}/.local/bin/${binary}`,
-    `${home}/.claude/local/${binary}`,
-    `${home}/.bun/bin/${binary}`,
-    `${home}/.npm-global/bin/${binary}`,
-    "/opt/homebrew/bin/" + binary,
-    "/usr/local/bin/" + binary,
-    "/usr/bin/" + binary,
-  ];
+function isCliFile(candidate: string): boolean {
+  return fs.existsSync(candidate) && (IS_WIN || isUnixExecutable(candidate));
 }
 
 function tryWhich(binary: string): string | null {
@@ -99,7 +68,7 @@ function tryWhich(binary: string): string | null {
 
   // Stage 1: Fast fallback candidate directories check via fs.existsSync
   for (const candidate of fallbackPaths(binary)) {
-    if (fs.existsSync(candidate)) return candidate;
+    if (isCliFile(candidate)) return candidate;
   }
 
   // Stage 2 (Windows): check user/system PATH in registry (catches fresh installs)
@@ -130,12 +99,12 @@ function tryWhich(binary: string): string | null {
   if (!IS_WIN) {
     try {
       const shell = process.env["SHELL"] ?? "/bin/bash";
-      const result = execSync(`${shell} -lic ${JSON.stringify("command -v " + binary)}`, {
+      const result = execFileSync(shell, ["-lic", `command -v ${binary}`], {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],
         timeout: 3000,
       }).trim();
-      if (result && fs.existsSync(result)) return result;
+      if (result && isCliFile(result)) return result;
     } catch {}
   }
 
@@ -162,7 +131,7 @@ function findInPathValue(binary: string, pathValue: string): string | null {
     if (!dir || !path.isAbsolute(dir) || (IS_WIN && /^\\\\/.test(dir))) continue;
     for (const ext of exts) {
       const candidate = path.join(dir, `${binary}${ext}`);
-      if (fs.existsSync(candidate)) return candidate;
+      if (isCliFile(candidate)) return candidate;
     }
   }
   return null;
@@ -242,7 +211,7 @@ function runProbe(file: string, args: string[]): Promise<string | null> {
 async function detectCliAsync(binary: string, requireVersion = false, winRegistryPath = ""): Promise<CliInfo> {
   let found =
     findInPathValue(binary, process.env.PATH || "") ??
-    fallbackPaths(binary).find((candidate) => fs.existsSync(candidate));
+    fallbackPaths(binary).find(isCliFile);
   if (!found) {
     const output = await runProbe(IS_WIN ? "where.exe" : "which", [binary]);
     const lines = (output ?? "")
@@ -257,7 +226,7 @@ async function detectCliAsync(binary: string, requireVersion = false, winRegistr
       "-lic",
       `command -v ${binary}`,
     ]);
-    if (candidate && fs.existsSync(candidate)) found = candidate;
+    if (candidate && isCliFile(candidate)) found = candidate;
   }
   if (!found && winRegistryPath) found = findInPathValue(binary, winRegistryPath) ?? undefined;
   if (!found) return { found: false };
@@ -268,6 +237,11 @@ async function detectCliAsync(binary: string, requireVersion = false, winRegistr
 
 function tryVersion(binPath: string): string | undefined {
   try {
+    if (!IS_WIN) return execFileSync(binPath, ["--version"], {
+      encoding: "utf8",
+      timeout: 3000,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
     return execSync(`"${binPath}" --version`, {
       encoding: "utf8",
       timeout: 3000,

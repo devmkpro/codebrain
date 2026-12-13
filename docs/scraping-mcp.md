@@ -16,6 +16,16 @@ Set `CODEBRAIN_PYTHON` when the desired interpreter is not the first `py -3`,
 
 ## Tool flow
 
+Visible sessions start maximized. Omit both window dimensions to let the page
+follow the window. Set an explicit CSS size for a fixed viewport. Headless
+sessions default to 1920 × 1080. Check the live dimensions with `scraping_status`.
+Use `attribute: "value"` to read a form field after editing, `"checked"` for a
+checkbox and `"innerText"` for rendered text.
+
+Run `node scripts/browser-viewport-smoke.mjs` in a graphical desktop session
+with Chrome and the Python dependencies installed. The script uses a local
+page and writes `local/browser-smoke.json`.
+
 1. `enable_tool_group({ group: "scraping" })`
 2. `scraping_session_start({ headless: false })`
 3. `scraping_navigate({ session_id, url, challenge_wait_ms: 120000 })`
