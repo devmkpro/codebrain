@@ -28,4 +28,5 @@ export const WORKER_PROMPT = loadPrompt("squad-worker.md");
 export const ORCHESTRATOR_PROMPT = loadPrompt("squad-orchestrator.md");
 export const UI_TESTER_PROMPT = loadPrompt("squad-ui-tester.md");
 export const GEMINI_WORKER_PROMPT = loadPrompt("squad-worker-gemini.md");
+export const CHROME_INSTRUCTIONS = "When asked to open Chrome or a browser, first call Codebrain scraping_session_start({headless:false}), then scraping_status({session_id}). Keep the window open. No app inventory or extension is needed. If UC cannot start, try browser_launch({}) and check cdpConnected. Use tool_invoke for cached tools. Report only verified results.";
 export const CODEBRAIN_SYSTEM_PROMPT = loadPrompt("codebrain-system.md");

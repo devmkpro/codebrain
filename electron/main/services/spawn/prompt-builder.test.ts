@@ -78,6 +78,9 @@ describe("prompt builder token budget", () => {
       expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(8_000);
       expect(prompt).not.toContain("mcp__codebrain__mcp__codebrain__");
       expect(prompt).toContain("Direct conversation needs no bootstrap");
+      expect(prompt).toContain("scraping_session_start({headless:false})");
+      expect(prompt).toContain("scraping_status({session_id})");
+      expect(prompt).toContain("browser_launch({})");
       expect(prompt).toContain("OK|PART|FAIL|BLOCK");
       expect(prompt).not.toContain("[MK MODE]");
       expect(prompt).not.toContain("MK MODE — Operational Core");

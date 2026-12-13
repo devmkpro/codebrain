@@ -1,3 +1,4 @@
+import { CHROME_INSTRUCTIONS } from "./prompts";
 import { PROTECTED_ENV_INSTRUCTIONS } from "./spawn/protected-env-instructions";
 import { claudeGlobalConfigFile, ensureClaudeTheme } from "./spawn/claude-theme";
 import * as fs from "node:fs";
@@ -1281,7 +1282,7 @@ async function spawnPaneOnce(
       effort: config.effort,
       ...(customAcp ? { customAcp: { command: customAcp.command, args: customAcp.args } } : {}),
       deferCodexStart: config.deferCodexStart === true && !config.initialPrompt,
-      instructions: [PROTECTED_ENV_INSTRUCTIONS, transportInstructions ?? adapter?.codebrainContext, prepare && !transportInstructions ? config.sessionContext : undefined].filter(Boolean).join("\n\n"),
+      instructions: transportInstructions || [CHROME_INSTRUCTIONS, PROTECTED_ENV_INSTRUCTIONS, adapter?.codebrainContext, prepare ? config.sessionContext : undefined].filter(Boolean).join("\n\n"),
       folderAccess: folderAccess.policy,
       mcpUrl: ctx.mcpServerInfo?.streamableHttpUrl,
       externalMcp: externalMcpServers,

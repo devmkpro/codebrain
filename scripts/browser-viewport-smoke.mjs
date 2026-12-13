@@ -11,6 +11,9 @@ const started = await api.scrapingSessionStart({ headless: false });
 if (!started.ok) throw Error(started.details?.join(" / ") || started.error);
 const session_id = started.session_id;
 try {
+  const status = await api.scrapingStatus({ session_id });
+  assert.equal(status.ok, true);
+  assert.equal(status.session_id, session_id);
   const { intercept, cdp } = api.scrapingSessionManager.getCdpSession(session_id);
   const evaluate = async script => (await api.scrapingEvaluate({ session_id, script, await_promise: false })).value;
   const { windowId, bounds } = await cdp.send("Browser.getWindowForTarget");

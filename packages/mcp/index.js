@@ -7339,7 +7339,7 @@ function registerScrapingTools(server, bridge) {
 
   tool(
     "scraping_session_start",
-    "Start an isolated Chrome session controlled by undetected-chromedriver. Returns session_id. Python needs undetected-chromedriver and selenium. Visible mode is the default so browser challenges can be completed in the real browser when required.",
+    "Open Google Chrome in a new visible Codebrain window. Use first for browser launch requests. No extension needed. Omit dimensions for a maximized responsive window. Verify with scraping_status using the returned session_id. Requires undetected-chromedriver and selenium.",
     {
       headless: z.boolean().optional().default(false),
       profile_path: z

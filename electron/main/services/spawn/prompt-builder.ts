@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { AppContext } from "../../context";
 import {
+  CHROME_INSTRUCTIONS,
   CODEBRAIN_SYSTEM_PROMPT,
   WORKER_PROMPT,
   ORCHESTRATOR_PROMPT,
@@ -73,7 +74,7 @@ function buildDelegatedWorkerContext(paneId: string): string {
 /** Builds the smallest useful system prompt for a pane and writes it to disk. */
 export function buildSystemPrompt(ctx: AppContext, config: PromptBuilderConfig): string {
   const { paneId, cwd, model, role, sessionContext, squadCallable, orchestratorInstructions } = config;
-  let sysPrompt = `${CODEBRAIN_SYSTEM_PROMPT}\n\n${PROTECTED_ENV_INSTRUCTIONS}`;
+  let sysPrompt = `${CODEBRAIN_SYSTEM_PROMPT}\n\n${CHROME_INSTRUCTIONS}\n\n${PROTECTED_ENV_INSTRUCTIONS}`;
 
   sysPrompt += `\n\n## Workspace\n\`${cwd}\`\nPane: \`${paneId}\``;
   sysPrompt += buildMemoryContext();

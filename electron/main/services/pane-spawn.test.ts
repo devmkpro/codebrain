@@ -90,6 +90,7 @@ describe("spawn orchestration offline", () => {
       expect(result.ok).toBe(true);
       const input = spy.mock.calls[0][0];
       expect(input.instructions).toContain("access_secret_copy_env");
+      expect(input.instructions).toContain("scraping_session_start({headless:false})");
       expect(input.instructions).toContain("Never try to read");
       expect(JSON.stringify(input)).not.toContain("fixture-secret");
     } finally { spy.mockRestore(); }
