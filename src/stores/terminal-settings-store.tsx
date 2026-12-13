@@ -1,6 +1,5 @@
-import React from "react";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { combine, persist } from "zustand/middleware";
 import { appStorage } from "./persist-storage";
 
 // FONT_OPTIONS, useTerminalSettings, TERMINAL_THEMES
@@ -37,7 +36,22 @@ export const SCROLLBACK_OPTIONS = [
   { id: 'high',     label: 'Alto (20 000 linhas)',   value: 20000 },
 ] as const;
 
-export const useTerminalSettings = create()(persist((set, get) => ({
+interface TerminalPreferences {
+  fontSize: number;
+  fontFamily: string;
+  lineHeight: number;
+  theme: "light" | "dark";
+  defaultShellPath: string | null;
+  appZoom: number;
+  cursorBlink: boolean;
+  gpuAcceleration: boolean;
+  lowGpuMode: boolean;
+  scrollbackSize: number;
+  reducedAnimations: boolean;
+  disableBackdropBlur: boolean;
+}
+
+const terminalDefaults: TerminalPreferences = {
   fontSize: DEFAULT_SIZE,
   fontFamily: "system",
   lineHeight: 1,
@@ -51,13 +65,16 @@ export const useTerminalSettings = create()(persist((set, get) => ({
   scrollbackSize: 5000 as number,       // xterm scrollback buffer
   reducedAnimations: false as boolean,  // disable motion/framer-motion animations
   disableBackdropBlur: false as boolean,// disable backdrop-blur (GPU-heavy)
+};
+
+export const useTerminalSettings = create(persist(combine(terminalDefaults, (set, get) => ({
   setScrollbackSize: (v: number) => set({ scrollbackSize: v }),
   setReducedAnimations: (v: boolean) => set({ reducedAnimations: v }),
   setDisableBackdropBlur: (v: boolean) => set({ disableBackdropBlur: v }),
-  increaseAppZoom: () => set({ appZoom: Math.min(3, +(get().appZoom + 0.1).toFixed(1)) }),
-  decreaseAppZoom: () => set({ appZoom: Math.max(0.5, +(get().appZoom - 0.1).toFixed(1)) }),
+  increaseAppZoom: () => { set({ appZoom: Math.min(3, +(get().appZoom + 0.1).toFixed(1)) }); },
+  decreaseAppZoom: () => { set({ appZoom: Math.max(0.5, +(get().appZoom - 0.1).toFixed(1)) }); },
   resetAppZoom: () => set({ appZoom: 1 }),
-  setFontSize: size => set({
+  setFontSize: (size: number) => set({
     fontSize: Math.max(MIN_SIZE, Math.min(MAX_SIZE, size))
   }),
   increaseFontSize: () => set({
@@ -69,28 +86,28 @@ export const useTerminalSettings = create()(persist((set, get) => ({
   resetFontSize: () => set({
     fontSize: DEFAULT_SIZE
   }),
-  setFontFamily: id => set({
+  setFontFamily: (id: string) => set({
     fontFamily: FONT_OPTIONS.some(f => f.id === id) ? id : "system"
   }),
-  setLineHeight: value => set({
+  setLineHeight: (value: number) => set({
     lineHeight: Math.max(1, Math.min(2, value))
   }),
-  setTheme: theme => set({
+  setTheme: (theme: TerminalPreferences["theme"]) => set({
     theme
   }),
   setCursorBlink: (value: boolean) => set({ cursorBlink: value }),
   setGpuAcceleration: (value: boolean) => set({ gpuAcceleration: value }),
   setLowGpuMode: (value: boolean) => set({ lowGpuMode: value }),
-  setDefaultShellPath: path => set({
+  setDefaultShellPath: (path: string | null) => set({
     defaultShellPath: path && path.trim() ? path.trim() : null
   })
-}), {
+})), {
   name: "codebrain-app-terminal-settings",
   storage: appStorage,
   version: 5,
   // Migrate persisted settings across versions.
   migrate: persisted => {
-    const p = persisted ?? {};
+    const p = { ...terminalDefaults, ...(persisted && typeof persisted === "object" ? persisted : {}) };
     if (p && typeof p.lineHeight === "number" && p.lineHeight < 1) {
       p.lineHeight = 1;
     }

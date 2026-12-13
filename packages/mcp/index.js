@@ -5,6 +5,11 @@ const { z } = require("zod");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
+const { workspaceKey } = require("./bridge/session-handlers.js");
+
+function sameProject(a, b) {
+  return workspaceKey(path.resolve(a)) === workspaceKey(path.resolve(b));
+}
 
 // ── Token-aware truncation helpers ───────────────────────────────────────────
 // These prevent massive MCP responses from flooding the LLM context window.
@@ -1024,28 +1029,12 @@ function createCodebrainMCPServer(bridge) {
     },
     async (args) => {
       try {
-        // ── Workspace isolation: sender and recipient must be in the same workspace ──
-        if (bridge.getPaneWorkspacePath) {
-          const senderWorkspace = bridge.getPaneWorkspacePath(args.from);
-          const recipientWorkspace = bridge.getPaneWorkspacePath(args.to);
-          if (senderWorkspace && recipientWorkspace) {
-            const resolvedSender = path.resolve(senderWorkspace);
-            const resolvedRecipient = path.resolve(recipientWorkspace);
-            if (resolvedSender !== resolvedRecipient) {
-              return {
-                content: [
-                  {
-                    type: "text",
-                    text: JSON.stringify({
-                      ok: false,
-                      error: `Cannot send message: sender pane "${args.from}" is in workspace "${senderWorkspace}" but recipient pane "${args.to}" is in workspace "${recipientWorkspace}". Cross-workspace messaging is not allowed.`,
-                    }),
-                  },
-                ],
-                isError: true,
-              };
-            }
-          }
+        const senderWorkspace = bridge.getPaneWorkspacePath?.(args.from);
+        const recipientWorkspace = bridge.getPaneWorkspacePath?.(args.to);
+        const workspace = recipientWorkspace || senderWorkspace || bridge.getCurrentWorkspacePath?.() || null;
+        if (senderWorkspace && recipientWorkspace && !sameProject(senderWorkspace, recipientWorkspace)) {
+          const error = `Cannot send message: sender pane "${args.from}" is in workspace "${senderWorkspace}" but recipient pane "${args.to}" is in workspace "${recipientWorkspace}". Cross-workspace messaging is not allowed.`;
+          return { content: [{ type: "text", text: JSON.stringify({ ok: false, error }) }], isError: true };
         }
 
         ensureMessagesDir();
@@ -1060,6 +1049,7 @@ function createCodebrainMCPServer(bridge) {
           type: msgType,
           timestamp: Date.now(),
           read: false,
+          workspace,
         };
         const filePath = path.join(inbox, `${id}.json`);
         const jsonStr = JSON.stringify(msg, null, 2);
@@ -1071,18 +1061,14 @@ function createCodebrainMCPServer(bridge) {
           fs.closeSync(fd);
         } catch {}
 
-        // Inject a compact one-line notification into the recipient's terminal.
-        // Debounced: if multiple messages arrive within 3s, only one ping.
-        // Also persist to agent_messages table for durable history.
         try {
           if (bridge.memoryStore) {
-            const ws = bridge.getCurrentWorkspacePath?.() || null;
             bridge.memoryStore.saveAgentMessage({
               fromPane: args.from,
               toPane: args.to,
               content: args.content,
               type: msgType,
-              workspace: ws,
+              workspace,
             });
           }
         } catch {}
@@ -1105,7 +1091,7 @@ function createCodebrainMCPServer(bridge) {
         // which looks delivered but is never seen by the CLI agent.
         let delivery = { ok: false, error: "Recipient runtime unavailable" };
         try {
-          const wakeMsg = bridge.composeAgentMessage?.({ from: args.from, to: args.to, type: msgType, content: args.content, workspace: bridge.getPaneWorkspacePath?.(args.to) || null })
+          const wakeMsg = bridge.composeAgentMessage?.({ from: args.from, to: args.to, type: msgType, content: args.content, workspace })
             ?? `[MESSAGE from ${args.from} | ${msgType.toUpperCase()}] ${args.content}`;
           if (msgType === "task" && typeof bridge.writePane === "function") {
             // "task" messages wake the recipient — full pane_write with submit
@@ -1198,13 +1184,14 @@ function createCodebrainMCPServer(bridge) {
 
             // ── Workspace isolation: skip messages from panes in different workspaces ──
             if (recipientWorkspace && msg.from) {
-              const senderWorkspace = bridge.getPaneWorkspacePath(msg.from);
-              if (senderWorkspace && path.resolve(senderWorkspace) !== recipientWorkspace) {
+              const senderWorkspace = msg.workspace || bridge.getPaneWorkspacePath(msg.from);
+              if (senderWorkspace && !sameProject(senderWorkspace, recipientWorkspace)) {
                 continue; // Cross-workspace message — skip silently
               }
             }
 
-            messages.push(msg);
+            const { workspace, ...message } = msg;
+            messages.push(message);
             // Mark as read
             msg.read = true;
             fs.writeFileSync(filePath, JSON.stringify(msg, null, 2), "utf-8");

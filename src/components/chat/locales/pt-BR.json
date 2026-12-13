@@ -5,6 +5,8 @@
   "chat.header.newAgentHint": "Novo agente (Ctrl+T)",
   "chat.header.newTopic": "Nova conversa com este agente",
   "chat.header.topics": "Conversas do agente",
+  "chat.header.topicNumber": "Conversa {number}",
+  "chat.header.topicDraft": "Rascunho",
   "chat.header.reopenTopic": "Retomar conversa",
   "chat.header.openTopicFailed": "Não foi possível abrir a conversa",
   "chat.header.openPanel": "Abrir painel lateral",

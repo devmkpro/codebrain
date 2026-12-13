@@ -102,7 +102,13 @@ describe("compact tool discovery for clients caching tools/list", () => {
   });
   it("delivers complete updates past 200 characters and distinguishes storage from stdin submission", async () => {
     const messagePane = vi.fn(async () => ({ ok: true }));
-    const { client } = await connect({ messagePane });
+    const saveAgentMessage = vi.fn();
+    const { client } = await connect({
+      messagePane,
+      memoryStore: { saveAgentMessage },
+      getCurrentWorkspacePath: () => "/other",
+      getPaneWorkspacePath: paneId => paneId === "foreign" ? "/other" : "/project",
+    });
     const fs = require("node:fs");
     // Isolate the existing file-based inbox; never write into the real user's inbox.
     vi.spyOn(fs, "existsSync").mockReturnValue(true);
@@ -113,6 +119,12 @@ describe("compact tool discovery for clients caching tools/list", () => {
     expect(value(sent)).toMatchObject({ ok: true, stored: true, submitted: true });
     expect(messagePane.mock.calls[0][1]).toContain(text);
     expect(JSON.parse(persist.mock.calls[0][1]).content).toBe(text);
+    expect(JSON.parse(persist.mock.calls[0][1]).workspace).toBe("/project");
+    expect(saveAgentMessage).toHaveBeenCalledWith(expect.objectContaining({ workspace: "/project" }));
+    const foreign = await client.callTool({ name: "pane_send_message", arguments: { from: "foreign", to: "worker", content: "fixture" } });
+    expect(foreign.isError).toBe(true);
+    expect(saveAgentMessage).toHaveBeenCalledTimes(1);
+    expect(messagePane).toHaveBeenCalledTimes(1);
     messagePane.mockResolvedValueOnce({ ok: false, error: "not an agent" });
     const denied = await client.callTool({ name: "pane_send_message", arguments: { from: "pilot", to: "worker", content: "fixture" } });
     expect(denied.isError).toBe(true);

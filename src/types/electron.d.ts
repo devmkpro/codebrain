@@ -9,6 +9,7 @@ import type { AgentsBridge } from "./agents";
 import type { ProjectsBridge } from "./projects";
 import type { FolderAccessPolicy, FolderAccessSupport } from "./folder-access";
 import type { AudioConfig } from "./ipc/audio";
+import type { Provider as IpcProvider } from "./ipc/provider";
 
 export interface AuthStatus {
   authenticated: boolean;
@@ -21,6 +22,7 @@ export interface PtyConfig {
   accountLabel?: string;
   paneId?: string;
   restoreAgentId?: string;
+  activityId?: string;
   agent: string;
   cwd?: string;
   workspacePath?: string;
@@ -140,22 +142,14 @@ export interface AgentMessage {
 
 export interface Session extends NativeSession {}
 
-export interface Provider {
-  id: string;
-  name: string;
+export interface Provider extends IpcProvider {
+  name?: string;
   apiKey?: string;
   model?: string;
-  baseUrl?: string;
   templateId?: string;
-  [key: string]: unknown;
 }
 
-export interface ProviderTemplate {
-  id: string;
-  name: string;
-  description?: string;
-  fields: ProviderTemplateField[];
-}
+export type ProviderTemplate = import("./ipc/provider").ProviderTemplate;
 
 export interface ProviderTemplateField {
   key: string;
@@ -609,7 +603,7 @@ export interface CodebrainApp {
     sessions: (workspacePath: string) => Promise<unknown[]>;
   };
   files: {
-    list: (workspacePath: string, subPath?: string) => Promise<FileEntry[]>;
+    list: (workspacePath: string, subPath?: string) => Promise<{ ok: boolean; items: FileEntry[]; error?: string }>;
     read: (workspacePath: string, relPath: string) => Promise<string>;
     write: (workspacePath: string, relPath: string, content: string) => Promise<void>;
     pathForFile: (file: File) => string;
@@ -626,7 +620,7 @@ export interface CodebrainApp {
     templates: () => Promise<ProviderTemplate[]>;
     save: (provider: Provider) => Promise<{ ok: boolean; error?: string }>;
     delete: (id: string) => Promise<{ ok: boolean; error?: string }>;
-    testToken: (args: { providerId: string; token: string }) => Promise<{ ok: boolean; error?: string }>;
+    testToken: (args: { providerId: string; token: string } | { type: string; host: string; baseUrl: string; token: string }) => Promise<{ ok: boolean; error?: string; status?: number; reason?: string; hint?: string }>;
     listModels: (args: { baseUrl: string; apiKey: string; type: string }) => Promise<{ ok: boolean; models?: string[]; error?: string }>;
     listOpenRouterModels: () => Promise<{ ok: boolean; models?: Array<{ id: string; name: string; context_length: number; pricing?: { prompt: number; completion: number } }>; error?: string }>;
     listClaudeOAuthModels: () => Promise<{ ok: boolean; models?: string[]; error?: string }>;

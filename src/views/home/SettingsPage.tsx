@@ -315,7 +315,7 @@ export function SettingsPage() {
   const [discordMsg, setDiscordMsg] = useState<string | null>(null);
   // Global env vars
   const [globalEnv, setGlobalEnv] = useState<Record<string, string>>({});
-  const envRevision = React.useRef<string | undefined>();
+  const envRevision = React.useRef<string | undefined>(undefined);
   const envDirty = React.useRef(false);
   const [envStale, setEnvStale] = useState(false);
   const reloadEnvironment = async () => {

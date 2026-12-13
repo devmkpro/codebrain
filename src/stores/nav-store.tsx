@@ -2,9 +2,36 @@ import React from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { appStorage } from "./persist-storage";
+import type { AppView } from "../types/nav";
+
+interface NavigationTab {
+  workspacePath: string;
+  view: { kind: string; activityId?: string; paneId?: string };
+}
+
+interface NavigationState {
+  tabs: NavigationTab[];
+  activeTabIndex: number;
+  onHome: boolean;
+  showRemotePlayback: boolean;
+  readonly view: AppView;
+  history: AppView[];
+  setShowRemotePlayback: (visible: boolean) => void;
+  goHome: () => void;
+  openWorkspace: (path: string) => void;
+  closeTab: (index: number) => void;
+  setActiveTab: (index: number) => void;
+  moveTab: (from: number, to: number) => void;
+  switchByIndex: (index: number) => void;
+  cycleNext: () => void;
+  cyclePrev: () => void;
+  navigateInActiveTab: (view: NavigationTab["view"]) => void;
+  back: () => void;
+  navigate: (view: AppView) => void;
+}
 
 // tabToView, deriveView, useNavStore
-function tabToView(tab) {
+function tabToView(tab: NavigationTab): AppView {
   if (tab.view.kind === "activity") {
     return {
       kind: "activity",
@@ -17,14 +44,14 @@ function tabToView(tab) {
     workspacePath: tab.workspacePath
   };
 }
-function deriveView(state) {
+function deriveView(state: NavigationState): AppView {
   if (state.onHome || state.tabs.length === 0) return {
     kind: "home"
   };
   const tab = state.tabs[state.activeTabIndex] ?? state.tabs[0];
   return tabToView(tab);
 }
-export const useNavStore = create()(persist((set, get) => ({
+export const useNavStore = create<NavigationState>()(persist((set, get) => ({
   tabs: [],
   activeTabIndex: 0,
   onHome: true,

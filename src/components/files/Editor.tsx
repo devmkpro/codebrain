@@ -2,20 +2,23 @@
 import { fileKey } from "./FileTree";
 import { Circle, X$1, Save } from "../../stores/providers-store";
 
-// Editor
+import { useT } from "@/i18n";
 import { useEditorStore } from "../../stores/editor-store";
 export function Editor() {
-  const files = useEditorStore(s => s.files);
-  const activeKey = useEditorStore(s => s.activeKey);
-  const setActive = useEditorStore(s => s.setActive);
-  const close = useEditorStore(s => s.close);
-  const setContent = useEditorStore(s => s.setContent);
-  const markSaved = useEditorStore(s => s.markSaved);
+  const { files, activeKey, setActive, close, setContent, markSaved } = useEditorStore();
+  const t = useT();
+  const [failedKey, setFailedKey] = React.useState<string | null>(null);
   const active = files.find(f => fileKey(f.workspacePath, f.relPath) === activeKey) ?? null;
   const save = React.useCallback(async () => {
-    if (!active) return;
-    const res = await window.codeBrainApp?.files?.write(active.workspacePath, active.relPath, active.content);
-    if (res?.ok) markSaved(fileKey(active.workspacePath, active.relPath));
+    if (!active || !window.codeBrainApp?.files) return;
+    const key = fileKey(active.workspacePath, active.relPath);
+    try {
+      await window.codeBrainApp.files.write(active.workspacePath, active.relPath, active.content);
+      if (useEditorStore.getState().files.includes(active)) markSaved(key);
+      setFailedKey(previous => previous === key ? null : previous);
+    } catch {
+      setFailedKey(key);
+    }
   }, [active, markSaved]);
   React.useEffect(() => {
     const handler = e => {
@@ -39,7 +42,7 @@ export function Editor() {
         const k2 = fileKey(f.workspacePath, f.relPath);
         const isActive = k2 === activeKey;
         const name = f.relPath.split("/").pop() ?? f.relPath;
-        return <div onClick={() => setActive(k2)} className={`group flex items-center gap-1.5 px-3 py-1.5 cursor-pointer border-r border-white/5 ${isActive ? "bg-white/5 text-gray-200" : "text-gray-500 hover:text-gray-300 hover:bg-white/5"}`} title={f.relPath}>
+        return <div key={k2} onClick={() => setActive(k2)} className={`group flex items-center gap-1.5 px-3 py-1.5 cursor-pointer border-r border-white/5 ${isActive ? "bg-white/5 text-gray-200" : "text-gray-500 hover:text-gray-300 hover:bg-white/5"}`} title={f.relPath}>
               <span className="font-mono text-[10px] truncate max-w-[160px]">{name}</span>
               {f.dirty && <Circle size={6} fill="currentColor" strokeWidth={0} className="text-red-500 shrink-0" />}
               <button onClick={e => {
@@ -51,6 +54,7 @@ export function Editor() {
             </div>;
       })}
         {active && <div className="ml-auto flex items-center px-3">
+            <span role="alert">{failedKey === activeKey && t("settings.saveFailed")}</span>
             <button onClick={save} className="flex items-center gap-1 font-mono text-[10px] font-bold text-indigo-500/70 hover:text-indigo-400" title={`Save (${/Mac/i.test(navigator.userAgent) ? '⌘' : 'Ctrl'}+S)`}>
               <Save size={12} strokeWidth={1.5} /> SAVE
             </button>

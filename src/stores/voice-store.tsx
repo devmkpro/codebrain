@@ -3,6 +3,10 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { voiceWav } from "../lib/voice-wav";
 
+function audioContextConstructor(browser: Window & { AudioContext: typeof AudioContext; webkitAudioContext?: typeof AudioContext }) {
+  return browser.AudioContext || browser.webkitAudioContext;
+}
+
 export const INITIAL_VOICE_STATS = {
   visible: false,
   phase: "idle",
@@ -153,7 +157,7 @@ export function usePushToTalk({
   const startLevelMeter = React.useCallback(stream => {
     stopLevelMeter();
     try {
-      const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+      const AudioContextCtor = audioContextConstructor(window);
       if (!AudioContextCtor) return;
       const ctx = new AudioContextCtor();
       const source = ctx.createMediaStreamSource(stream);
@@ -650,7 +654,7 @@ function updateTranscriptContext(previous, text) {
 }
 async function blobLooksLikeSpeech(blob) {
   try {
-    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    const AudioContextCtor = audioContextConstructor(window);
     if (!AudioContextCtor) return true;
     const buffer = await blob.arrayBuffer();
     const ctx = new AudioContextCtor();

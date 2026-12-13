@@ -31,7 +31,7 @@ export function TaskStartForm({ workspace, onStarted }: { workspace: string; onS
     try {
       const result = await window.codeBrainApp?.tasks?.start?.({ workspace, agentId: agent.id, title: title.trim(), brief: brief.trim() });
       if (result?.ok) onStarted(result.taskId);
-      else setError(result?.error ?? "start");
+      else setError(result?.ok === false ? result.error : "start");
     } catch { setError("start"); }
     finally { setBusy(false); }
   }

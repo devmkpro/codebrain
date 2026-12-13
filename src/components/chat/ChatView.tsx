@@ -30,7 +30,7 @@ import {
   X,
 } from "lucide-react";
 import type { ChatAgentState, ChatAwaitingReply, ChatMessage, ChatStep } from "../../types/chat";
-import { useT } from "@/i18n";
+import { getLocale, useT } from "@/i18n";
 import { useNavStore } from "../../stores/nav-store";
 import { usePaletteStore } from "../../stores/palette-store";
 import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
@@ -61,6 +61,7 @@ import type { Agent } from "../../types/agents";
 import {
   agentStatus,
   agentStatusLabel,
+  cachedTopicPreview,
   cancelQueuedMessage,
   chatBridge,
   chatDrafts,
@@ -69,6 +70,7 @@ import {
   shortTime,
   systemText,
   useChatHistory,
+  useChatStatesStore,
   type AgentStatusKind,
 } from "./chat-data";
 import { useChatViewStore } from "./chat-view-store";
@@ -174,6 +176,40 @@ export function openWorkspacePanel(paneId: string, panel: "files") {
 
 // ── Cabeçalho ────────────────────────────────────────────────────────────────
 
+function TopicPicker({ agent, paneId, disabled, onSelect }: { agent: Agent; paneId: string; disabled: boolean; onSelect: (id: string) => void }) {
+  const t = useT();
+  const locale = getLocale();
+  const date = React.useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }), [locale]);
+  const states = useChatStatesStore((store) => store.states);
+  const topics = agent.conversations ?? [];
+  const choices = topics.map((topic, index) => {
+    const id = topic.paneId;
+    const status = agentStatus(null, states[id]);
+    const activity = status === "idle" || status === "exited" ? "" : agentStatusLabel(status);
+    const draft = id !== paneId && chatDrafts.get(id)?.trim() ? t("chat.header.topicDraft") : "";
+    const project = pathBasename(topic.workspacePath);
+    const number = t("chat.header.topicNumber", { number: topics.length - index });
+    const createdAt = new Date(topic.createdAt);
+    const timestamp = Number.isFinite(createdAt.getTime()) ? date.format(createdAt) : "";
+    const label = [draft, activity, cachedTopicPreview(id), number, project, timestamp].filter(Boolean).join(" · ");
+    return { id, label };
+  });
+  const current = choices.find((choice) => choice.id === paneId);
+  return (
+    <select
+      className="ui-input agent-topic-picker no-drag"
+      aria-label={t("chat.header.topics")}
+      title={current?.label ?? t("chat.header.topics")}
+      value={current?.id ?? ""}
+      disabled={disabled}
+      onChange={(event) => onSelect(event.currentTarget.value)}
+    >
+      {!current && <option value="" disabled>{t("chat.header.topics")}</option>}
+      {choices.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+    </select>
+  );
+}
+
 function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: ChatPane; status: AgentStatusKind; sshPanes: ChatPane[]; chatId: string; onJump: (id: string) => void }) {
   const t = useT();
   const sidePanel = useChatViewStore((state) => state.sidePanel);
@@ -195,6 +231,8 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
     try {
       const result = await openAgent(agent, options);
       if (!result.ok) notify(t("chat.header.openTopicFailed"), result.error, "error");
+    } catch {
+      notify(t("chat.header.openTopicFailed"), undefined, "error");
     } finally { setOpeningTopic(false); }
   };
 
@@ -223,20 +261,14 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
               </h1>
             </button>
           </div>
-          {savedAgent && (savedAgent.conversations?.length ?? 0) > 1 && <select
-            className="ui-input agent-topic-picker no-drag"
-            aria-label={t("chat.header.topics")}
-            value={savedAgent.conversations?.some((topic) => topic.paneId === pane.id) ? pane.id : ""}
-            disabled={openingTopic}
-            onChange={(event) => void openTopic(savedAgent, { paneId: event.currentTarget.value })}
-          >
-            <option value="" disabled>{t("chat.header.topics")}</option>
-            {savedAgent.conversations?.map((topic) => <option key={topic.paneId} value={topic.paneId}>
-              {new Date(topic.createdAt).toLocaleString(undefined, { dateStyle: "short", timeStyle: "medium" })}
-            </option>)}
-          </select>}
-          <button type="button" className={`${ICON_BUTTON} agent-threads-new no-drag`} aria-label={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgent")} title={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgentHint")} disabled={openingTopic} onClick={() => savedAgent ? void openTopic(savedAgent, { newTopic: true }) : openNewAgent()}>
-            <Plus aria-hidden />
+          {savedAgent && (savedAgent.conversations?.length ?? 0) > 1 && <TopicPicker
+            agent={savedAgent}
+            paneId={pane.id}
+            disabled={openingTopic || pane.opening === true}
+            onSelect={(paneId) => void openTopic(savedAgent, { paneId, showWhileOpening: true })}
+          />}
+          <button type="button" className={`${ICON_BUTTON} agent-threads-new no-drag`} aria-label={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgent")} title={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgentHint")} disabled={openingTopic || pane.opening} onClick={() => savedAgent ? void openTopic(savedAgent, { newTopic: true }) : openNewAgent()}>
+            {openingTopic || pane.opening ? <LoaderCircle className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
           </button>
           {savedAgent?.conversations?.some((topic) => topic.paneId === pane.id) && (status === "exited" || status === "failed") && <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm no-drag" disabled={openingTopic} onClick={() => void openTopic(savedAgent, { paneId: pane.id })}>
             {t("chat.header.reopenTopic")}
@@ -1500,7 +1532,8 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
   const [terminalNoticeClosed, setTerminalNoticeClosed] = React.useState(false);
   const status = agentStatus(pane, state);
   const name = agentName(pane);
-  const chatId = registered?.id ?? pane.id;
+  const originalTopic = registered?.conversations?.at(-1);
+  const chatId = registered && (!originalTopic || originalTopic.paneId === pane.id) ? registered.id : pane.id;
   const pins = usePins(chatId);
   const togglePin = usePinsStore((store) => store.toggle);
   const scroller = React.useRef<HTMLDivElement>(null);

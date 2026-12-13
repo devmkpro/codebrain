@@ -153,11 +153,11 @@ export function BulkTokenForm({
           <ExternalLink size={9} strokeWidth={1.5} />
         </a>}
       {testResult && <div className={`px-3 py-2 rounded border font-mono text-[10px] ${testResult.ok ? "border-green-500/40 bg-green-500/[0.06] text-green-300" : "border-indigo-500/40 bg-red-500/[0.06] text-indigo-300"}`}>
-          {testResult.ok ? "✓ key válida nas rotas testadas" : `✗ falhou${testResult.integration ? ` em ${testResult.integration}` : ""}${testResult.status ? ` (HTTP ${testResult.status})` : ""}${testResult.reason ? ` — ${testResult.reason}` : ""}`}
+          {testResult.ok ? "✓ Catálogo de modelos acessível nas rotas testadas" : `✗ falhou${testResult.integration ? ` em ${testResult.integration}` : ""}${testResult.status ? ` (HTTP ${testResult.status})` : ""}${testResult.reason ? ` — ${testResult.reason}` : ""}`}
           {testResult.route && <p className="mt-1 text-gray-500 truncate">{testResult.route}</p>}
           {testResult.hint && <p className="mt-1 text-gray-400">{testResult.hint}</p>}
           {testResult.results && <div className="mt-2 space-y-1">
-              {testResult.results.map(result => <p className={result.ok ? "text-green-400/80" : "text-indigo-300/80"}>
+              {testResult.results.map(result => <p key={result.integration + result.route} className={result.ok ? "text-green-400/80" : "text-indigo-300/80"}>
                   {result.ok ? "✓" : "✗"}
                   {result.integration}:{" "}
                   {result.status ? `HTTP ${result.status}` : result.reason ?? "ok"}

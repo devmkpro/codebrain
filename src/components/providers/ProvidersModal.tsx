@@ -1,5 +1,7 @@
 ﻿import React from "react";
 import { nanoid } from "nanoid";
+import type { Provider, ProviderTemplate } from "../../types/electron";
+import type { ProviderIntegration } from "../../types/ipc/provider";
 import { ChevronLeft, KeyRound, X$1 } from "../../stores/providers-store";
 import { DEFAULT_MIMO_ANTHROPIC_BASE_URL, fetchModelsFromEndpoint, normalizeBaseUrl, isValidHttpBaseUrl, resolveIntegrationBaseUrl } from "../../stores/browser-store";
 
@@ -22,17 +24,22 @@ export function ProvidersModal({
   open,
   onClose,
   initialStep = "list",
-  initialProvider
+  initialProvider = null
+}: {
+  open: boolean;
+  onClose: () => void;
+  initialStep?: string;
+  initialProvider?: Provider | null;
 }) {
   const providers = useProvidersStore(s => s.providers);
   const load = useProvidersStore(s => s.load);
   const save = useProvidersStore(s => s.save);
   const remove = useProvidersStore(s => s.remove);
   const [step, setStep] = React.useState("list");
-  const [templates, setTemplates] = React.useState([]);
-  const [editing, setEditing] = React.useState(null);
+  const [templates, setTemplates] = React.useState<ProviderTemplate[]>([]);
+  const [editing, setEditing] = React.useState<Provider | null>(null);
   const [error, setError] = React.useState(null);
-  const [bulkTemplate, setBulkTemplate] = React.useState(null);
+  const [bulkTemplate, setBulkTemplate] = React.useState<ProviderTemplate | null>(null);
   const [bulkToken, setBulkToken] = React.useState("");
   const [bulkAnthropicBaseUrl, setBulkAnthropicBaseUrl] = React.useState("");
   const [bulkSaving, setBulkSaving] = React.useState(false);
@@ -60,7 +67,7 @@ export function ProvidersModal({
     setError(null);
   }, [open, load, initialStep, initialProvider]);
   if (!open) return null;
-  const startEdit = p => {
+  const startEdit = (p: Provider) => {
     setEditing({
       ...p,
       env: {
@@ -70,8 +77,8 @@ export function ProvidersModal({
     setError(null);
     setStep("form");
   };
-  const pickTemplate = (template, integration) => {
-    const env = {};
+  const pickTemplate = (template: ProviderTemplate, integration: ProviderIntegration) => {
+    const env: Record<string, string> = {};
     if (integration.type === "anthropic-compat" || integration.type === "mimo-compat") {
       env.ANTHROPIC_BASE_URL = integration.baseUrl;
       env[integration.tokenEnvVar] = "";
@@ -94,7 +101,7 @@ export function ProvidersModal({
     setError(null);
     setStep("form");
   };
-  const pickTemplateDirect = template => {
+  const pickTemplateDirect = (template: ProviderTemplate) => {
     setBulkTemplate(template);
     setBulkToken("");
     const existingAnthropic = providers.find(p => p.id.startsWith(`${template.id}-`) && (p.type === "anthropic-compat" || p.type === "mimo-compat"));
@@ -214,11 +221,6 @@ export function ProvidersModal({
       return;
     }
     try {
-      for (const p of providers) {
-        if (p.id.startsWith(`${bulkTemplate.id}-`)) {
-          await remove(p.id);
-        }
-      }
       const eligible = bulkTemplate.integrations;
       if (eligible.length === 0) {
         setError(`Nenhum CLI compatível instalado pra ${bulkTemplate.label}.`);
@@ -226,7 +228,7 @@ export function ProvidersModal({
         return;
       }
       for (const integ of eligible) {
-        const env = {};
+        const env: Record<string, string> = {};
         if (integ.type === "anthropic-compat" || integ.type === "mimo-compat") {
           env.ANTHROPIC_BASE_URL = resolveIntegrationBaseUrl(bulkTemplate, integ, customRoute);
           env[integ.tokenEnvVar] = token;
@@ -250,8 +252,10 @@ export function ProvidersModal({
           const fetched = await fetchModelsFromEndpoint(env.OPENAI_BASE_URL, token, "openai").catch(() => []);
           if (fetched.length > 0) models = fetched;
         }
+        const current = providers.find(p => p.id.startsWith(`${bulkTemplate.id}-`) && p.host === integ.host && p.type === integ.type);
         const res = await save({
-          id: `${bulkTemplate.id}-${nanoid(6)}`,
+          ...current,
+          id: current?.id ?? `${bulkTemplate.id}-${nanoid(6)}`,
           label: integ.label ?? `${bulkTemplate.label} via ${integ.host}`,
           type: integ.type,
           host: integ.host,
@@ -277,7 +281,7 @@ export function ProvidersModal({
   const handleSave = async () => {
     if (!editing) return;
     const original = providers.find(p => p.id === editing.id);
-    const cleanEnv = {};
+    const cleanEnv: Record<string, string> = {};
     for (const [k2, v2] of Object.entries(editing.env ?? {})) {
       if (typeof v2 !== "string") continue;
       if (/_(API_KEY|AUTH_TOKEN)$/.test(k2) && /^\*+$/.test(v2)) {
@@ -407,7 +411,7 @@ export function ProvidersModal({
           setBulkTemplate(null);
           setStep("pickTemplate");
         }} />}
-          {step === "form" && editing && <ProviderForm provider={editing} onChange={setEditing} onCancel={cancel} onSave={handleSave} error={error} simple={initialStep === "pickTemplate"} catalogOnly={CATALOG_ONLY_PROVIDER_IDS.has(editing.id) || (editing.isVirtual === true && editing.id !== "mimo-claude")} signupUrl={templates.find(t => editing.id.startsWith(`${t.id}-`))?.signupUrl} />}
+          {step === "form" && editing && <ProviderForm provider={editing} onChange={setEditing} onSave={handleSave} error={error} simple={initialStep === "pickTemplate"} catalogOnly={CATALOG_ONLY_PROVIDER_IDS.has(editing.id) || (editing.isVirtual === true && editing.id !== "mimo-claude")} signupUrl={templates.find(t => editing.id.startsWith(`${t.id}-`))?.signupUrl} />}
         </div>
       </div>
     </div>;

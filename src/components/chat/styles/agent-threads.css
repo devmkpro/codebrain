@@ -17,7 +17,8 @@
 .agent-topic-picker {
   width: auto;
   min-width: 0;
-  max-width: 155px;
+  max-width: clamp(155px, 20vw, 320px);
+  text-overflow: ellipsis;
   height: var(--openbot-control-sm);
 }
 

@@ -1,4 +1,5 @@
 {
+  "workspace.file.readFailed": "Could not open the file.",
   "settings.title": "Settings",
   "settings.sections": "Settings sections",
   "settings.close": "Close settings",

@@ -225,7 +225,7 @@ export function SessionMap({
     finally { setResumingId(null); }
   }, [resumingId, addPane, navigateInActiveTab, workspacePath]);
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
-  const hoveredEdgeKinds = new Set();
+  const hoveredEdgeKinds = new Set<keyof typeof EDGE_STYLE>();
   if (hoverId) {
     for (const e of edges) {
       if (e.source === hoverId || e.target === hoverId) hoveredEdgeKinds.add(e.kind);
@@ -255,7 +255,7 @@ export function SessionMap({
           };
         });
       }} onMouseDown={e => {
-        if (e.target.tagName === "rect" || e.currentTarget === e.target) {
+        if ((e.target instanceof Element && e.target.tagName === "rect") || e.currentTarget === e.target) {
           panRef.current = {
             active: true,
             startX: e.clientX,
@@ -341,7 +341,7 @@ export function SessionMap({
                           {paneSession(node.pane)?.confidence === "high" ? "↵ Resume conversation" : "↵ Reopen pane (new session)"}
                         </text>
                         {hoveredEdgeKinds.size > 0 && <g transform={`translate(0, ${preview ? 60 : 44})`}>
-                            {[...hoveredEdgeKinds].map((k2, ki) => <g transform={`translate(10, ${ki * 14})`}>
+                            {[...hoveredEdgeKinds].map((k2, ki) => <g key={k2} transform={`translate(10, ${ki * 14})`}>
                                 <line x1={0} y1={4} x2={14} y2={4} stroke={EDGE_STYLE[k2].stroke} strokeWidth={EDGE_STYLE[k2].width + 0.5} strokeDasharray={EDGE_STYLE[k2].dash} />
                                 <text x={18} y={8} fill="#444" fontSize={7} fontFamily="Menlo,monospace">
                                   {EDGE_LABEL[k2]}

@@ -26,6 +26,50 @@ function setup(overrides = {}) {
 }
 
 describe("mensagens entre agentes", () => {
+  it("mantém as esperas independentes e distingue saída, inatividade e prazo", async () => {
+    const { api, pty } = setup();
+    vi.useFakeTimers();
+    try {
+      const short = api.waitPaneIdle("pane_qa_2", 10);
+      const long = api.waitPaneIdle("pane_qa_2", 100);
+      const concurrent = api.waitPaneIdle("pane_qa_2", 100);
+      vi.advanceTimersByTime(10);
+      expect(await short).toEqual({ idle: false, timedOut: true });
+      pty.emit("idle", { paneId: "pane_qa_2", idle: { lastOutput: ["ok"] } });
+      for (const result of await Promise.all([long, concurrent])) {
+        expect(result).toEqual({ idle: true, lastOutput: ["ok"] });
+      }
+      const exit = api.waitPaneIdle("pane_qa_2");
+      pty.emit("exit", "pane_qa_2", 1);
+      expect(await exit).toEqual({ idle: false, exited: true, exitCode: 1 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignora a entrega anterior ao reutilizar um agente e conserva resultados parciais", async () => {
+    let id = "previous";
+    const { api } = setup({ memoryStore: {
+      getHandoff: ({ paneId }) => paneId === "pane_qa_2" ? { ok: true, handoff: { id } } : { ok: false },
+    } });
+    const paneIds = ["pane_qa_2", "pane_back_3"];
+    const wait = { paneIds, returnOn: "all", timeoutMs: 0 };
+    expect(await api.writePane("pane_qa_2", "review")).toMatchObject({ ok: true });
+    expect(await api.handoffWait(wait)).toMatchObject({ handoffs: [] });
+    expect(await api.waitManyPanes(wait)).toMatchObject({ done: [], remaining: paneIds });
+    id = "current";
+    expect(await api.handoffWait(wait)).toMatchObject({ handoffs: [{ id }] });
+    expect(await api.waitManyPanes(wait)).toMatchObject({ done: ["pane_qa_2"], remaining: ["pane_back_3"], timedOut: true });
+  });
+
+  it("não entrega tarefas a um terminal nem atualizações ao navegador", async () => {
+    const { api, opts, pty } = setup();
+    pty.list = () => [{ paneId: "shell", agent: "shell" }, { paneId: "web", agent: "browser" }];
+    expect(await api.writePane("shell", "test", true, { fromPaneId: "pilot", recorded: true })).toMatchObject({ ok: false });
+    expect(await api.messagePane("web", "test", true)).toMatchObject({ ok: false });
+    expect(opts.deliverToAgent).not.toHaveBeenCalled();
+  });
+
   it("leva o id inteiro de quem mandou e o que cada um do projeto faz agora", () => {
     const { api } = setup();
     const text = api.composeAgentMessage({ from: "pane_frontend_1", to: "pane_qa_2", type: "question", content: "Qual rota?", workspace: "c:/w/" });

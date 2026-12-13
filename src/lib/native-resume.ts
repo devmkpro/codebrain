@@ -1,9 +1,9 @@
 import type { NativeResumePane as ResumePane } from "../types/native-session";
 export type { NativeResumePane as ResumePane } from "../types/native-session";
 
-export function resumeIdentity(pane: ResumePane): string | undefined {
+export function resumeIdentity(pane: Partial<Pick<ResumePane, "agent" | "cwd" | "session" | "claudeSessionId" | "accountId">>): string | undefined {
   const id = pane.session?.id ?? pane.claudeSessionId;
-  if (!id) return undefined;
+  if (!id || !pane.agent || !pane.cwd) return undefined;
   return JSON.stringify([pane.agent, id, pane.session?.scopeKey ?? "", pane.accountId ?? "", pane.cwd]);
 }
 

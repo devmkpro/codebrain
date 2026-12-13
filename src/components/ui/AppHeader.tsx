@@ -2,7 +2,7 @@ import React from 'react';
 import { nanoid } from 'nanoid';
 import {
   X, Plus, Settings, Activity, FolderOpen, Save, RotateCcw,
-  ListTodo, Terminal, Globe, Users, Zap, Map, FileText,
+  ListTodo, Terminal, Globe, Users, Zap, Map as MapIcon, FileText,
   ChevronRight, ChevronDown, Home, Mic, MicOff, Volume2,
   Shield, Lock, Unlock, Cpu, MoreHorizontal, FolderTree, ArrowLeft, Database, History,
   Bell, Search, Download, FileJson, UserCircle2,
@@ -628,26 +628,6 @@ function PaneMenu({
   const toggleProvider = (pid: string) => {
     setCollapsedProviders(prev => ({ ...prev, [pid]: !prev[pid] }));
   };
-
-  const handleDetectOAuthModels = React.useCallback(async () => {
-    setOauthDetecting(true);
-    setOauthDetectError(null);
-    try {
-      const result = await (window as any).codeBrainApp?.providers?.listClaudeOAuthModels?.();
-      if (!result?.ok || !result.models?.length) {
-        setOauthDetectError(result?.error ?? "Nenhum modelo retornado");
-      } else {
-        // Persist models into the claude-oauth provider entry via providers:save
-        const oauthProvider = providers.find((p: any) => p.id === 'claude-oauth');
-        if (oauthProvider) {
-          await (window as any).codeBrainApp?.providers?.save({ ...oauthProvider, models: result.models });
-        }
-      }
-    } catch (e: any) {
-      setOauthDetectError(e?.message ?? String(e));
-    }
-    setOauthDetecting(false);
-  }, [providers]);
 
   const isProviderCollapsed = (pid: string) => {
     // If user never toggled, default: collapse when there are >= 2 providers
@@ -1305,7 +1285,10 @@ function WorkspaceHeader() {
   const handleRestorePane = async (pane: any) => {
     try {
       const identity = resumeIdentity(pane);
-      const existing = identity ? usePanesStore.getState().panes.find(p => resumeIdentity(p) === identity && p.status !== "exited") : undefined;
+      const existing = identity ? usePanesStore.getState().panes.find(p =>
+        p.status !== "exited" && p.agent && p.cwd &&
+        resumeIdentity({ agent: p.agent, cwd: p.cwd, session: p.session, claudeSessionId: p.claudeSessionId, accountId: p.accountId }) === identity
+      ) : undefined;
       if (existing) { usePanesStore.getState().setActive(existing.id); return; }
       await resumeSavedPane(pane, activeWorkspace!, addPane);
     } catch (error) { notify("Não foi possível retomar", error instanceof Error ? error.message : String(error), "error"); }
@@ -1323,8 +1306,6 @@ function WorkspaceHeader() {
       if (res?.ok && res.config) setAudioConfig(res.config); else refreshAudio();
     } finally { setAudioModeBusy(false); }
   };
-
-  const handleSpawnSquad = useWorkspaceSquadSpawner();
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -1429,7 +1410,7 @@ function WorkspaceHeader() {
 
           {/* Session Map */}
           {activeWorkspace && (
-            <IconBtn icon={<Map size={15} strokeWidth={1.5} />} label="Session Map" onClick={() => navigateInActiveTab(isMapView ? { kind: 'workspace' } : { kind: 'map' })} active={isMapView} />
+            <IconBtn icon={<MapIcon size={15} strokeWidth={1.5} />} label="Session Map" onClick={() => navigateInActiveTab(isMapView ? { kind: 'workspace' } : { kind: 'map' })} active={isMapView} />
           )}
 
           {/* Files */}

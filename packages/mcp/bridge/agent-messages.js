@@ -6,6 +6,7 @@
  * StructuredPane.deliver); aqui só se monta a mensagem e se lê o estado.
  */
 
+const { workspaceKey } = require("./session-handlers.js");
 const MAX_TEAM_LINES = 8;
 
 function clip(value, max) {
@@ -30,10 +31,10 @@ function describeActivity(activity) {
 
 /** Agentes do mesmo projeto, sem terminais nem navegadores. */
 function teamActivity(ptyManager, opts, { workspace, exclude = [] } = {}) {
-  const key = (value) => String(value || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const scope = workspaceKey(workspace);
   return (ptyManager.list?.() || [])
     .filter((pane) => pane.agent && pane.agent !== "shell" && pane.agent !== "browser" && !exclude.includes(pane.paneId))
-    .filter((pane) => !workspace || key(pane.workspacePath || pane.cwd) === key(workspace))
+    .filter((pane) => !workspace || workspaceKey(pane.workspacePath || pane.cwd) === scope)
     .map((pane) => ({ paneId: pane.paneId, name: labelOf(opts, pane.paneId), agent: pane.agent, ...(opts.agentActivity?.(pane.paneId) || {}) }));
 }
 

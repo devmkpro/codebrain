@@ -1,4 +1,6 @@
 import React from "react";
+import { notify } from "../../lib/notify";
+import { t } from "@/i18n";
 import { CODEBRAIN_FILE_DRAG_TYPE } from "../session/SessionMap";
 
 import { SessionMap } from "../session/SessionMap";
@@ -22,8 +24,11 @@ export function WorkspaceView({ workspacePath, view, chrome = "full" }: { worksp
       bringFloatingFileToFront(existing.id);
       return;
     }
-    const res = await window.codeBrainApp?.files?.read(workspacePath, relPath);
-    if (!res?.ok || typeof res.content !== "string") return;
+    const content = await window.codeBrainApp?.files?.read(workspacePath, relPath).catch(() => undefined);
+    if (typeof content !== "string") {
+      notify(t("workspace.file.readFailed"), undefined, "error");
+      return;
+    }
     const rect = rootRef.current?.getBoundingClientRect();
     const x = Math.max(12, Math.min((point?.x ?? 320) - (rect?.left ?? 0), Math.max(12, (rect?.width ?? 900) - 520)));
     const y = Math.max(46, Math.min((point?.y ?? 120) - (rect?.top ?? 0), Math.max(46, (rect?.height ?? 700) - 380)));
@@ -31,7 +36,7 @@ export function WorkspaceView({ workspacePath, view, chrome = "full" }: { worksp
       id: `${relPath}-${Date.now()}`,
       workspacePath,
       relPath,
-      content: res.content,
+      content,
       dirty: false,
       x,
       y,
@@ -50,9 +55,14 @@ export function WorkspaceView({ workspacePath, view, chrome = "full" }: { worksp
   }, []);
 
   const saveFloatingFile = React.useCallback(async file => {
-    const res = await window.codeBrainApp?.files?.write(file.workspacePath, file.relPath, file.content);
-    if (res?.ok) updateFloatingFile(file.id, { dirty: false });
-  }, [updateFloatingFile]);
+    try {
+      await window.codeBrainApp.files.write(file.workspacePath, file.relPath, file.content);
+      setFloatingFiles(prev => prev.map(current => current.id === file.id && current.content === file.content
+        ? { ...current, dirty: false } : current));
+    } catch {
+      notify(t("settings.saveFailed"), undefined, "error");
+    }
+  }, []);
 
   return (
     <div

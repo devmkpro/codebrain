@@ -2,18 +2,27 @@
 import { ChevronDown, ChevronRight, FolderOpen, Folder } from "../../stores/providers-store";
 import { fileIcon, CODEBRAIN_FILE_DRAG_TYPE } from "../session/SessionMap";
 
-// FileNode
+import type { FileEntry } from "../../types/electron";
+
+export async function listFiles(workspacePath: string, subPath = ""): Promise<FileEntry[]> {
+  const result = await window.codeBrainApp?.files.list(workspacePath, subPath);
+  return (result?.items ?? []).map(entry => ({
+    ...entry,
+    path: subPath ? subPath + "/" + entry.name : entry.name,
+  }));
+}
+
 export function FileNode({
   workspacePath,
   entry,
   depth,
   onFileClick
-}) {
+}: { workspacePath: string; entry: FileEntry; depth: number; onFileClick?: (path: string) => void }) {
   const [open, setOpen] = React.useState(false);
-  const [children, setChildren] = React.useState(null);
+  const [children, setChildren] = React.useState<FileEntry[] | null>(null);
   const [loading, setLoading] = React.useState(false);
   const toggle = React.useCallback(async () => {
-    if (!entry.isDir) {
+    if (!entry.isDirectory) {
       onFileClick?.(entry.path);
       return;
     }
@@ -21,19 +30,16 @@ export function FileNode({
     setOpen(next);
     if (next && children === null) {
       setLoading(true);
-      const res = await window.codeBrainApp?.files?.list(workspacePath, entry.path);
-      // Accept both { ok, items } contract and raw array (legacy/backwards compat)
-      const items = Array.isArray(res) ? res : (res?.items ?? []);
-      setChildren(items);
+      setChildren(await listFiles(workspacePath, entry.path).catch(() => null));
       setLoading(false);
     }
   }, [entry, open, children, workspacePath, onFileClick]);
-  const Chevron = entry.isDir ? open ? ChevronDown : ChevronRight : null;
+  const Chevron = entry.isDirectory ? open ? ChevronDown : ChevronRight : null;
   const FolderIcon = open ? FolderOpen : Folder;
-  const fi = entry.isDir ? null : fileIcon(entry.name);
+  const fi = entry.isDirectory ? null : fileIcon(entry.name);
   return <div>
-      <button onClick={toggle} draggable={!entry.isDir} onDragStart={e => {
-      if (entry.isDir) return;
+      <button onClick={toggle} draggable={!entry.isDirectory} onDragStart={e => {
+      if (entry.isDirectory) return;
       e.dataTransfer.effectAllowed = "copy";
       e.dataTransfer.setData(CODEBRAIN_FILE_DRAG_TYPE, entry.path);
       e.dataTransfer.setData("text/plain", entry.path);
@@ -41,7 +47,7 @@ export function FileNode({
       paddingLeft: 8 + depth * 12
     }}>
         {Chevron ? <Chevron size={12} strokeWidth={1.5} className="text-gray-600 shrink-0" /> : <span className="w-3 shrink-0" />}
-        {entry.isDir ? <FolderIcon size={14} strokeWidth={1.5} className="text-indigo-500/70 shrink-0" /> : fi && <fi.Icon size={14} strokeWidth={1.5} className={`${fi.color} shrink-0`} />}
+        {entry.isDirectory ? <FolderIcon size={14} strokeWidth={1.5} className="text-indigo-500/70 shrink-0" /> : fi && <fi.Icon size={14} strokeWidth={1.5} className={`${fi.color} shrink-0`} />}
         <span className="truncate">{entry.name}</span>
       </button>
       {open && <div>
@@ -50,7 +56,7 @@ export function FileNode({
       }}>
               …
             </div>}
-          {children?.map(c => <FileNode workspacePath={workspacePath} entry={c} depth={depth + 1} onFileClick={onFileClick} />)}
+          {children?.map(c => <FileNode key={c.path} workspacePath={workspacePath} entry={c} depth={depth + 1} onFileClick={onFileClick} />)}
         </div>}
     </div>;
 }

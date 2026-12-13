@@ -409,7 +409,7 @@ export function FatalScreen({
       </div>
     </div>;
 }
-export class AppErrorBoundary extends React.Component {
+export class AppErrorBoundary extends React.Component<React.PropsWithChildren> {
   state = {
     fatal: null
   };

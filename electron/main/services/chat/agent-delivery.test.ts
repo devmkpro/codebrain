@@ -113,6 +113,28 @@ function service(overrides: Partial<ChatDeps> = {}) {
 }
 
 describe("ChatService com outros agentes", () => {
+  it("retoma entregas do mesmo tópico após falha do protocolo, antes da fila do usuário", async () => {
+    const { chat, deps } = service();
+    chat.send("a", "primeira");
+    chat.send("a", "depois");
+    chat.onExit("a");
+    chat.onPaneOpened("a");
+    chat.markProtocolFailure("a", { agent: "kiro", kind: "acp", reason: "offline" });
+    expect(await chat.deliverFromAgent("a", "resultado")).toBe("held");
+    chat.onIdle("a");
+    chat.onIdle("b");
+    expect(deps.deliver).not.toHaveBeenCalled();
+    expect(deps.submit).toHaveBeenCalledTimes(1);
+    chat.onExit("a");
+    chat.onPaneOpened("a");
+    chat.onIdle("a");
+    expect(deps.deliver).toHaveBeenCalledWith("a", "resultado");
+    expect(chat.state("a").queued.map(item => item.text)).toEqual(["depois"]);
+    chat.onIdle("a");
+    expect(deps.submit).toHaveBeenLastCalledWith("a", "depois");
+    expect(deps.deliver).toHaveBeenCalledTimes(1);
+  });
+
   it("não usa a fila do chat enquanto o agente trabalha", async () => {
     const { chat, deps } = service({ structured: () => ({ kind: "claude-sdk", restart: vi.fn(), respondApproval: vi.fn() }) as never });
     chat.onStructured("a", { type: "turn-started", turnId: "t" });

@@ -1,9 +1,21 @@
 import React from "react";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import type { IconNode, LucideProps } from "lucide-react";
+import type { Provider } from "../types/electron";
+
+type ProviderBridge = Window["codeBrainApp"]["providers"];
+
+interface ProvidersState {
+  providers: Provider[];
+  loaded: boolean;
+  load: () => Promise<void>;
+  setProviders: (providers: Provider[]) => void;
+  save: ProviderBridge["save"];
+  remove: ProviderBridge["delete"];
+}
 
 // useProvidersStore, subscribeProviderUpdates
-export const useProvidersStore = create((set, get) => ({
+export const useProvidersStore = create<ProvidersState>((set, get) => ({
   providers: [],
   loaded: false,
   load: async () => {
@@ -104,9 +116,9 @@ const hasA11yProp = props => {
   }
   return false;
 };
-export const LucideContext = React.createContext({});
+export const LucideContext = React.createContext<LucideProps>({});
 export const useLucideContext = () => React.useContext(LucideContext);
-export const Icon = React.forwardRef(({
+export const Icon = React.forwardRef<SVGSVGElement, LucideProps & { iconNode: IconNode }>(({
   color,
   size,
   strokeWidth,
@@ -145,7 +157,7 @@ export const Icon = React.forwardRef(({
  * See the LICENSE file in the root directory of this source tree.
  */
 const createLucideIcon = (iconName, iconNode) => {
-  const Component = React.forwardRef(({
+  const Component = React.forwardRef<SVGSVGElement, LucideProps>(({
     className,
     ...props
   }, ref) => React.createElement(Icon, {

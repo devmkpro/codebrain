@@ -9,7 +9,7 @@ import { useProvidersStore } from "../../stores/providers-store";
 import { resetCliLoginCache } from "../cli-login/use-cli-login";
 import type { Agent } from "../../types/agents";
 import { useChatViewStore } from "./chat-view-store";
-import { __resetChatBridge, agentStatus, fromLegacyMessage, shortTime } from "./chat-data";
+import { __resetChatBridge, agentStatus, chatDrafts, fromLegacyMessage, shortTime, useChatStatesStore } from "./chat-data";
 import { ChatView, cliProductName, withAttachments } from "./ChatView";
 import { normalizeAddress } from "./AgentBrowserPanel";
 import { parseBlocks, MarkdownText } from "./MarkdownText";
@@ -122,15 +122,20 @@ describe("ChatView", () => {
     const previous = useAgentsStore.getState().agents;
     const agent = {
       id: "agent-saved", name: "QA", paneIds: [pane.id], avatar: { seed: "qa" },
-      conversations: [{ paneId: pane.id, createdAt: 2000 }, { paneId: "older", createdAt: 1000 }],
+      conversations: [{ paneId: pane.id, createdAt: 2000, workspacePath: pane.cwd }, { paneId: "older", createdAt: 1000, workspacePath: "D:/older-project" }],
     } as Agent;
     useAgentsStore.setState({ agents: [agent] });
-    installBridge([]);
+    installBridge([{ id: "recent", paneId: pane.id, role: "user", text: "Revisar cadastro\n@D:/arquivo.txt", createdAt: 2100, source: "native" }]);
+    chatDrafts.set("older", "Texto privado");
+    useChatStatesStore.getState().put(state({ paneId: "older", status: "waiting" }));
     try {
       renderView(state());
       expect((screen.getByRole("combobox", { name: "Conversas do agente" }) as HTMLSelectElement).value).toBe(pane.id);
+      expect(await screen.findByRole("option", { name: /^Revisar cadastro · Conversa 2 · repo/ })).toBeTruthy();
+      expect(screen.getByRole("option", { name: /^Rascunho · Esperando você · Conversa 1 · older-project/ })).toBeTruthy();
+      expect(window.codeBrainApp.chat.history).toHaveBeenCalledTimes(1);
       await act(async () => fireEvent.change(screen.getByRole("combobox", { name: "Conversas do agente" }), { target: { value: "older" } }));
-      expect(openAgent).toHaveBeenLastCalledWith(agent, { paneId: "older" });
+      expect(openAgent).toHaveBeenLastCalledWith(agent, { paneId: "older", showWhileOpening: true });
       await act(async () => fireEvent.click(screen.getByRole("button", { name: "Nova conversa com este agente" })));
       expect(openAgent).toHaveBeenLastCalledWith(agent, { newTopic: true });
     } finally {
@@ -201,7 +206,7 @@ describe("ChatView", () => {
       id: "saved-agent", name: "Orquestrador", title: "", description: "", instructions: "",
       avatar: { style: "plush", seed: "test", color: null }, cli: "claude", providerId: "claude-oauth",
       model: "previous-default", backupModels: [], workspacePath: pane.workspacePath, section: null,
-      folderAccess: { mode: "workspace", folders: [] }, skills: [], templateId: null,
+      folderAccess: { mode: "workspace", folders: [] }, skills: [], talksTo: [], templateId: null,
       createdAt: 1, updatedAt: 1, status: "ready", paneIds: [pane.id],
     };
     const currentPane = { ...pane, agentId: agent.id, providerId: "claude-oauth" };

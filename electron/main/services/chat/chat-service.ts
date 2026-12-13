@@ -467,7 +467,7 @@ export class ChatService {
   async deliverFromAgent(paneId: string, text: string): Promise<AgentDeliveryMode> {
     if (!this.deps.isAlive(paneId)) throw new Error("Este agente está encerrado.");
     const runtime = this.runtime(paneId);
-    if (!this.deps.structured?.(paneId) && (runtime.login || runtime.cliPrompt)) {
+    if (runtime.protocolFailure || (!this.deps.structured?.(paneId) && (runtime.login || runtime.cliPrompt))) {
       (runtime.heldFromAgents ??= []).push(text);
       return "held";
     }
@@ -482,10 +482,15 @@ export class ChatService {
     return mode;
   }
 
-  private releaseHeld(paneId: string, runtime: PaneRuntime): void {
-    if (!runtime.heldFromAgents?.length || runtime.login || runtime.cliPrompt) return;
-    const text = runtime.heldFromAgents.splice(0).join("\n\n");
-    void this.deliverFromAgent(paneId, text).catch(() => { /* pane encerrou */ });
+  private releaseHeld(paneId: string, pending: string[]): void {
+    const batch = pending.splice(0);
+    void this.deliverFromAgent(paneId, batch.join("\n\n")).catch(() => {
+      pending.unshift(...batch);
+      const current = this.panes.get(paneId);
+      if (current?.heldFromAgents !== pending || current.status !== "working") return;
+      current.status = this.deps.isAlive(paneId) ? "idle" : "exited";
+      this.publish(paneId);
+    });
   }
 
   states(): ChatAgentState[] {
@@ -587,8 +592,10 @@ export class ChatService {
         const saved = this.deps.saveMessage?.({ fromPane: OPERATOR, toPane: paneId, content: wire, type: "question", parentId: this.mailboxParent(paneId, queued.replyTo), workspace: pane?.workspacePath ?? pane?.cwd });
         runtime.sent.push(readUserMessage({ ...queued, id: saved?.id ?? id, role: "user", status: "sent", source: "mailbox" }));
       } else {
-        runtime.queue = [queued, ...runtime.queue.filter((message) => message.id !== id)];
         await structured.interruptTurn!();
+        if (runtime.queue.includes(queued)) {
+          runtime.queue = [queued, ...runtime.queue.filter((message) => message.id !== id)];
+        }
       }
       return { ok: true };
     } catch (error) {
@@ -899,7 +906,6 @@ export class ChatService {
   markProtocolFailure(paneId: string, failure: Omit<ChatProtocolFailure, "at">): void {
     const runtime = this.runtime(paneId);
     runtime.protocolFailure = { ...failure, at: this.now() };
-    runtime.queue = [];
     this.publish(paneId);
     this.deps.emitUpdated(paneId);
   }
@@ -1034,12 +1040,15 @@ export class ChatService {
   /** Evento de ocioso do PTY: entrega a próxima da fila. */
   onIdle(paneId: string): void {
     const runtime = this.runtime(paneId);
-    if (runtime.status === "exited") return;
+    if (runtime.status === "exited" || runtime.protocolFailure) return;
     if (!this.deps.isAlive(paneId)) { this.onExit(paneId); return; }
     runtime.status = "idle";
     runtime.outputSinceIdle = 0;
     runtime.lastUpdateAt = this.now();
-    this.releaseHeld(paneId, runtime);
+    if (runtime.heldFromAgents?.length && !runtime.login && !runtime.cliPrompt && !runtime.approvals.length) {
+      this.releaseHeld(paneId, runtime.heldFromAgents);
+      return;
+    }
     const next = runtime.status !== "idle" ? undefined : runtime.login || runtime.cliPrompt || runtime.approvals.length || runtime.directingMessage ? undefined : runtime.queue.shift();
     if (next) {
       try {
@@ -1068,6 +1077,8 @@ export class ChatService {
     this.forget(paneId);
     const runtime = this.runtime(paneId);
     runtime.queue = previous.queue;
+    runtime.heldFromAgents = previous.heldFromAgents;
+    runtime.continuation = previous.continuation;
     runtime.previousRuntimeMessages = previous.previousRuntimeMessages;
     this.publish(paneId);
   }

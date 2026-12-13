@@ -232,6 +232,7 @@ export function TerminalPane({
       fontSize,
       lineHeight: Math.max(1, lineHeight),
       cursorBlink,
+      altClickMovesCursor: true,
       scrollback: scrollbackSize
     });
     const fitAddon = new addonFitExports.FitAddon();
@@ -255,18 +256,6 @@ export function TerminalPane({
       recoverTerminalRender({ refresh: true });
     });
 
-    // Alt+Click: move cursor to clicked position in terminal
-    term.element?.addEventListener('click', (e) => {
-      if (!e.altKey) return;
-      const rect = term.element.getBoundingClientRect();
-      const core = term._core;
-      const dims = core?._renderService?.dimensions ?? core?._renderer?.dimensions;
-      const cellWidth = dims?.actualCellWidth ?? dims?.css?.cell?.width ?? 9;
-      const cellHeight = dims?.actualCellHeight ?? dims?.css?.cell?.height ?? 17;
-      const col = Math.max(1, Math.floor((e.clientX - rect.left) / cellWidth) + 1);
-      const row = Math.max(1, Math.floor((e.clientY - rect.top) / cellHeight) + term.buffer.active.viewportY + 1);
-      term.input('\x1b[' + row + ';' + col + 'H');
-    });
     term.attachCustomKeyEventHandler(e => {
       if (handlePushToTalkKeyRef.current(e)) return false;
       if (e.type !== "keydown") return true;
@@ -501,7 +490,7 @@ export function TerminalPane({
     if (!term) return;
     term.options.scrollback = scrollbackSize;
   }, [scrollbackSize]);
-  const handleDrop = React.useCallback(async e => {
+  const handleDrop = React.useCallback(async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDropHover(false);
     const files = Array.from(e.dataTransfer.files);
@@ -518,8 +507,7 @@ export function TerminalPane({
       }
       if (!p) {
         const buf = await f.arrayBuffer();
-        const res = await api.files.saveDropped(f.name || "dropped.bin", buf);
-        if (res?.ok && res.path) p = res.path;
+        p = await api.files.saveDropped(f.name || "dropped.bin", buf);
       }
       if (p) paths.push(p);
     }

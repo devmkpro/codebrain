@@ -282,7 +282,7 @@ export default function RecipeSuggestionPanel() {
   if (!visible) return null;
 
   return (
-    <div className="absolute right-0 top-0 bottom-0 z-20 w-72 bg-[#0d0d12] border-l border-white/[0.06] flex flex-col shadow-2xl overflow-hidden" style={{ WebkitAppRegion: "no-drag" }}>
+    <div className="absolute right-0 top-0 bottom-0 z-20 w-72 bg-[#0d0d12] border-l border-white/[0.06] flex flex-col shadow-2xl overflow-hidden no-drag">
       {/* Header */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">

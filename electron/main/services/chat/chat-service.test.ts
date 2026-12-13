@@ -95,6 +95,16 @@ describe("ChatService.send", () => {
     expect(chat.history("b").messages.filter((message) => message.text === "direcione isto")).toHaveLength(1);
   });
 
+  it("preserves the queue order when the provider refuses the interruption", async () => {
+    const interruptTurn = vi.fn(async () => { throw new Error("busy"); });
+    const { chat } = setup({ structured: () => ({ kind: "acp", interruptTurn, restart: vi.fn(), respondApproval: vi.fn() }) });
+    chat.send("b", "primeira");
+    chat.send("b", "segunda");
+    const id = chat.send("b", "terceira").message!.id;
+    expect(await chat.sendQueuedNow("b", id, "interrupt")).toEqual({ ok: false, error: "busy" });
+    expect(chat.state("b").queued.map(message => message.text)).toEqual(["segunda", "terceira"]);
+  });
+
   it("prioritizes the chosen message after interrupting a provider without steering", async () => {
     const interruptTurn = vi.fn(async () => { chat.onIdle("b"); });
     const { chat, submit } = setup({ structured: () => ({ kind: "acp", interruptTurn, restart: vi.fn(), respondApproval: vi.fn() }) });

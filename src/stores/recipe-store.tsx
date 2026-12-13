@@ -119,7 +119,7 @@ export const useRecipeStore = create<RecipeStore>((set, get) => ({
       const res = await window.codeBrainApp.recipe.getCatalog();
       if (res?.ok && res.data) {
         set({
-          catalog: res.data.items || [],
+          catalog: (res.data.items ?? []).filter((item): item is CatalogItem => item.kind === "agent" || item.kind === "skill"),
           catalogUpdatedAt: res.data.updatedAt || null,
         });
       }

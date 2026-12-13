@@ -1,10 +1,18 @@
-import React from "react";
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
 import { fileKey } from "../components/files/FileTree";
 
+interface EditorState {
+  files: { workspacePath: string; relPath: string; content: string; dirty: boolean }[];
+  activeKey: string | null;
+  open: (workspacePath: string, relPath: string, content: string) => void;
+  close: (key: string) => void;
+  setActive: (key: string) => void;
+  setContent: (key: string, content: string) => void;
+  markSaved: (key: string) => void;
+}
+
 // useEditorStore
-export const useEditorStore = create(set => ({
+export const useEditorStore = create<EditorState>(set => ({
   files: [],
   activeKey: null,
   open: (workspacePath, relPath, content) => {

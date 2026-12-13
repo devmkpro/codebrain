@@ -95,8 +95,12 @@ export function registerProviderHandlers(ctx: AppContext): void {
   replaceHandler("providers:templates", () => BUILTIN_TEMPLATES);
   replaceHandler(
     "providers:testToken",
-    async (_event, _args: { providerId: string; token: string }) => {
-      return { ok: true };
+    async (_event, args: { baseUrl?: string; type?: string; token?: string }) => {
+      if (!args?.baseUrl || !args.type || typeof args.token !== "string") return { ok: false, reason: "Dados da integração incompletos." };
+      const result = await listModelsFromEndpoint({ baseUrl: args.baseUrl, type: args.type, apiKey: args.token });
+      if (result.ok && result.models?.length) return { ok: true };
+      const status = /^HTTP (\d{3})$/.exec(result.error ?? "");
+      return status ? { ok: false, status: Number(status[1]) } : { ok: false, reason: "Não foi possível consultar o catálogo de modelos." };
     }
   );
 

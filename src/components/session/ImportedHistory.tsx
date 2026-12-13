@@ -25,7 +25,7 @@ export function ImportedHistory() {
     setBusy(true); setError("");
     try {
       const result = await window.codeBrainApp.chat.chooseClaudeHistory({ provider });
-      if (!result.cancelled) {
+      if (result.cancelled === false) {
         const conversation = result.conversation;
         setSelected(conversation);
         setItems((previous) => [{ id: conversation.id, provider: conversation.provider, importedAt: conversation.importedAt, messageCount: conversation.messages.length }, ...previous.filter((item) => item.id !== conversation.id)]);

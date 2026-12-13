@@ -568,6 +568,6 @@ export function BrowserPane({
       width: "100%",
       display: "inline-flex",
       backgroundColor: "#fff"
-    }} allowpopups="true" partition="persist:codebrain-browser" />
+    }} allowpopups partition="persist:codebrain-browser" />
     </div>;
 }

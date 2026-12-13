@@ -1,4 +1,7 @@
 import { create } from "zustand";
+import { combine } from "zustand/middleware";
+import type { Pane } from "../types/pane";
+import type { PtyConfig, PtyInfo } from "../types/electron";
 import { nanoid } from "nanoid";
 import { findLeaf, removeLeaf, insertNextToLeaf, appendLeafBalanced, insertWorkLeaf } from "../components/auth/AuthLayout";
 import { useMissionsStore } from "./missions-store";
@@ -67,16 +70,40 @@ const pendingPaneMeta = new Map<string, Record<string, unknown>>();
 const PENDING_META_LIMIT = 64;
 
 // usePanesStore
-export const usePanesStore = create((set, get) => ({
-  panes: [] as any[],
+type WorkspacePane = Partial<Pane & PtyConfig & PtyInfo> & {
+  id: string;
+  missionId?: string;
+  agentId?: string;
+  avatarSeed?: string;
+  avatarColor?: string;
+  labelLocked?: boolean;
+  background?: boolean;
+  live?: string;
+  exitCode?: number;
+  activitySince?: number;
+  squadId?: string;
+  squadName?: string;
+};
+
+type MissionLayout = { kind: "leaf"; paneId: string } | { kind: "split"; axis: "h" | "v"; a: MissionLayout; b: MissionLayout; ratio: number };
+
+const initialPanes: {
+  panes: WorkspacePane[];
+  activePaneId: string | null;
+  pendingActivePaneId: string | null;
+  layouts: Record<string, Record<string, MissionLayout>>;
+} = {
+  panes: [],
   activePaneId: null as string | null,
   pendingActivePaneId: null as string | null,
   // layouts: Record<workspacePath, Record<missionId, LayoutNode>>
-  layouts: {} as Record<string, Record<string, any>>,
+  layouts: {},
+};
 
-  addPane: (config: any) => {
+export const usePanesStore = create(combine(initialPanes, (set, get) => ({
+  addPane: (config: Partial<WorkspacePane>): WorkspacePane => {
     const id = config.id ?? nanoid();
-    const existing = (get() as any).panes.find((p: any) => p.id === id);
+    const existing = get().panes.find((p) => p.id === id);
     if (existing) return existing;
     const session = config.session ?? (config.claudeSessionId ? {
       provider: "claude",
@@ -86,8 +113,8 @@ export const usePanesStore = create((set, get) => ({
       source: "transcript-file"
     } : void 0);
     if (session?.confidence === "high") {
-      const identity = resumeIdentity({ ...config, session });
-      const sameSession = (get() as any).panes.find((p: any) => p.status !== "exited" && p.status !== "error" && resumeIdentity(p) === identity);
+      const identity = resumeIdentity({ agent: config.agent ?? "shell", cwd: config.cwd ?? "/", accountId: config.accountId, session });
+      const sameSession = identity && get().panes.find((p) => p.status !== "exited" && p.status !== "error" && resumeIdentity(p) === identity);
       if (sameSession) {
         set({ activePaneId: sameSession.id });
         return sameSession;
@@ -96,7 +123,7 @@ export const usePanesStore = create((set, get) => ({
     // Resolve missionId (creates mission if needed)
     const missionId = missionForPane(config);
     const kind = config.kind ?? "terminal";
-    const pane = {
+    const pane: WorkspacePane = {
       id,
       agent: config.agent ?? "shell",
       cwd: config.cwd ?? "/",
@@ -294,4 +321,4 @@ export const usePanesStore = create((set, get) => ({
       layouts,
     };
   }),
-}));
+})));

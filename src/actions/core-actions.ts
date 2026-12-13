@@ -229,7 +229,7 @@ const coreActions: Action[] = [
     icon: "Sparkles",
     priority: 65,
     enabled: inWorkspace,
-    run: () => window.dispatchEvent(new CustomEvent("codebrain:prepare-repository")),
+    run: () => { window.dispatchEvent(new CustomEvent("codebrain:prepare-repository")); },
   },
   {
     id: "workspace.map",

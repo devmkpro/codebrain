@@ -161,7 +161,8 @@ function createMCPBridge(ptyManager, opts = {}) {
   // When a pane goes idle, check if it actually used memory tools during its
   // task. If not, inject a compliance warning. This is enforced in code —
   // the AI CANNOT skip memory usage without being warned.
-  ptyManager.on("idle", ({ paneId, idle }) => {
+  const idleHandlers = [];
+  idleHandlers.push(({ paneId, idle }) => {
     try {
       const state = paneMemoryState.get(paneId);
       if (!state) {
@@ -207,7 +208,7 @@ function createMCPBridge(ptyManager, opts = {}) {
   // Track when panes receive writes so we can detect >30s of activity.
   const paneActivityStart = new Map();
   const notifyIdleDebounce = new Map();
-  ptyManager.on("idle", ({ paneId }) => {
+  idleHandlers.push(({ paneId }) => {
     try {
       const configStore = opts.configStore;
       if (!configStore) return;
@@ -256,7 +257,7 @@ function createMCPBridge(ptyManager, opts = {}) {
   // When a pane goes idle, check if its recent output shows the same tool call
   // repeated 3+ times consecutively. If so, inject a warning to break the loop.
   if (opts.memoryStore && opts.memoryStore.recordStep) {
-    ptyManager.on("idle", ({ paneId, idle }) => {
+    idleHandlers.push(({ paneId, idle }) => {
       try {
         const store = opts.memoryStore;
         if (!store || !idle?.lastOutput) return;
@@ -344,7 +345,7 @@ function createMCPBridge(ptyManager, opts = {}) {
   // SKIP orchestrators — they legitimately produce similar-looking outputs between
   // tool calls during multi-step tasks (e.g. "Executando teste 1...", "Executando teste 2...")
   // and get false positives. Only flag workers doing true repetitive loops.
-  ptyManager.on("idle", ({ paneId, idle }) => {
+  idleHandlers.push(({ paneId, idle }) => {
     try {
       const store = opts.memoryStore;
       if (!store?.recordTextOutput || !idle?.lastOutput) return;
@@ -369,7 +370,7 @@ function createMCPBridge(ptyManager, opts = {}) {
   // SKIP orchestrators — they legitimately call the same tools (pane_write, pane_wait_idle)
   // multiple times across different workers and get false positives.
   if (opts.memoryStore?.recordStepSignature) {
-    ptyManager.on("idle", ({ paneId, idle }) => {
+    idleHandlers.push(({ paneId, idle }) => {
       try {
         const store = opts.memoryStore;
         if (!store?.recordStepSignature || !idle?.lastOutput) return;
@@ -393,7 +394,7 @@ function createMCPBridge(ptyManager, opts = {}) {
 
   // ── Task Gate Pre-Stop Validation (wired on idle) ──────────────────────────
   // When a pane goes idle after significant activity, check for incomplete tasks.
-  ptyManager.on("idle", ({ paneId, idle }) => {
+  idleHandlers.push(({ paneId, idle }) => {
     try {
       const store = opts.memoryStore;
       if (!store?.taskGateCheck) return;
@@ -420,7 +421,7 @@ function createMCPBridge(ptyManager, opts = {}) {
   // ── Context Pressure Tracking (MiMo-inspired) ────────────────────────────
   // Track output volume and tool calls per pane for pressure estimation.
   if (opts.memoryStore?.recordActivity) {
-    ptyManager.on("idle", ({ paneId, idle }) => {
+    idleHandlers.push(({ paneId, idle }) => {
       try {
         const lastOutput = idle?.lastOutput;
         if (!lastOutput || lastOutput.length === 0) return;
@@ -431,6 +432,10 @@ function createMCPBridge(ptyManager, opts = {}) {
       } catch {}
     });
   }
+
+  ptyManager.on("idle", (event) => {
+    for (const handleIdle of idleHandlers) handleIdle(event);
+  });
 
   // ── Memory Auto-Pruning (MiMo-inspired) ──────────────────────────────────
   // Run once on startup, then every 6 hours.

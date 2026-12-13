@@ -147,7 +147,7 @@ function appendWorkLeaf(root2, leaf) {
   if (root2.kind === "leaf" || root2.axis === "v") return appendLeafAtRight(root2, leaf);
   return appendLeafBalanced(root2, leaf);
 }
-export function insertWorkLeaf(root2, panes, leaf) {
+export function insertWorkLeaf(root2, panes: ReadonlyArray<{ id: string; kind?: string }>, leaf) {
   if (!root2) return leaf;
   const panesById = new Map(panes.map(p => [p.id, p]));
   const leafIds = flattenLeaves(root2);

@@ -7,6 +7,7 @@ import { PaneIdBadge } from "../panes/PaneIdBadge";
 import { cliIdentity, modelShortName } from "../panes/pane-identity";
 import "../../styles/terminal.css";
 import { terminalThemeFromTokens } from "./xterm-theme";
+import { openWebLink } from "../../stores/voice-store";
 
 /**
  * Minimal single-pane view for a detached terminal window.
@@ -50,7 +51,7 @@ export function DetachedPaneView({ paneId, workspacePath }: { paneId: string; wo
 
     const fitAddon = new addonFitExports.FitAddon();
     term.loadAddon(fitAddon);
-    term.loadAddon(new L((url: string) => window.open(url, "_blank")));
+    term.loadAddon(new L(openWebLink));
 
     term.open(containerRef.current);
 

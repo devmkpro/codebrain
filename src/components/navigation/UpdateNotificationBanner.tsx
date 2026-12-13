@@ -1,5 +1,4 @@
 ﻿import React from "react";
-import { RELEASES } from "./releases-data";
 import { useT } from "@/i18n";
 
 // UpdateNotificationBanner
@@ -17,7 +16,7 @@ export function UpdateNotificationBanner() {
   React.useEffect(() => {
     // Fora do Electron (página aberta direto no navegador, ou preload ainda
     // carregando) não existe ponte: o banner só não escuta atualizações.
-    const bridge = (window as any).codeBrainApp;
+    const bridge = window.codeBrainApp;
     if (!bridge?.app || !bridge?.update) return;
     window.codeBrainApp.app.version().then(setVersion).catch(() => { });
     const off1 = window.codeBrainApp.update.onChecking(() => setState({
@@ -32,10 +31,9 @@ export function UpdateNotificationBanner() {
     }));
     const off3 = window.codeBrainApp.update.onProgress(({
       percent
-    }) => setState(prev => prev.kind === "downloading" || prev.kind === "available" ? {
-      kind: "downloading",
-      version: "version" in prev ? prev.version : "",
-      percent
+    }) => setState(prev => prev.kind === "downloading" ? {
+      ...prev,
+      percent: Math.min(100, Math.max(0, percent))
     } : prev));
     const off4 = window.codeBrainApp.update.onDownloaded(({
       version: v2
@@ -76,26 +74,9 @@ export function UpdateNotificationBanner() {
   const versionLabel = version ? `v${version}` : "";
   const renderStatus = () => {
     switch (state.kind) {
-      case "idle":
-        return
-        <div className="flex items-center gap-2 text-cb-fg-2">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-fg-3" />
-          <span></span>
-        </div>;
-      case "checking":
-        return <div className="flex items-center gap-2 text-cb-fg-1">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-fg-3 animate-pulse" />
-          <span>{t("common.loading")}</span>
-        </div>;
-      case "up_to_date":
-        return <div className="flex items-center gap-2 text-cb-success">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-success" />
-          <span>{t("update.upToDate")}</span>
-        </div>;
-      case "available":
       case "downloading":
         {
-          const percent = state.kind === "downloading" ? state.percent : 0;
+          const percent = state.percent ?? 0;
           return <div className="flex items-center gap-2 text-cb-warn">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-warn animate-pulse" />
             <span>{t("update.downloading", { version: state.version ?? "" })}</span>

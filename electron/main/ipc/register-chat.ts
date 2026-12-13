@@ -220,7 +220,12 @@ export function registerChatHandlers(ctx: AppContext): void {
   ctx.ptyManager.on("output", (paneId: string, data: string) => chat.onOutput(paneId, data));
   // O rastreador de turnos (hooks.ts) grava a resposta no mesmo evento de
   // ocioso; a próxima da fila só sai depois disso.
-  ctx.ptyManager.on("idle", ({ paneId }: { paneId: string }) => setImmediate(() => chat.onIdle(paneId)));
+  ctx.ptyManager.on("idle", ({ paneId }: { paneId: string }) => {
+    const pane = structuredPane(ctx, paneId);
+    setImmediate(() => {
+      if (structuredPane(ctx, paneId) === pane && !pane?.current.busy) chat.onIdle(paneId);
+    });
+  });
   ctx.ptyManager.on("exit", (paneId: string) => chat.onExit(paneId));
   // C1.6: eventos tipados dos panes com transporte estruturado.
   ctx.ptyManager.on("structured", (paneId: string, event: TransportEvent) => {
@@ -376,8 +381,7 @@ export function registerChatHandlers(ctx: AppContext): void {
     const entry = protocolRetry.take<Record<string, unknown>>(paneId);
     if (!entry) return { ok: false, error: "Este agente não está esperando uma nova tentativa." };
     try {
-      chat.clearProtocolFailure(paneId);
-      chat.forget(paneId);
+      chat.onExit(paneId);
       ctx.ptyManager.kill(paneId);
       const { spawnPaneInternal } = await import("../services/pane-spawn");
       const result = await spawnPaneInternal(ctx, entry.config as never);
