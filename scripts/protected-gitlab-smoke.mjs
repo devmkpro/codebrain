@@ -40,6 +40,8 @@ try {
     assert.deepEqual(JSON.parse(response.content[0].text), { ok:true, result:expected });
   };
   await check("denied");
+  env[input.urlName] = "gitlab.example.org/group";
+  await check("denied");
   allow = true;
   for (const bad of ["http://gitlab.example.org", "https://user:pass@example.org", "https://example.org/?key=private"]) {
     env[input.urlName] = bad;

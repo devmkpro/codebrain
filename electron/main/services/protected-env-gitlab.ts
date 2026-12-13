@@ -17,9 +17,11 @@ export async function useProtectedGitLabToken(input: GitLabCheck, ports: {
     const env = ports.read();
     if (!Object.hasOwn(env, name) || !Object.hasOwn(env, urlName)) return null;
     const raw = env[urlName].trim();
-    if (!/^https:\/\//i.test(raw) || /[\s\\?#@]/.test(raw) || raw.length > 512) return null;
+    if (/[\s\\?#@]/.test(raw) || raw.length > 512) return null;
+    const address = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?(?:\/|$)/i.test(raw) ? "https://" + raw : raw;
+    if (!/^https:\/\//i.test(address)) return null;
     try {
-      return { raw, base: normalizeGitLabUrl(raw), token: validateToken(env[name]) };
+      return { raw, base: normalizeGitLabUrl(address), token: validateToken(env[name]) };
     } catch {
       return null;
     }
