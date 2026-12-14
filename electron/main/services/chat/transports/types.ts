@@ -30,6 +30,7 @@ export interface TransportStartOptions {
   cwd: string;
   model?: string | null;
   effort?: "low" | "medium" | "high";
+  /** Só abre o processo na primeira mensagem (Codex e Claude Code). */
   deferCodexStart?: boolean;
   /** A troca de runtime ACP só conclui após aplicar o modelo solicitado. */
   requireModel?: boolean;

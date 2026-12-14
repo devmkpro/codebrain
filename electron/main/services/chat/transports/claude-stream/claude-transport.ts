@@ -5,7 +5,8 @@
  *   claude -p --input-format stream-json --output-format stream-json --verbose
  *          --include-partial-messages --permission-prompt-tool stdio
  *
- * Um processo por agente, vivo entre os turnos. Sem TUI: nenhuma tela de tema,
+ * Um processo por agente, vivo entre os turnos e fechado depois de 1 hora sem
+ * uso; a mensagem seguinte o reabre na mesma conversa. Sem TUI: nenhuma tela de tema,
  * confiança na pasta, login ou "Press Enter" chega ao chat. Pedidos de
  * permissão chegam como `control_request` `can_use_tool` e viram cartões;
  * interromper é `control_request` `interrupt`; falta de login é
@@ -29,6 +30,8 @@ export interface ClaudeTransportDeps {
   now?: () => number;
   /** Tempo máximo da resposta ao `initialize`, em ms. */
   startTimeoutMs?: number;
+  /** Tempo parado até fechar o processo, em ms. */
+  idleReleaseMs?: number;
   /** Credencial ausente antes de abrir (C4): cartão de login já na abertura. */
   checkLogin?: (env: Record<string, string | undefined>) => "signed-in" | "signed-out" | "unknown";
   readFile?: (file: string) => Buffer;
@@ -40,6 +43,9 @@ const DROP_FLAGS = new Set(["-p", "--print", "--input-format", "--output-format"
 const VALUE_FLAGS = new Set(["--input-format", "--output-format", "--permission-prompt-tool"]);
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const IDLE_RELEASE_MS = 60 * 60 * 1000;
+/** Ferramentas cujo agendamento vive dentro do processo. */
+const SCHEDULING_TOOLS = new Set(["CronCreate", "ScheduleWakeup"]);
 
 /** Argumentos do pane sem os do protocolo, mais os do protocolo. */
 export function claudeProtocolArgs(extraArgs: readonly string[], options: { model?: string | null; resumeSessionId?: string; askPermissions: boolean }): string[] {
@@ -58,6 +64,20 @@ export function claudeProtocolArgs(extraArgs: readonly string[], options: { mode
   if (options.resumeSessionId && !has("--resume", "-r", "--continue", "-c", "--session-id")) args.push("--resume", options.resumeSessionId);
   if (options.askPermissions) args.push("--permission-prompt-tool", "stdio");
   return [...PROTOCOL_ARGS, ...args];
+}
+
+/** Tira --session-id/--resume dos argumentos para retomar outra sessão. */
+export function withoutSessionArgs(args: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let index = 0; index < args.length; index += 1) {
+    const flag = args[index].split("=")[0];
+    if (["--session-id", "--resume", "-r", "--continue", "-c"].includes(flag)) {
+      if (!args[index].includes("=") && flag !== "--continue" && flag !== "-c" && args[index + 1] && !args[index + 1].startsWith("-")) index += 1;
+      continue;
+    }
+    out.push(args[index]);
+  }
+  return out;
 }
 
 function flagValue(args: readonly string[], ...flags: string[]): string | undefined {
@@ -92,6 +112,18 @@ export class ClaudeStreamTransport implements ChatTransport {
   private starting: Promise<{ sessionId: string | null }> | null = null;
   private session: string | null = null;
   private turn: string | null = null;
+  /** Mensagem aceita, com o processo ainda abrindo. */
+  private turnPending = false;
+  private interruptVersion = 0;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  /** A sessão já recebeu mensagem: reabrir usa --resume. */
+  private conversed = false;
+  private selectedModel?: string;
+  private startupError = "";
+  private backgroundTasks = 0;
+  /** Comando em segundo plano que o CLI ainda não listou. */
+  private untrackedBackground = false;
+  private scheduled = false;
   private turnSeq = 0;
   private interrupting = false;
   private steered = false;
@@ -115,7 +147,7 @@ export class ClaudeStreamTransport implements ChatTransport {
   }
 
   get busy(): boolean {
-    return this.turn !== null;
+    return this.turnPending || this.turn !== null;
   }
 
   get sessionId(): string | null {
@@ -123,7 +155,8 @@ export class ClaudeStreamTransport implements ChatTransport {
   }
 
   async setModel(model: string): Promise<void> {
-    await this.control({ subtype: "set_model", model });
+    if (this.process) await this.control({ subtype: "set_model", model });
+    this.selectedModel = model;
     this.model = model;
   }
 
@@ -167,21 +200,101 @@ export class ClaudeStreamTransport implements ChatTransport {
   }
 
   start(): Promise<{ sessionId: string | null }> {
-    this.starting ??= this.open();
+    // Sem login, abre já para o cartão aparecer antes da primeira mensagem.
+    if (this.options.deferCodexStart && !this.starting && this.deps.checkLogin?.(this.environment()) !== "signed-out") {
+      return Promise.resolve({ sessionId: this.session });
+    }
+    return this.connect();
+  }
+
+  private environment(): Record<string, string | undefined> {
+    return { ...process.env, ...(this.options.env ?? {}) };
+  }
+
+  private connect(): Promise<{ sessionId: string | null }> {
+    if (this.disposed) return Promise.reject(new Error("Conversa encerrada."));
+    this.starting ??= this.openOrCreate().then((result) => {
+      this.scheduleIdleRelease();
+      return result;
+    }).catch((error) => {
+      this.disconnect();
+      throw error;
+    });
     return this.starting;
   }
 
-  private async open(): Promise<{ sessionId: string | null }> {
-    const env = { ...process.env, ...(this.options.env ?? {}) };
-    const args = claudeProtocolArgs(this.options.extraArgs ?? [], { model: this.options.model, resumeSessionId: this.options.resumeSessionId, askPermissions: this.askPermissions });
+  /** Uma sessão reservada que nunca recebeu mensagem não existe no CLI: cria com o mesmo id. */
+  private async openOrCreate(): Promise<{ sessionId: string | null }> {
+    try {
+      return await this.open();
+    } catch (error) {
+      const missing = /No conversation found/i.test(`${errorText(error)} ${this.startupError}`);
+      if (!missing || this.disposed || !this.session || !(this.options.deferCodexStart || this.conversed)) throw this.startFailed(error);
+      this.disconnect(true);
+      this.conversed = false;
+      this.emit({ type: "warning", message: "Não encontrei uma conversa anterior no Claude Code; esta começa do zero." });
+      try {
+        return await this.open(true);
+      } catch (retryError) {
+        throw this.startFailed(retryError);
+      }
+    }
+  }
+
+  private startFailed(error: unknown): Error {
+    const message = errorText(error);
+    this.emit({ type: "error", message: `O Claude Code não iniciou: ${message}` });
+    return new Error(message);
+  }
+
+  private scheduleIdleRelease(): void {
+    clearTimeout(this.idleTimer);
+    if (this.disposed || !this.process) return;
+    this.idleTimer = setTimeout(() => {
+      const working = this.busy || this.approvals.size || this.requests.size || this.backgroundTasks || this.untrackedBackground || this.scheduled;
+      if (working || !this.session) this.scheduleIdleRelease();
+      else this.disconnect();
+    }, this.deps.idleReleaseMs ?? IDLE_RELEASE_MS);
+    this.idleTimer.unref?.();
+  }
+
+  private disconnect(keepStarting = false): void {
+    clearTimeout(this.idleTimer);
+    const proc = this.process;
+    this.process = null;
+    if (!keepStarting) this.starting = null;
+    this.backgroundTasks = 0;
+    this.untrackedBackground = false;
+    this.scheduled = false;
+    this.steered = false;
+    this.tools.clear();
+    if (proc?.shutdown) proc.shutdown();
+    else proc?.kill();
+  }
+
+  private launchArgs(fresh: boolean): string[] {
+    const extra = this.options.extraArgs ?? [];
+    const base = { model: this.options.model, askPermissions: this.askPermissions };
+    if (fresh) return claudeProtocolArgs([...withoutSessionArgs(extra), "--session-id", this.session!], base);
+    if (this.conversed && this.session) return claudeProtocolArgs(withoutSessionArgs(extra), { ...base, resumeSessionId: this.session });
+    return claudeProtocolArgs(extra, { ...base, resumeSessionId: this.options.resumeSessionId });
+  }
+
+  private async open(fresh = false): Promise<{ sessionId: string | null }> {
+    const env = this.environment();
+    const args = this.launchArgs(fresh);
+    this.startupError = "";
     const spawn = this.deps.spawn ?? spawnProcess;
     const proc = spawn(this.options.executable || this.options.agent || "claude", args, { cwd: this.options.cwd, env });
     this.process = proc;
-    proc.streams.onLine((line) => this.onLine(line));
+    let opening = true;
+    proc.streams.onLine((line) => { if (this.process === proc) this.onLine(line); });
     proc.streams.onClose((code) => {
+      if (this.process !== proc) return;
       for (const pending of this.requests.values()) pending.reject(new Error("O Claude Code encerrou."));
       this.requests.clear();
-      if (this.disposed) return;
+      // Falha ao abrir vira erro em `open`; a conversa continua disponível para tentar de novo.
+      if (this.disposed || opening) return;
       if (this.turn) this.finishTurn("failed", "O Claude Code encerrou durante o turno.");
       this.clearApprovals();
       this.emit({ type: "exit", code });
@@ -189,12 +302,17 @@ export class ClaudeStreamTransport implements ChatTransport {
     try {
       await this.control({ subtype: "initialize", hooks: null }, this.deps.startTimeoutMs ?? 60_000);
     } catch (error) {
-      const detail = proc.stderrTail().trim().split(/\r?\n/).pop() ?? "";
-      const message = errorText(error) + (detail ? ` (${detail.slice(0, 200)})` : "");
-      this.emit({ type: "error", message: `O Claude Code não iniciou: ${message}` });
-      throw new Error(message);
+      const stderr = proc.stderrTail().trim();
+      this.startupError += ` ${stderr}`;
+      const detail = stderr.split(/\r?\n/).pop() ?? "";
+      throw new Error(errorText(error) + (detail ? ` (${detail.slice(0, 200)})` : ""));
     }
-    if (this.session) this.emit({ type: "session", sessionId: this.session, ...(this.options.resumeSessionId || flagValue(this.options.extraArgs ?? [], "--resume", "-r") ? { resumed: true } : {}) });
+    opening = false;
+    if (this.selectedModel) {
+      await this.control({ subtype: "set_model", model: this.selectedModel }).catch(() =>
+        this.emit({ type: "warning", message: `O Claude Code não aplicou o modelo ${this.selectedModel}.` }));
+    }
+    if (this.session) this.emit({ type: "session", sessionId: this.session, ...(flagValue(args, "--resume", "-r") ? { resumed: true } : {}) });
     if (this.options.mcpServers?.length) {
       const servers = Object.fromEntries(this.options.mcpServers.map(({ name, transport, ...config }) =>
         [name, { ...config, type: transport ?? (config.url ? "http" : "stdio") }]));
@@ -237,8 +355,20 @@ export class ClaudeStreamTransport implements ChatTransport {
   }
 
   async send(input: TransportSendInput): Promise<void> {
-    if (this.turn) throw new Error("O agente ainda está respondendo.");
-    await this.start();
+    if (this.busy) throw new Error("O agente ainda está respondendo.");
+    clearTimeout(this.idleTimer);
+    const version = this.interruptVersion;
+    this.turnPending = true;
+    try {
+      await this.connect();
+    } finally {
+      this.turnPending = false;
+    }
+    if (this.disposed) throw new Error("Conversa encerrada.");
+    if (version !== this.interruptVersion) {
+      this.emit({ type: "turn-completed", turnId: input.messageId, status: "interrupted" });
+      return;
+    }
     this.turnSeq += 1;
     const turnId = `${input.messageId || "turn"}:${this.turnSeq}`;
     this.turn = turnId;
@@ -276,6 +406,10 @@ export class ClaudeStreamTransport implements ChatTransport {
   }
 
   async interrupt(): Promise<void> {
+    if (this.turnPending) {
+      this.interruptVersion += 1;
+      return;
+    }
     if (!this.turn || !this.process) return;
     this.interrupting = true;
     this.clearApprovals();
@@ -322,6 +456,7 @@ export class ClaudeStreamTransport implements ChatTransport {
     this.messageId = null;
     this.blocks.clear();
     this.clearApprovals();
+    this.scheduleIdleRelease();
     this.emit({ type: "turn-completed", turnId, status, ...(error ? { error } : {}) });
   }
 
@@ -371,7 +506,13 @@ export class ClaudeStreamTransport implements ChatTransport {
         return;
       }
       case "system": {
+        if (message.subtype === "background_tasks_changed" && Array.isArray(message.tasks)) {
+          this.backgroundTasks = message.tasks.filter((task) => !isRecord(task) || task.ambient !== true).length;
+          this.untrackedBackground = false;
+          this.scheduleIdleRelease();
+        }
         if (message.subtype === "init") {
+          this.conversed = true;
           // O CLI anuncia aqui o turno que abre para uma mensagem direcionada ainda não lida.
           if (this.steered) this.implicitTurn();
           const id = str(message.session_id);
@@ -449,6 +590,8 @@ export class ClaudeStreamTransport implements ChatTransport {
         const toolId = str(block.id) ?? itemId;
         const name = str(block.name) ?? "tool";
         this.tools.set(toolId, { name, input: block.input });
+        if (SCHEDULING_TOOLS.has(name)) this.scheduled = true;
+        if (isRecord(block.input) && block.input.run_in_background === true) this.untrackedBackground = true;
         this.emit({ type: "step", step: runningStep(toolId, name, block.input) });
       }
     });
@@ -469,6 +612,8 @@ export class ClaudeStreamTransport implements ChatTransport {
   }
 
   private result(message: Record<string, unknown>): void {
+    // Antes do primeiro turno, um resultado com erro explica por que o CLI não abriu.
+    if (!this.turn && message.is_error === true && Array.isArray(message.errors)) this.startupError += ` ${message.errors.join(" ")}`;
     const usage = resultUsage(message, this.model);
     if (usage) this.emit({ type: "usage", ...usage });
     const id = str(message.session_id);
@@ -487,6 +632,7 @@ export class ClaudeStreamTransport implements ChatTransport {
 
   async dispose(): Promise<void> {
     this.disposed = true;
+    clearTimeout(this.idleTimer);
     this.clearApprovals();
     for (const pending of this.requests.values()) pending.reject(new Error("Encerrado."));
     this.requests.clear();

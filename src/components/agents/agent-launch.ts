@@ -216,7 +216,8 @@ async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<No
     config.sessionContext = undefined;
   }
   if (paneId) config.paneId = paneId;
-  if (config.agent === "codex") config.deferCodexStart = true;
+  // O processo só abre na primeira mensagem: agente parado não ocupa memória.
+  if (["codex", "claude", "openclaude"].includes(config.agent ?? "")) config.deferCodexStart = true;
   if (background) config.backgroundAgentId = agent.id;
   if (conversation) config.restoreAgentId = agent.id;
   const showPane = (id: string, runtime: Partial<PtyConfig>, offline: boolean) => {

@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JsonRpcStreams } from "../shared/json-rpc";
 import type { SpawnedProcess } from "../shared/process";
-import type { TransportEvent } from "../types";
+import type { TransportEvent, TransportStartOptions } from "../types";
 import { claudeProtocolArgs, ClaudeStreamTransport } from "./claude-transport";
 import { toolSummary, toolLabel } from "./claude-events";
 
@@ -212,6 +212,137 @@ describe("ClaudeStreamTransport", () => {
     await transport.start();
     await transport.send({ text: "a", messageId: "m7" });
     await expect(transport.send({ text: "b", messageId: "m8" })).rejects.toThrow();
+  });
+});
+
+describe("idle release", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  function lazySetup(options: Partial<TransportStartOptions> = {}, prepare: (fake: FakeClaude, index: number) => void = () => {}) {
+    const fakes: FakeClaude[] = [];
+    const transport = new ClaudeStreamTransport(
+      { paneId: "p1", agent: "claude", cwd: "C:/ws", extraArgs: ["--session-id", "s-1", "--permission-mode", "default"], deferCodexStart: true, ...options },
+      {
+        spawn: (_command, args) => {
+          const fake = new FakeClaude();
+          fake.args = args;
+          fakes.push(fake);
+          prepare(fake, fakes.length - 1);
+          return fake;
+        },
+      },
+    );
+    const events: TransportEvent[] = [];
+    transport.onEvent((event) => events.push(event));
+    return { fakes, transport, events };
+  }
+
+  const finish = (fake: FakeClaude) => {
+    fake.push({ type: "system", subtype: "init", session_id: "s-1", model: "m" });
+    fake.push({ type: "result", subtype: "success", is_error: false, session_id: "s-1" });
+  };
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("opens the process only on the first message", async () => {
+    const { fakes, transport } = lazySetup();
+    await expect(transport.start()).resolves.toEqual({ sessionId: "s-1" });
+    expect(fakes).toHaveLength(0);
+    await transport.send({ text: "oi", messageId: "m1" });
+    expect(fakes).toHaveLength(1);
+    expect(fakes[0].args.join(" ")).toContain("--session-id s-1");
+  });
+
+  it("closes after one idle hour and resumes the same conversation and model", async () => {
+    const { fakes, transport, events } = lazySetup();
+    await transport.start();
+    await transport.send({ text: "oi", messageId: "m1" });
+    finish(fakes[0]);
+    await vi.advanceTimersByTimeAsync(HOUR - 1);
+    expect(fakes[0].killed).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fakes[0].killed).toBe(true);
+    fakes[0].exit(0);
+    expect(events.some((event) => event.type === "exit")).toBe(false);
+
+    await transport.setModel("novo");
+    await transport.send({ text: "continue", messageId: "m2" });
+    expect(fakes).toHaveLength(2);
+    expect(fakes[1].args.join(" ")).toContain("--resume s-1");
+    expect(fakes[1].args).not.toContain("--session-id");
+    expect(fakes[1].sent.some((msg) => msg.request?.subtype === "set_model" && msg.request.model === "novo")).toBe(true);
+  });
+
+  it("stays open during a turn, an approval or background work", async () => {
+    const { fakes, transport } = lazySetup();
+    await transport.start();
+    await transport.send({ text: "oi", messageId: "m1" });
+    fakes[0].push({ type: "control_request", request_id: "perm", request: { subtype: "can_use_tool", tool_name: "Bash", input: { command: "x" } } });
+    await vi.advanceTimersByTimeAsync(3 * HOUR);
+    expect(fakes[0].killed).toBe(false);
+
+    fakes[0].push({ type: "system", subtype: "background_tasks_changed", tasks: [{ task_id: "b1" }] });
+    finish(fakes[0]);
+    await vi.advanceTimersByTimeAsync(3 * HOUR);
+    expect(fakes[0].killed).toBe(false);
+    fakes[0].push({ type: "system", subtype: "background_tasks_changed", tasks: [] });
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(fakes[0].killed).toBe(true);
+  });
+
+  it.each([["Bash", { command: "x", run_in_background: true }], ["CronCreate", {}]])("keeps the process that owns %s", async (name, input) => {
+    const { fakes, transport } = lazySetup();
+    await transport.start();
+    await transport.send({ text: "oi", messageId: "m1" });
+    fakes[0].push({ type: "assistant", parent_tool_use_id: null, message: { id: "a", content: [{ type: "tool_use", id: "t", name, input }] } });
+    finish(fakes[0]);
+    await vi.advanceTimersByTimeAsync(3 * HOUR);
+    expect(fakes[0].killed).toBe(false);
+  });
+
+  it("creates the reserved session when it never received a message", async () => {
+    const { fakes, transport, events } = lazySetup({ extraArgs: ["--resume", "s-1"] }, (fake, index) => {
+      if (index > 0) return;
+      fake.autoControl = false;
+      fake.stderrTail = () => "No conversation found with session ID: s-1\nhook failed";
+      setTimeout(() => fake.exit(1), 10);
+    });
+    await transport.start();
+    const sending = transport.send({ text: "oi", messageId: "m1" });
+    await vi.advanceTimersByTimeAsync(10);
+    await sending;
+    expect(fakes[1].args.join(" ")).toContain("--session-id s-1");
+    expect(fakes[1].args).not.toContain("--resume");
+    expect(events.some((event) => event.type === "exit" || event.type === "error")).toBe(false);
+    expect(events.some((event) => event.type === "warning")).toBe(true);
+  });
+
+  it("can try again after a failed opening and refuses parallel sends while opening", async () => {
+    const { fakes, transport, events } = lazySetup({}, (fake, index) => {
+      if (index > 0) return;
+      fake.autoControl = false;
+      setTimeout(() => fake.exit(1), 10);
+    });
+    await transport.start();
+    const failed = expect(transport.send({ text: "oi", messageId: "m1" })).rejects.toThrow();
+    await expect(transport.send({ text: "dois", messageId: "m2" })).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(10);
+    await failed;
+    expect(transport.busy).toBe(false);
+    expect(events.some((event) => event.type === "exit")).toBe(false);
+    await transport.send({ text: "oi", messageId: "m3" });
+    expect(fakes).toHaveLength(2);
+  });
+
+  it("does not send a message interrupted while the process opens", async () => {
+    const { fakes, transport, events } = lazySetup();
+    await transport.start();
+    const sending = transport.send({ text: "oi", messageId: "m1" });
+    await transport.interrupt();
+    await sending;
+    expect(fakes[0].sent.some((msg) => msg.type === "user")).toBe(false);
+    expect(events.at(-1)).toEqual({ type: "turn-completed", turnId: "m1", status: "interrupted" });
   });
 });
 

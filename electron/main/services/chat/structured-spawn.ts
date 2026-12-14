@@ -15,12 +15,14 @@ import { importedTransportServers } from "../local-import-mcp";
 import { authenticatedServers } from "../mcp-oauth";
 import type { SpawnConfig } from "../../pty-manager";
 import { childStreams } from "./transports/shared/json-rpc";
-import type { ProcessSpawner } from "./transports/shared/process";
+import { shutdownChild, type ProcessSpawner } from "./transports/shared/process";
 import type { ChatTransport, TransportMcpServer, TransportStartOptions } from "./transports/types";
 import { createStructuredTransport, structuredSupport, transportKindFor } from "./transports";
-import { ClaudeStreamTransport, claudeProtocolArgs } from "./transports/claude-stream/claude-transport";
+import { ClaudeStreamTransport, claudeProtocolArgs, withoutSessionArgs } from "./transports/claude-stream/claude-transport";
 import { StructuredPane, type StructuredHandle, type StructuredPaneIo } from "./structured-pane";
 import { probeCliLogin } from "./cli-login";
+
+export { withoutSessionArgs };
 
 export type ResolveCommand = (agent: string, args: string[]) => { binary: string; args: string[]; unavailable: boolean };
 
@@ -75,6 +77,8 @@ function rawSpawner(binary: string): ProcessSpawner {
     child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4_000); });
     return {
       streams: childStreams(child),
+      // Os ganchos de fim de sessão do Claude Code podem passar dos 3 s padrão.
+      shutdown: () => shutdownChild(child, 10_000),
       kill: () => { try { child.kill(); } catch { /* já terminou */ } },
       pid: child.pid,
       stderrTail: () => stderr.replace(/\x1b\[[0-9;]*m/g, ""),
@@ -119,20 +123,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 }
 
 /** Cria o transporte do CLI, ou null quando ele não tem protocolo instalado. */
-/** Tira --session-id/--resume dos argumentos para retomar outra sessão. */
-export function withoutSessionArgs(args: readonly string[]): string[] {
-  const out: string[] = [];
-  for (let index = 0; index < args.length; index += 1) {
-    const flag = args[index].split("=")[0];
-    if (["--session-id", "--resume", "-r", "--continue", "-c"].includes(flag)) {
-      if (!args[index].includes("=") && flag !== "--continue" && flag !== "-c" && args[index + 1] && !args[index + 1].startsWith("-")) index += 1;
-      continue;
-    }
-    out.push(args[index]);
-  }
-  return out;
-}
-
 function transportPermission(mode: string | undefined): "ask" | "auto" | undefined {
   if (!mode) return undefined;
   return mode === "bypassPermissions" || mode === "dontAsk" || mode === "auto" ? "auto" : "ask";
@@ -160,6 +150,7 @@ export async function transportFactory(input: StructuredSpawnInput, deps: Pick<S
       agent: input.agent,
       cwd: input.cwd,
       mcpServers: servers,
+      deferCodexStart: input.deferCodexStart,
       env: { ...input.env, ...(input.freshEnv?.() ?? {}) },
       // Reabrir: a sessão já existe, então --session-id vira --resume.
       extraArgs: resume ? withoutSessionArgs(input.args) : input.args,
