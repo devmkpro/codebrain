@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AccountStatus } from "../../types/electron";
 import { RailUsage, accountRemaining, includeConnectedRings, usageRings, usageTone, windowRemaining } from "./RailUsage";
@@ -69,6 +69,25 @@ describe("cotas do trilho", () => {
 });
 
 describe("RailUsage", () => {
+  it("recupera a cota do Claude sem abrir configurações e sem duplicar consultas", async () => {
+    vi.useFakeTimers();
+    try {
+      const list = vi.fn()
+        .mockResolvedValueOnce({ ok: true, accounts: [account("pessoal", "claude", null, null)] })
+        .mockResolvedValue({ ok: true, accounts: [account("pessoal", "claude", 25, 40)] });
+      (window as any).codeBrainApp = { accounts: { list } };
+      await act(async () => { render(<RailUsage onOpenUsage={() => {}} />); });
+      fireEvent.click(screen.getByRole("button", { name: /uso não informado/ }));
+      expect(screen.getByRole("status").textContent).toContain("atualização é automática");
+      await act(async () => { await vi.advanceTimersByTimeAsync(16_000); });
+      expect(screen.getByRole("button", { name: /60\s?% restante/ })).toBeTruthy();
+      fireEvent.focus(window);
+      expect(list).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("abre o cartão com as janelas e leva à página Uso", async () => {
     (window as any).codeBrainApp = { accounts: { list: async () => ({ ok: true, accounts: [account("pessoal", "claude", 25, 40)] }) } };
     const onOpenUsage = vi.fn();

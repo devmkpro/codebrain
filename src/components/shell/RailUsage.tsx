@@ -130,7 +130,7 @@ function UsageCard({ ring, now, refreshing, onRefresh, onOpenUsage }: RingAction
               </div>
             )}
             {windows.length === 0 ? (
-              <span className="usage-rail-unavailable">{t("shell.usage.unknown")}</span>
+              <span className="usage-rail-unavailable" role="status">{t(refreshing ? "shell.usage.loading" : "shell.usage.unknown")}</span>
             ) : (
               <div className="usage-rail-meters">
                 {windows.map((quota) => {
@@ -266,8 +266,11 @@ export function RailUsage({ onOpenUsage }: { onOpenUsage: () => void }) {
   const [now, setNow] = React.useState(() => Date.now());
   const [refreshing, setRefreshing] = React.useState(false);
   const alive = React.useRef(true);
+  const pending = React.useRef(false);
 
   const refresh = React.useCallback(async () => {
+    if (pending.current) return;
+    pending.current = true;
     setRefreshing(true);
     try {
       const result = await window.codeBrainApp?.accounts?.list?.();
@@ -275,6 +278,7 @@ export function RailUsage({ onOpenUsage }: { onOpenUsage: () => void }) {
     } catch {
       // Uso é informativo: fica a última leitura.
     } finally {
+      pending.current = false;
       if (alive.current) {
         setNow(Date.now());
         setRefreshing(false);
@@ -292,9 +296,22 @@ export function RailUsage({ onOpenUsage }: { onOpenUsage: () => void }) {
     };
   }, [refresh]);
 
+  const rings = includeConnectedRings(usageRings(accounts, now), statuses);
+  const missingClaude = accounts.some(account => account.cli === "claude" && account.loggedIn && accountRemaining(account, now) === null);
+  React.useEffect(() => {
+    if (!missingClaude) return;
+    const retry = () => void refresh();
+    const timer = window.setTimeout(retry, 16_000);
+    window.addEventListener("focus", retry);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", retry);
+    };
+  }, [missingClaude, refresh]);
+
   return (
     <>
-      {includeConnectedRings(usageRings(accounts, now), statuses).map((ring) => (
+      {rings.map((ring) => (
         <RailUsageRing key={ring.cli} ring={ring} now={now} refreshing={refreshing} onRefresh={() => void refresh()} onOpenUsage={onOpenUsage} />
       ))}
     </>

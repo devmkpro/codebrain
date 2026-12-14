@@ -247,9 +247,12 @@ function refreshUsage(): Promise<void> {
     for (const account of listAccounts()) {
       if (!isLoggedIn(account)) continue;
       const cached = usageCache.get(account.id);
-      if (cached && Date.now() - cached.at < (specOf(account.cli).usageTtlMs ?? USAGE_TTL_MS)) continue;
+      const missingClaude = account.cli === "claude" && cached && usedPctOf(cached.windows) === null;
+      const ttl = missingClaude ? 15_000 : specOf(account.cli).usageTtlMs ?? USAGE_TTL_MS;
+      if (cached && Date.now() - cached.at < ttl) continue;
       try {
-        usageCache.set(account.id, { at: Date.now(), windows: await collectUsage(account) });
+        const windows = await collectUsage(account);
+        usageCache.set(account.id, { at: Date.now(), windows });
       } catch {
         // uso é informativo: a conta continua utilizável sem ele
       }

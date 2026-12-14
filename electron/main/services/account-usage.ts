@@ -267,6 +267,7 @@ export async function collectClaudeUsage(
 ): Promise<UsageWindow[]> {
   const now = options.now ?? Date.now();
   const projectsDir = path.join(configDir, "projects");
+  const quota = fetchOauthUsage(configDir, options.fetchFn ?? fetch);
   const files = await listRecentTranscripts(projectsDir, now);
   const current = new Set(files.map((candidate) => candidate.file));
   for (const key of claudeFileCache.keys()) {
@@ -288,8 +289,7 @@ export async function collectClaudeUsage(
     await yieldToLoop();
   }
 
-  const oauth = await fetchOauthUsage(configDir, options.fetchFn ?? fetch);
-  return buildClaudeWindows(aggregateClaudeUsage(all, now), oauth);
+  return buildClaudeWindows(aggregateClaudeUsage(all, now), await quota);
 }
 
 async function readTail(file: string, bytes: number): Promise<string> {
