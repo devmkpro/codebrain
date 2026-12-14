@@ -2,6 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.0] — 2026-12-13
+
+### Features
+
+- Em Configurações → Servidores MCP, importe servidores do Claude e do Codex sem sair da aba. Revise a seleção antes de importar. Configurações existentes ficam preservadas.
+- Cadastre e teste servidores locais (stdio), Streamable HTTP e SSE. Cole configurações JSON ou TOML e use variáveis de ambiente para as credenciais.
+- No chat de um projeto Git local, clique na branch para buscar atualizações, atualizar por fast-forward ou trocar de branch. A troca e a atualização param se houver alterações locais.
+
 ## [3.0.4] — 2026-12-13
 
 ### Fixes

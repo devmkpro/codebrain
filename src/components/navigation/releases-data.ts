@@ -14,16 +14,30 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.0.4",
+    "version": "3.1.0",
     "date": "13/12/2026",
     "highlights": [
       {
-        "kind": "fix",
-        "text": "Ao pedir para abrir o Chrome, o agente recebe instruções para usar primeiro o navegador nativo do Codebrain, conferir a janela e manter a sessão aberta. Se o UC não iniciar, o agente pode tentar o Chrome via CDP."
+        "kind": "feat",
+        "text": "Em Configurações → Servidores MCP, importe servidores do Claude e do Codex sem sair da aba. Revise a seleção antes de importar. Configurações existentes ficam preservadas."
       },
       {
+        "kind": "feat",
+        "text": "Cadastre e teste servidores locais (stdio), Streamable HTTP e SSE. Cole configurações JSON ou TOML e use variáveis de ambiente para as credenciais."
+      },
+      {
+        "kind": "feat",
+        "text": "No chat de um projeto Git local, clique na branch para buscar atualizações, atualizar por fast-forward ou trocar de branch. A troca e a atualização param se houver alterações locais."
+      }
+    ]
+  },
+  {
+    "version": "3.0.4",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
         "kind": "fix",
-        "text": "O Codex recebe as instruções do cofre uma vez por configuração de sessão, sem a cópia adicional no início do prompt."
+        "text": "direct browser requests to native Chrome and verify the session"
       }
     ]
   },
