@@ -4,7 +4,7 @@
  * em __fixtures__.
  */
 import type { ChatStep } from "../../../../../../src/types/chat";
-import type { FolderAccessPolicy } from "../../../spawn/folder-access";
+import { codexWritableRoots, type FolderAccessPolicy } from "../../../spawn/folder-access";
 import type { ChatApprovalOption, ChatApprovalRequest, TransportEvent, TransportTurnStatus } from "../types";
 import { errorText, isAuthError, isRecord, makeStep, oneLine, str } from "../shared/common";
 
@@ -281,13 +281,14 @@ export interface CodexPolicy {
   approvalPolicy: "on-request" | "never";
 }
 
-export function codexPolicy(policy: FolderAccessPolicy | undefined, auto = !policy || policy.mode === "full"): CodexPolicy {
+export function codexPolicy(policy: FolderAccessPolicy | undefined, auto = !policy || policy.mode === "full", cwd = ""): CodexPolicy {
   const approvalPolicy = auto ? "never" : "on-request";
   if (!policy || policy.mode === "full") {
     // Comportamento atual do Codebrain: sem sandbox e sem pedido de aprovação.
     return { sandbox: "danger-full-access", sandboxPolicy: { type: "dangerFullAccess" }, approvalPolicy };
   }
-  const writableRoots = policy.mode === "workspace-plus" ? policy.folders.filter((folder) => folder.access === "write").map((folder) => folder.path) : [];
+  const extraRoots = policy.mode === "workspace-plus" ? policy.folders.filter((folder) => folder.access === "write").map((folder) => folder.path) : [];
+  const writableRoots = codexWritableRoots(cwd, extraRoots);
   // Leitura fora do workspace já é permitida pela sandbox do Codex; escrita só nas raízes.
   // Pedido de mais acesso vira cartão de aprovação no chat, em vez de travar o agente.
   return {

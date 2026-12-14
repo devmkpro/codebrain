@@ -201,6 +201,20 @@ const describeFolders = (policy: FolderAccessPolicy, cwd: string): string => {
   return [`Trabalhe dentro de ${cwd} e destas pastas, e de nenhuma outra:`, ...lines].join("\n");
 };
 
+export function codexWritableRoots(cwd: string, extraRoots: string[]): string[] {
+  const roots = new Set(extraRoots);
+  for (const workspace of [cwd, ...extraRoots]) {
+    if (!path.isAbsolute(workspace)) continue;
+    const metadata = path.join(workspace, ".git");
+    try {
+      if (fs.lstatSync(metadata).isDirectory()) roots.add(metadata);
+    } catch {
+      continue;
+    }
+  }
+  return [...roots];
+}
+
 /**
  * Aplica a política aos argumentos de um CLI. Flags que o chamador já passou
  * vencem: a política não briga com uma configuração explícita.
@@ -268,7 +282,7 @@ export function applyFolderAccess(input: FolderAccessInput): FolderAccessResult 
       if (!hasFlag(args, "--ask-for-approval") && !hasFlag(args, "-a")) args.push("--ask-for-approval", "never");
       // A sandbox do Codex já deixa ler fora do workspace; --add-dir só serve
       // para escrita, então pastas só-leitura não entram.
-      for (const grant of writable) args.push("--add-dir", grant.path);
+      for (const root of codexWritableRoots(input.cwd, writable.map((grant) => grant.path))) args.push("--add-dir", root);
       return finish();
     }
     case "gemini": {

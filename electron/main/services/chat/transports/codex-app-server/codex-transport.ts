@@ -78,7 +78,7 @@ export class CodexAppServerTransport implements ChatTransport {
   constructor(private readonly options: TransportStartOptions, private readonly deps: CodexTransportDeps = {}) {
     this.agent = options.agent;
     this.model = options.model;
-    this.policy = codexPolicy(options.folderAccess, autoApprove(options));
+    this.policy = codexPolicy(options.folderAccess, autoApprove(options), options.cwd);
   }
 
   get busy(): boolean {
@@ -172,8 +172,11 @@ export class CodexAppServerTransport implements ChatTransport {
   /** `config` do thread: MCP do Codebrain e dos externos, no formato do config.toml. */
   private threadConfig(): Record<string, unknown> | undefined {
     const servers = this.options.mcpServers?.filter(server => server.transport !== "sse") ?? [];
-    if (!servers.length) return undefined;
     const config: Record<string, unknown> = {};
+    const { writableRoots } = this.policy.sandboxPolicy;
+    if (Array.isArray(writableRoots) && writableRoots.length) {
+      config["sandbox_workspace_write.writable_roots"] = writableRoots;
+    }
     for (const server of servers) {
       const key = `mcp_servers.${server.name}`;
       if (server.url) {
@@ -182,7 +185,7 @@ export class CodexAppServerTransport implements ChatTransport {
         config[key] = { command: server.command, args: server.args ?? [], ...(server.env && Object.keys(server.env).length ? { env: server.env } : {}) };
       }
     }
-    return config;
+    return Object.keys(config).length ? config : undefined;
   }
 
   private threadParams(): Record<string, unknown> {

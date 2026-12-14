@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CodexAppServerTransport } from "./codex-transport";
 import { codexApproval, codexCommandText, codexNotificationEvents, codexPolicy } from "./codex-events";
 import { ReplayProcess, loadFixture } from "../__fixtures__/replay";
@@ -6,6 +9,29 @@ import type { TransportEvent, TransportStartOptions } from "../types";
 
 const CWD = "C:\\sandbox\\projeto-teste";
 const SIGNED_IN = { "account/read": { account: { type: "apiKey" }, requiresOpenaiAuth: false } };
+
+it("grants Git metadata writes only for repositories in writable folders", () => {
+  const workspace = mkdtempSync(join(tmpdir(), "cb-git-roots-"));
+  try {
+    const repository = join(workspace, "repo");
+    const linked = join(workspace, "linked");
+    const readOnly = join(workspace, "read-only");
+    mkdirSync(join(repository, ".git"), { recursive: true });
+    mkdirSync(linked);
+    writeFileSync(join(linked, ".git"), `gitdir: ${join(repository, ".git")}`);
+    mkdirSync(join(readOnly, ".git"), { recursive: true });
+    expect(codexPolicy({
+      mode: "workspace-plus",
+      folders: [{ path: readOnly, access: "read" }, { path: linked, access: "write" }],
+    }, false, repository).sandboxPolicy).toMatchObject({
+      type: "workspaceWrite",
+      writableRoots: [linked, join(repository, ".git")],
+      networkAccess: false,
+    });
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+  }
+});
 
 function setup(fixture: string | ReturnType<typeof loadFixture>, options: Partial<TransportStartOptions> = {}, fallback: Record<string, unknown> = SIGNED_IN) {
   const rows = typeof fixture === "string" ? loadFixture(fixture) : fixture;
@@ -182,6 +208,7 @@ describe("codex app-server: transporte com tráfego real", () => {
     const start = proc.sent.find((msg) => msg.method === "thread/start")!.params;
     expect(start).toMatchObject({ model: "gpt-5.5", developerInstructions: "Você é o agente Backend.", sandbox: "workspace-write" });
     expect(start.config).toEqual({
+      "sandbox_workspace_write.writable_roots": ["D:\\out"],
       "mcp_servers.codebrain": { url: "http://127.0.0.1:61203/mcp", default_tools_approval_mode: "approve" },
       "mcp_servers.tool": { command: "tool.exe", args: ["--stdio"] },
     });
