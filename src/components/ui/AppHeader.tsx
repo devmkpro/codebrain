@@ -2,12 +2,11 @@ import React from 'react';
 import { nanoid } from 'nanoid';
 import {
   X, Plus, Settings, Activity, FolderOpen, Save, RotateCcw,
-  ListTodo, Terminal, Globe, Users, Zap, Map as MapIcon, FileText,
+  Terminal, Globe, Users, Zap, FileText,
   ChevronRight, ChevronDown, Home, Mic, MicOff, Volume2,
-  Shield, Lock, Unlock, Cpu, MoreHorizontal, FolderTree, ArrowLeft, Database, History,
+  Shield, Lock, Unlock, Cpu, MoreHorizontal, FolderTree, ArrowLeft, History,
   Bell, Search, Download, FileJson, UserCircle2,
-  GitPullRequest, SlidersHorizontal, Smartphone,
-  Clock, UtensilsCrossed,
+  GitPullRequest, SlidersHorizontal,
 } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { Logo } from '../auth/Logo';
@@ -18,19 +17,14 @@ import { usePanesStore } from '../../stores/panes-store';
 import { useAuthStore } from '../../stores/auth-store';
 import { useProvidersStore } from '../../stores/providers-store';
 import {
-  useTasksStore,
   tabLabel,
   outputModeForInteractionMode,
   normalizedVoiceMode,
 } from '../../stores/tasks-store';
-import { useMemoryStore } from '../../stores/memory-store';
 import { useSessionHistoryStore } from '../../stores/session-history-store';
 import { useVoiceStore } from '../../stores/voice-store';
 import { useBrowserStore } from '../../stores/browser-store';
 import { useTerminalSettings } from '../../stores/terminal-settings-store';
-import { useRecipeStore } from '../../stores/recipe-store';
-import { useCronStore } from '../../stores/cron-store';
-import { useRemoteBridgeStore } from '../../stores/remote-bridge-store';
 import { ProvidersModal } from '../providers/ProvidersModal';
 import { MissionsMenu } from './MissionsMenu';
 import { NotificationsBell } from './NotificationsPanel';
@@ -63,13 +57,8 @@ function useModals() {
       providersStep: state.providersStep,
       showSquad: state.showSquad,
       setShowSquad: state.setShowSquad,
-      showSquadWizard: state.showSquadWizard,
-      setShowSquadWizard: state.setShowSquadWizard,
-      squadWizardPreset: state.squadWizardPreset,
       showPerfHUD: state.showPerfHUD,
       setShowPerfHUD: state.setShowPerfHUD,
-      showLibreWizard: state.showLibreWizard,
-      setShowLibreWizard: state.setShowLibreWizard,
     })),
   );
 }
@@ -289,11 +278,6 @@ function HomeHeader() {
   const authEmail = useAuthStore(s => s.email);
   const activeWorkspace = tabs[(useNavStore(s => s.activeTabIndex))]?.workspacePath as string | undefined;
 
-  const recipesVisible = useRecipeStore(s => s.visible);
-  const toggleRecipes = useRecipeStore(s => s.toggle);
-  const cronVisible = useCronStore(s => s.visible);
-  const toggleCron = useCronStore(s => s.toggle);
-
   const m = useModals();
   const [showAccount, setShowAccount] = React.useState(false);
   const [preferredAgent, setPreferredAgent] = React.useState<string | null>(() => {
@@ -375,57 +359,13 @@ function HomeHeader() {
           {/* Notification bell */}
           <NotificationsBell />
 
-          {/* Remote Playback (mobile control) */}
-          <button
-            onClick={() => useRemoteBridgeStore.getState().toggle()}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-indigo-700/30 text-indigo-500/70 text-[10px] font-bold uppercase tracking-widest hover:text-indigo-300 hover:border-indigo-500/50 hover:bg-indigo-500/10 transition-all cursor-pointer"
-            title="Remote Playback — controle via celular"
-          >
-            <Smartphone size={11} />
-            Remote
-          </button>
-
-          {/* Recipes (harness) */}
-          <button
-            onClick={toggleRecipes}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer ${
-              recipesVisible
-                ? 'border-amber-500/30 text-amber-400 bg-amber-500/10'
-                : 'border-indigo-700/30 text-indigo-500/70 hover:text-indigo-300 hover:border-indigo-500/50 hover:bg-indigo-500/10'
-            }`}
-            title="Recipes — what can I build?"
-          >
-            <UtensilsCrossed size={11} />
-            Recipes
-          </button>
-
-          {/* Cron (scheduled jobs) */}
-          <button
-            onClick={toggleCron}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all cursor-pointer ${
-              cronVisible
-                ? 'border-cyan-500/30 text-cyan-400 bg-cyan-500/10'
-                : 'border-indigo-700/30 text-indigo-500/70 hover:text-indigo-300 hover:border-indigo-500/50 hover:bg-indigo-500/10'
-            }`}
-            title="Cron — scheduled autonomous tasks"
-          >
-            <Clock size={11} />
-            Cron
-          </button>
-
-          {/* Providers (shared) */}
           <ProvidersButton onClick={() => m.openProviders('list')} />
 
           {/* Preferred Agent dropdown (shared) */}
           <PreferredAgentDropdown />
 
           {/* Squad (shared) */}
-          <SquadButton onClick={() => m.setShowSquadWizard(true)} />
-
-          {/* Libre Mode */}
-          <button onClick={() => m.setShowLibreWizard(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-violet-700/30 text-violet-500/70 text-[10px] font-bold uppercase tracking-widest hover:text-violet-300 hover:border-violet-500/50 hover:bg-violet-500/10 transition-all cursor-pointer"
-          ><Zap size={11} /> Libre</button>
+          <SquadButton onClick={() => m.setShowSquad(true)} />
 
           {/* Back to workspace */}
           {tabs.length > 0 && (
@@ -551,7 +491,6 @@ function FilesNavBar({ workspacePath }: { workspacePath: string }) {
   );
 }
 
-
 // ─── Model pricing — loaded dynamically from cost-tracker.js via IPC ─────────
 function modelPricingLabel(model: string, dynamicPrices?: Record<string, { i: number; o: number }>, costPrices?: Record<string, { input: number; output: number }>): string | null {
   const lower = model.toLowerCase();
@@ -634,7 +573,6 @@ function PaneMenu({
     if (pid in collapsedProviders) return collapsedProviders[pid];
     return providers.length >= 2;
   };
-
 
   React.useEffect(() => {
     if (!activeWorkspace) return;
@@ -1156,25 +1094,8 @@ function WorkspaceHeader() {
   const providers = useProvidersStore(s => s.providers) as any[];
   const loadProviders = useProvidersStore(s => s.load);
 
-  const tasksVisible = useTasksStore(s => s.visible);
-  const tasksCount = useTasksStore(s => s.list.length);
-  const toggleTasks = useTasksStore(s => s.toggle);
-
-  const memoryVisible = useMemoryStore(s => s.visible);
-  const toggleMemory = useMemoryStore(s => s.toggle);
-
-
   const historyVisible = useSessionHistoryStore(s => s.visible);
   const toggleHistory = useSessionHistoryStore(s => s.toggle);
-
-  const recipesVisible = useRecipeStore(s => s.visible);
-  const toggleRecipes = useRecipeStore(s => s.toggle);
-
-  const cronVisible = useCronStore(s => s.visible);
-  const toggleCron = useCronStore(s => s.toggle);
-
-  const remoteVisible = useRemoteBridgeStore(s => s.visible);
-  const toggleRemote = useRemoteBridgeStore(s => s.toggle);
 
   const appZoom = useTerminalSettings(s => s.appZoom);
   const increaseAppZoom = useTerminalSettings(s => s.increaseAppZoom);
@@ -1199,7 +1120,6 @@ function WorkspaceHeader() {
 
   const activeTab = !onHome ? tabs[activeTabIndex] : undefined;
   const activeWorkspace = activeTab?.workspacePath as string | undefined;
-  const isMapView = activeTab?.view?.kind === 'map';
   const isFilesView = activeTab?.view?.kind === 'files';
 
   // ── Effects ──────────────────────────────────────────────────────────────
@@ -1387,31 +1307,11 @@ function WorkspaceHeader() {
           </div>
           <VDiv />
 
-          {/* Tasks */}
-          <IconBtn icon={<ListTodo size={15} strokeWidth={1.5} />} label="Tasks" onClick={toggleTasks} active={tasksVisible} badge={tasksCount} />
-
-          {/* Memory */}
-          <IconBtn icon={<Database size={15} strokeWidth={1.5} />} label="Memory" onClick={toggleMemory} active={memoryVisible} />
-
           {/* Usage */}
           {/* History */}
           <IconBtn icon={<History size={15} strokeWidth={1.5} />} label="History" onClick={toggleHistory} active={historyVisible} />
 
-          {/* Recipes (harness) */}
-          <IconBtn icon={<UtensilsCrossed size={15} strokeWidth={1.5} />} label="Recipes" onClick={toggleRecipes} active={recipesVisible} />
-
-          {/* Cron (scheduled jobs) */}
-          <IconBtn icon={<Clock size={15} strokeWidth={1.5} />} label="Cron Jobs" onClick={toggleCron} active={cronVisible} />
-
-          {/* Remote Playback (mobile control) */}
-          <IconBtn icon={<Smartphone size={15} strokeWidth={1.5} />} label="Remote" onClick={toggleRemote} active={remoteVisible} />
-
           <VDiv />
-
-          {/* Session Map */}
-          {activeWorkspace && (
-            <IconBtn icon={<MapIcon size={15} strokeWidth={1.5} />} label="Session Map" onClick={() => navigateInActiveTab(isMapView ? { kind: 'workspace' } : { kind: 'map' })} active={isMapView} />
-          )}
 
           {/* Files */}
           {activeWorkspace && (
@@ -1446,22 +1346,8 @@ function WorkspaceHeader() {
           <VDiv />
           <GlobalActionsMenu
             onProviders={() => m.openProviders('list')}
-            onSquad={() => m.setShowSquadWizard(true)}
+            onSquad={() => m.setShowSquad(true)}
           />
-
-          {/* Libre Mode */}
-          {activeWorkspace && (
-            <>
-              <VDiv />
-              <button
-                onClick={() => m.setShowLibreWizard(true)}
-                className="px-3 flex items-center gap-1.5 font-mono text-[10px] font-bold tracking-widest focus:outline-none transition-all border-l border-white/[0.06] cursor-pointer text-violet-500/60 hover:text-violet-300 hover:bg-violet-500/[0.06]"
-                title="Libre Mode — spawn N panes across providers"
-              >
-                <Zap size={12} strokeWidth={2.5} /> LIBRE
-              </button>
-            </>
-          )}
 
           {/* + PANE */}
           {activeWorkspace && (

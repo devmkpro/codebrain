@@ -2,19 +2,16 @@
 /* Origem: packages/ui/src/features/agents/AgentTemplateInstallDialog.tsx e
    AgentTemplateSections.tsx, reescritos em React para um time de agentes. */
 import React from "react";
-import { AlertTriangle, ChevronRight, Folder, Pencil, X } from "lucide-react";
+import { AlertTriangle, ChevronRight, Folder, X } from "lucide-react";
 import { AgentAvatar } from "../../components/ui/ob/AgentAvatar";
 import { Badge } from "../../components/ui/ob/Badge";
 import { useModalsStore } from "../../stores/modals-store";
 import { useText } from "../i18n";
 import { pendingSquad, planSquadInstall, type SquadModelOverride } from "../install";
-import { recordToDraft, type CustomSquadDraft } from "../custom";
 import { useActiveProject, useSquadInstaller } from "../use-squad-installer";
 import { usableProviders, type SquadProvider } from "../views";
 import type { SquadAgentView, SquadView } from "../types";
 import { folderSummary, ModelSelect, modelOptionValue, parseModelOption, pathBase, SquadAvatarStack, useDialogFocus } from "./parts";
-import { useSquadUi } from "./squad-ui-store";
-import { useSquadsStore } from "../../stores/squads-store";
 
 export interface SquadInstallDialogProps {
   squad: SquadView | null;
@@ -120,8 +117,6 @@ export function SquadInstallDialog({ squad, onClose }: SquadInstallDialogProps) 
   const ref = React.useRef<HTMLElement | null>(null);
   const { workspace, openProject } = useActiveProject();
   const { install, installing, providers } = useSquadInstaller();
-  const openBuilder = useSquadUi((state) => state.openBuilder);
-  const savedSquads = useSquadsStore((state) => state.squads);
   const [choices, setChoices] = React.useState<Record<string, string>>({});
   const [error, setError] = React.useState<string | null>(null);
   const [folderName, setFolderName] = React.useState(squad?.name ?? "");
@@ -135,12 +130,23 @@ export function SquadInstallDialog({ squad, onClose }: SquadInstallDialogProps) 
     setFolderName(squad?.name ?? "");
   }, [squad?.id]);
 
+  const modelChoices = React.useMemo(() => {
+    const defaults: Record<string, string> = {};
+    for (const agent of squad?.agents ?? []) {
+      const preferred = agent.preferredModel;
+      if (preferred && providers.some(({ id, models }) => id === preferred.providerId && models?.includes(preferred.model))) {
+        defaults[agent.id] = modelOptionValue(preferred.providerId, preferred.model);
+      }
+    }
+    return { ...defaults, ...choices };
+  }, [squad, providers, choices]);
+
   const overrides = React.useMemo(() => {
-    const entries = Object.entries(choices)
+    const entries = Object.entries(modelChoices)
       .map(([agentId, value]) => [agentId, parseModelOption(value)] as const)
       .filter((entry): entry is readonly [string, SquadModelOverride] => entry[1] !== null);
     return Object.fromEntries(entries) as Record<string, SquadModelOverride>;
-  }, [choices]);
+  }, [modelChoices]);
 
   const plan = React.useMemo(
     () => (squad ? planSquadInstall({ squad, workspace: workspace ?? "", providers, overrides }, () => "plan") : null),
@@ -167,33 +173,6 @@ export function SquadInstallDialog({ squad, onClose }: SquadInstallDialogProps) 
     } catch (cause) {
       setError(`${t("squads.install.failed")} ${cause instanceof Error ? cause.message : String(cause)}`);
     }
-  };
-
-  const customize = () => {
-    const record = squad.custom ? savedSquads.find((item) => item.id === squad.id) : undefined;
-    const draft: CustomSquadDraft = record
-      ? recordToDraft(record)
-      : {
-          id: `custom-${Date.now().toString(36)}`,
-          name: squad.name,
-          description: squad.tagline,
-          createdAt: Date.now(),
-          members: squad.agents.map((agent) => ({
-            id: agent.id,
-            name: agent.name,
-            title: agent.title,
-            instructions: agent.instructions,
-            runtimeRole: agent.runtimeRole,
-            tier: agent.tier,
-            lead: Boolean(agent.lead),
-            avatarSeed: agent.avatarSeed,
-            skills: [...agent.skills],
-            folders: { ...agent.folders },
-            talksTo: [...agent.talksTo],
-            ...(overrides[agent.id] ? { model: overrides[agent.id] } : {}),
-          })),
-        };
-    openBuilder(draft);
   };
 
   return (
@@ -274,7 +253,7 @@ export function SquadInstallDialog({ squad, onClose }: SquadInstallDialogProps) 
                     squad={squad}
                     agent={agent}
                     providers={providers}
-                    value={choices[agent.id] ?? ""}
+                    value={modelChoices[agent.id] ?? ""}
                     autoLabel={t("squads.install.modelAuto", { name: planned ? cliName(providers, planned.providerId, planned.model) : "" })}
                     onModel={(value) => setChoices((current) => ({ ...current, [agent.id]: value }))}
                   />
@@ -309,10 +288,6 @@ export function SquadInstallDialog({ squad, onClose }: SquadInstallDialogProps) 
           )}
         </div>
         <footer className="agent-template-actions">
-          <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-default agent-template-copy" disabled={busy} onClick={customize}>
-            <Pencil aria-hidden="true" />
-            {t("squads.install.edit")}
-          </button>
           <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-default" disabled={busy} onClick={onClose}>
             {t("squads.install.cancel")}
           </button>

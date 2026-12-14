@@ -446,14 +446,6 @@
   background: var(--openbot-bg-sidebar);
 }
 
-.cb-shell-main > .cb-global-scrim {
-  position: absolute;
-  z-index: 14;
-  inset: 0;
-  background: rgb(0 0 0 / 0.38);
-}
-
-/* Painel global acima do scrim e de qualquer camada. */
 .cb-shell-main > :is(.settings-panel, .cb-side-panel) {
   z-index: 16;
 }

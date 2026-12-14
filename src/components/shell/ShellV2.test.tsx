@@ -13,19 +13,11 @@ const stub = vi.hoisted(() => (name: string) => () => React.createElement("div",
 vi.mock("../terminal/TerminalPane", () => ({
   TerminalPane: ({ pane }: { pane: { id: string } }) => <div data-testid={`terminal-${pane.id}`} />,
 }));
-vi.mock("../workspace/WorkspaceView", () => ({
-  WorkspaceView: ({ workspacePath }: { workspacePath: string }) => {
-    return <div data-testid={`view-${workspacePath}`} />;
-  },
-}));
 vi.mock("../../views/usage/UsagePage", () => ({ UsagePage: stub("dashboard") }));
 vi.mock("../../views/home/SettingsPage", () => ({ SettingsPage: stub("settings") }));
-vi.mock("../../views/home/CentralPage", () => ({ CentralPage: stub("central") }));
 vi.mock("../clarify/ClarifyPrompt", () => ({ ClarifyPrompt: stub("clarify") }));
 vi.mock("../panes/PaneLauncher", () => ({ PaneLauncher: stub("launcher") }));
 vi.mock("../palette/CommandPalette", () => ({ CommandPalette: stub("palette") }));
-vi.mock("../recipe/RecipeSuggestionPanel", () => ({ default: stub("recipes") }));
-vi.mock("../remote/RemotePlaybackPanel", () => ({ RemotePlaybackPanel: stub("remote") }));
 vi.mock("../session/SessionHistoryPanel", () => ({ SessionHistoryPanel: stub("sessions") }));
 // Tarefas, Rotinas, Memória, Skills, Findings e Spec moram em src/pages (FAZ TUDO 2).
 vi.mock("../../pages", () => ({ PageRoutes: stub("page-routes"), PagesHost: stub("pages-host") }));
@@ -51,7 +43,6 @@ describe("ShellV2", () => {
     render(<ShellV2 appVersion={null} />);
     act(() => navigate("/central", { query: { s: "diario" } }));
     expect(getLocation().path).toBe("/");
-    expect(screen.queryByTestId("central")).toBeNull();
   });
   it("abre projetos na barra lateral em vez da página legada", () => {
     render(<ShellV2 appVersion={null} />);
@@ -99,7 +90,7 @@ describe("ShellV2", () => {
     expect(container.querySelector(".cb-first-run .first-agent-setup-panel")).toBeTruthy();
     expect(screen.getByTestId("squad-gallery")).toBeTruthy();
     expect(screen.queryByText(/timeline ·/)).toBeNull();
-    for (const id of ["pages-host", "remote", "recipes", "sessions", "palette", "clarify", "launcher", "modals"]) {
+    for (const id of ["pages-host", "sessions", "palette", "clarify", "launcher", "modals"]) {
       expect(screen.getByTestId(id)).toBeTruthy();
     }
   });

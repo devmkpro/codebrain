@@ -305,15 +305,15 @@ export function MissionWizard({ open, onClose, workspacePath, initialMode = 'liv
 
           {step === 'config' && mode === 'squad' && (
             <div className="cbc-state" style={{ padding: 0 }}>
-              <p className="cbc-state-line"><span className="cbc-prompt" aria-hidden>❯</span> <span>Times saem do montador de squads</span></p>
-              <p className="cbc-state-text">Escolha ou crie o time por lá. Ele abre os terminais e associa o trabalho a esta área.</p>
+              <p className="cbc-state-line"><span className="cbc-prompt" aria-hidden>❯</span> <span>Escolha um time no catálogo de Squads</span></p>
+              <p className="cbc-state-text">Instale um time para abrir os terminais dos agentes.</p>
               <button
                 type="button"
                 className="cbc-btn"
                 data-tone="accent"
-                onClick={() => { onClose(); useModalsStore.getState().setShowSquadWizard(true); }}
+                onClick={() => { onClose(); useModalsStore.getState().setShowSquad(true); }}
               >
-                abrir o montador de squads
+                Abrir Squads
               </button>
             </div>
           )}

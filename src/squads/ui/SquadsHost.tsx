@@ -7,7 +7,6 @@ import { PageHeader } from "../../views/layout/PageHeader";
 import { findSquadDefinition } from "../catalog";
 import { useText } from "../i18n";
 import { viewOf } from "../views";
-import { SquadBuilderDialog } from "./SquadBuilderDialog";
 import { SquadLibrary } from "./SquadGallery";
 import { SquadInstallDialog } from "./SquadInstallDialog";
 import { useSquadUi } from "./squad-ui-store";
@@ -15,52 +14,34 @@ import { useSquadUi } from "./squad-ui-store";
 /** Abre a página Squads (rota /squads), como os outros destinos da rail. */
 export function openSquadsPage(): void {
   closeExclusivePanels();
-  (useNavStore.getState() as any).goHome?.();
+  useNavStore.getState().goHome();
   navigate("/squads");
 }
 
-/* Ponte com o modals-store: quem ainda chama `setShowSquad`,
-   `setShowSquadWizard`, `openSquadWizardWithPreset` ou `setShowLibreWizard`
-   (palette, Missões, grade de terminais) cai nas telas novas. As telas
-   antigas (SquadModal, SquadWizard, LibreWizard) foram removidas. */
-function useLegacySquadRedirect(): void {
+function useSquadShortcuts(): void {
   const text = useText();
-  const showSquad = useModalsStore((state: any) => state.showSquad) as boolean;
-  const showWizard = useModalsStore((state: any) => state.showSquadWizard) as boolean;
-  const preset = useModalsStore((state: any) => state.squadWizardPreset) as unknown;
-  const showLibre = useModalsStore((state: any) => state.showLibreWizard) as boolean;
+  const showSquad = useModalsStore((state) => state.showSquad);
+  const showWizard = useModalsStore((state) => state.showSquadWizard);
+  const preset = useModalsStore((state) => state.squadWizardPreset);
   React.useEffect(() => {
-    const modals = useModalsStore.getState() as any;
+    const modals = useModalsStore.getState();
     if (showSquad) {
       modals.setShowSquad(false);
       openSquadsPage();
     }
     if (showWizard) {
-      modals.setShowSquadWizard(false);
+      modals.closeSquadWizard();
       const fullstack = findSquadDefinition("fullstack");
       if (preset && fullstack) useSquadUi.getState().openInstall(viewOf(fullstack, text));
-      else useSquadUi.getState().openBuilder();
     }
-    if (showLibre) {
-      modals.setShowLibreWizard(false);
-      useSquadUi.getState().openBuilder();
-    }
-  }, [showSquad, showWizard, preset, showLibre, text]);
+  }, [showSquad, showWizard, preset, text]);
 }
 
-/** Monte uma vez no shell: desenha o diálogo de instalação e o assistente. */
 export function SquadDialogsHost() {
-  useLegacySquadRedirect();
+  useSquadShortcuts();
   const install = useSquadUi((state) => state.install);
-  const builder = useSquadUi((state) => state.builder);
   const closeInstall = useSquadUi((state) => state.closeInstall);
-  const closeBuilder = useSquadUi((state) => state.closeBuilder);
-  return (
-    <>
-      {install && <SquadInstallDialog squad={install} onClose={closeInstall} />}
-      {builder && <SquadBuilderDialog initial={builder} onClose={closeBuilder} />}
-    </>
-  );
+  return install && <SquadInstallDialog squad={install} onClose={closeInstall} />;
 }
 
 /** Página Squads (rota /squads), no padrão PageHeader + Marketplace. */

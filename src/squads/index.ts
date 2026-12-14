@@ -2,12 +2,11 @@
 
    Para a tela inicial vazia: <SquadGallery onSeeAll={…} />.
    Para o shell: <SquadDialogsHost /> uma vez, e a rota /squads com <SquadsPage />.
-   Para abrir de qualquer lugar: useSquadUi.getState().openInstall(squad) ou openBuilder(). */
+   Para abrir de qualquer lugar: useSquadUi.getState().openInstall(squad). */
 
 export { SquadGallery, SquadLibrary, type SquadGalleryProps } from "./ui/SquadGallery";
 export { SquadDialogsHost, SquadsPage } from "./ui/SquadsHost";
 export { SquadInstallDialog } from "./ui/SquadInstallDialog";
-export { SquadBuilderDialog } from "./ui/SquadBuilderDialog";
 export { useSquadUi } from "./ui/squad-ui-store";
 export { SQUAD_CATALOG, findSquadDefinition } from "./catalog";
 export { catalogViews } from "./views";

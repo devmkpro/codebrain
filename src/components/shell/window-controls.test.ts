@@ -28,11 +28,10 @@ describe("área dos botões da janela", () => {
     expect(css).toMatch(/\.cb-shell-main > :not\(\.cb-shell-layer\) \{\s*top: var\(--cb-window-controls-height\)/);
   });
 
-  it("painéis laterais da área principal têm fundo opaco, acima do scrim", () => {
+  it("painéis laterais da área principal têm fundo opaco e ficam acima do conteúdo", () => {
     const shellCss = fs.readFileSync(path.join(SRC, "components/shell/openbot-shell.css"), "utf8");
     // O window.css do OpenBot deixa o painel transparente no modo vidro; o shell vence com fundo sólido.
     expect(shellCss).toMatch(/\.app-window > \.app-frame-edge \.cb-shell-main :is\(\.settings-panel, \.browser-panel, \.cb-side-panel\) \{\s*background: var\(--openbot-bg-sidebar\)/);
-    expect(shellCss).toMatch(/\.cb-shell-main > \.cb-global-scrim \{[^}]*z-index: 14/);
     expect(shellCss).toMatch(/\.cb-shell-main > :is\(\.settings-panel, \.cb-side-panel\) \{\s*z-index: 16/);
   });
 

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { catalogViews } from "./views";
 import { textApi } from "./i18n";
 import { installSquad, isInstalled, planSquadInstall, recordInstall, rosterContext, toFolderPolicy, type SquadSpawnConfig } from "./install";
-import { blankMember, draftToRecord, draftToView, recordToDraft, validateDraft } from "./custom";
+import { draftToView, recordToDraft } from "./custom";
 
 const providers = [
   { id: "claude-oauth", host: "claude", type: "oauth", models: ["claude-opus-4-8", "claude-sonnet-4-6"] },
@@ -218,29 +218,7 @@ describe("registro de instalação", () => {
   });
 });
 
-describe("squad personalizado", () => {
-  it("valida nome, membros e nomes repetidos", () => {
-    const base = { id: "c1", name: "", description: "", members: [], createdAt: 1 };
-    expect(validateDraft(base)?.key).toBe("squads.builder.error.name");
-    expect(validateDraft({ ...base, name: "X" })?.key).toBe("squads.builder.error.agents");
-    const a = blankMember("Ana", []);
-    const b = { ...blankMember("ana", [a.id]) };
-    expect(validateDraft({ ...base, name: "X", members: [a, b] })).toEqual({ key: "squads.builder.error.duplicate", name: "ana" });
-    expect(validateDraft({ ...base, name: "X", members: [a] })).toBeNull();
-  });
-
-  it("ida e volta pelo squads.json, com um só líder e todos ligados", () => {
-    const a = blankMember("Ana", []);
-    const b = blankMember("Bia", [a.id]);
-    const record = draftToRecord({ id: "c1", name: " Time ", description: "", members: [a, b], createdAt: 1 });
-    expect(record.name).toBe("Time");
-    expect(record.members.filter((member) => member.lead)).toHaveLength(1);
-    expect(record.members[0]!.talksTo).toEqual([b.id]);
-    const view = draftToView(recordToDraft(record), textApi("pt-BR"));
-    expect(view.custom).toBe(true);
-    expect(view.agents.map((agent) => agent.name)).toEqual(["Ana", "Bia"]);
-  });
-
+describe("squads salvos", () => {
   it("lê o formato antigo do SquadModal", () => {
     const draft = recordToDraft({
       id: "old",
@@ -253,6 +231,8 @@ describe("squad personalizado", () => {
       ["Orquestrador", true, "orchestrator"],
       ["Back", false, "worker"],
     ]);
-    expect(draft.members[1]!.model).toEqual({ providerId: "codex-oauth", model: "gpt-5.6-terra" });
+    const view = draftToView(draft, textApi("pt-BR"));
+    expect(view.custom).toBe(true);
+    expect(view.agents[1]!.preferredModel).toEqual({ providerId: "codex-oauth", model: "gpt-5.6-terra" });
   });
 });

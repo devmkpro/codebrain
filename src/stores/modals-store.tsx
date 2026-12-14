@@ -7,7 +7,7 @@ import { create } from "zustand";
    Antes, este estado vivia em `useState` dentro de `useModals()`, no
    AppHeader. Dois problemas:
 
-   1. **Inalcançável de fora.** Providers, Squad e Libre só
+   1. **Inalcançável de fora.** Providers e Squad só
       podiam ser abertos por um clique no header. O command palette, um
       atalho de teclado ou uma ação vinda do MCP não tinham como chegar lá —
       o estado estava preso no componente.
@@ -42,17 +42,15 @@ interface ModalsState {
   showSquadWizard: boolean;
   squadWizardPreset: SquadWizardPreset | null;
   showPerfHUD: boolean;
-  showLibreWizard: boolean;
 
   openProviders: (step?: ProvidersStep) => void;
   closeProviders: () => void;
   setShowSquad: (value: boolean) => void;
-  setShowSquadWizard: (value: boolean) => void;
+  closeSquadWizard: () => void;
   /** Opens the wizard pre-filled; clearing the flag also clears the preset. */
   openSquadWizardWithPreset: (preset: SquadWizardPreset) => void;
   setShowPerfHUD: (value: boolean) => void;
   togglePerfHUD: () => void;
-  setShowLibreWizard: (value: boolean) => void;
   /** Fecha tudo — usado pelo Esc global e ao trocar de workspace. */
   closeAll: () => void;
 }
@@ -64,17 +62,14 @@ export const useModalsStore = create<ModalsState>((set) => ({
   showSquadWizard: false,
   squadWizardPreset: null,
   showPerfHUD: false,
-  showLibreWizard: false,
 
   openProviders: (step = "list") => set({ showProviders: true, providersStep: step }),
   closeProviders: () => set({ showProviders: false, providersStep: "list" }),
   setShowSquad: (value) => set({ showSquad: value }),
-  setShowSquadWizard: (value) =>
-    set(value ? { showSquadWizard: true } : { showSquadWizard: false, squadWizardPreset: null }),
+  closeSquadWizard: () => set({ showSquadWizard: false, squadWizardPreset: null }),
   openSquadWizardWithPreset: (preset) => set({ showSquadWizard: true, squadWizardPreset: preset }),
   setShowPerfHUD: (value) => set({ showPerfHUD: value }),
   togglePerfHUD: () => set((state) => ({ showPerfHUD: !state.showPerfHUD })),
-  setShowLibreWizard: (value) => set({ showLibreWizard: value }),
 
   closeAll: () =>
     set({
@@ -83,7 +78,6 @@ export const useModalsStore = create<ModalsState>((set) => ({
       showSquad: false,
       showSquadWizard: false,
       squadWizardPreset: null,
-      showLibreWizard: false,
       // O Perf HUD é um overlay de diagnóstico, não um modal — sobrevive.
     }),
 }));
@@ -94,7 +88,6 @@ export function isAnyModalOpen(): boolean {
   return (
     state.showProviders ||
     state.showSquad ||
-    state.showSquadWizard ||
-    state.showLibreWizard
+    state.showSquadWizard
   );
 }

@@ -123,10 +123,6 @@
   padding: var(--openbot-space-3) var(--openbot-space-4);
 }
 
-.agent-template-copy {
-  margin-inline-end: auto;
-}
-
 .agent-template-detail-header {
   display: flex;
   align-items: center;

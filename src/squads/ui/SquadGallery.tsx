@@ -2,12 +2,11 @@
 /* Galeria e página no padrão de packages/ui/src/features/marketplace/MarketplaceAgents.tsx
    (cabeçalho, busca, "Seus …", vitrine em cartões e grupos por categoria). */
 import React from "react";
-import { ChevronRight, Plus, Search, Users } from "lucide-react";
+import { ChevronRight, Search, Users } from "lucide-react";
 import { useActiveProject } from "../use-squad-installer";
 import { useText } from "../i18n";
 import type { SquadCategory, SquadView } from "../types";
 import { SquadCard, useLivePaneIds, useSquadCatalog } from "./parts";
-import { useSquadUi } from "./squad-ui-store";
 
 export interface SquadGalleryProps {
   /** Quantos squads mostrar. Padrão: os seis prontos. */
@@ -70,7 +69,6 @@ export function SquadLibrary() {
   const { ready, custom } = useSquadCatalog();
   const { workspace } = useActiveProject();
   const live = useLivePaneIds();
-  const openBuilder = useSquadUi((state) => state.openBuilder);
   const [query, setQuery] = React.useState("");
   const mine = custom.filter((squad) => matches(squad, query));
   const found = ready.filter((squad) => matches(squad, query));
@@ -95,10 +93,6 @@ export function SquadLibrary() {
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
-            <button type="button" className="ui-button ui-button-variant-secondary ui-button-size-default" onClick={() => openBuilder()}>
-              <Plus aria-hidden="true" />
-              {t("squads.page.custom")}
-            </button>
           </div>
         </header>
         <div className="marketplace-stack">
@@ -109,9 +103,6 @@ export function SquadLibrary() {
               <div className="marketplace-empty-actions">
                 <button type="button" className="ui-button ui-button-variant-outline ui-button-size-sm" onClick={() => setQuery("")}>
                   {t("squads.common.retry")}
-                </button>
-                <button type="button" className="ui-button ui-button-variant-default ui-button-size-sm" onClick={() => openBuilder()}>
-                  {t("squads.page.custom")}
                 </button>
               </div>
             </div>

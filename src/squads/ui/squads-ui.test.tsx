@@ -5,6 +5,7 @@ import { useNavStore } from "../../stores/nav-store";
 import { usePanesStore } from "../../stores/panes-store";
 import { useProvidersStore } from "../../stores/providers-store";
 import { useSquadsStore } from "../../stores/squads-store";
+import type { CustomSquadRecord } from "../custom";
 import { setLocale } from "../i18n";
 import { SquadGallery } from "./SquadGallery";
 import { SquadDialogsHost, SquadsPage } from "./SquadsHost";
@@ -18,7 +19,6 @@ const providers = [
 ];
 
 let spawn: ReturnType<typeof vi.fn>;
-let saved: unknown[];
 
 beforeEach(() => {
   const store = new Map<string, string>();
@@ -29,20 +29,12 @@ beforeEach(() => {
     clear: () => store.clear(),
   });
   setLocale("pt-BR");
-  saved = [];
   spawn = vi.fn(async (config: { paneId: string }) => ({ ok: true, paneId: config.paneId }));
   (window as any).codeBrainApp = {
     pty: { spawn },
     agents: { create: vi.fn(async (input: { name: string }) => ({ ok: true, agent: { id: `agent-${input.name}` } })), update: vi.fn(async () => ({ ok: true })), attachPane: vi.fn(async () => ({ ok: true })), remove: vi.fn(async () => ({ ok: true })) },
     teams: { get: vi.fn(async () => ({})), mutate: vi.fn(async () => ({ ok: true })) },
-    squads: {
-      list: vi.fn(async () => saved),
-      save: vi.fn(async (squad: unknown) => {
-        saved = [...saved.filter((item: any) => item.id !== (squad as any).id), squad];
-        return { ok: true };
-      }),
-      delete: vi.fn(async () => ({ ok: true })),
-    },
+    squads: { list: vi.fn(async () => []) },
     workspaces: { recent: vi.fn(async () => []) },
     notify: vi.fn(),
   };
@@ -50,7 +42,7 @@ beforeEach(() => {
   useSquadsStore.setState({ squads: [], loaded: true });
   usePanesStore.setState({ panes: [] } as any);
   useNavStore.setState({ tabs: [{ id: "t1", workspacePath: "C:\\sandbox\\proj", view: { kind: "workspace" } }], activeTabIndex: 0 } as any);
-  useSquadUi.setState({ install: null, builder: null });
+  useSquadUi.setState({ install: null });
 });
 
 afterEach(() => {
@@ -160,48 +152,36 @@ describe("SquadGallery", () => {
   });
 });
 
-describe("Squad personalizado", () => {
-  it("instala o squad criado na pasta escolhida", async () => {
+describe("Squads salvos", () => {
+  it("instala um squad existente com o modelo salvo", async () => {
+    const savedSquad: CustomSquadRecord = {
+      id: "checkout",
+      name: "Time do checkout",
+      format: "codebrain-v2",
+      orchestrator: {},
+      agents: [],
+      members: [{
+        id: "lead",
+        name: "Ana",
+        title: "Coordenação",
+        instructions: "Coordene o trabalho.",
+        runtimeRole: "orchestrator",
+        tier: "plan",
+        lead: true,
+        avatarSeed: "checkout-ana",
+        skills: [],
+        folders: { mode: "workspace" },
+        talksTo: [],
+        model: { providerId: "codex-oauth", model: "gpt-5.6-terra" },
+      }],
+      createdAt: 1,
+    };
+    useSquadsStore.setState({ squads: [savedSquad] });
     render(<><SquadsPage /><SquadDialogsHost /></>);
-    fireEvent.click(screen.getByRole("button", { name: "Montar squad personalizado" }));
-    const dialog = await screen.findByRole("dialog", { name: "Squad personalizado" });
-    fireEvent.change(within(dialog).getByLabelText("Nome do squad"), { target: { value: "Squad novo" } });
-    const folder = within(dialog).getByLabelText("Nome da pasta do time") as HTMLInputElement;
-    expect(folder.value).toBe("Squad novo");
-    fireEvent.change(folder, { target: { value: "Equipe escolhida" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar agente" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Agente em branco/ }));
-    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: /Salvar e instalar/ })); });
+    fireEvent.click(screen.getByRole("button", { name: "Instalar Time do checkout" }));
+    const dialog = await screen.findByRole("dialog");
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Instalar squad" })); });
     await waitFor(() => expect(spawn).toHaveBeenCalledTimes(1));
-    expect((window as any).codeBrainApp.teams.mutate).toHaveBeenCalledWith(expect.objectContaining({ name: "Equipe escolhida" }));
-  });
-  it("monta a partir de papéis prontos, salva e aparece em Seus squads", async () => {
-    render(
-      <>
-        <SquadsPage />
-        <SquadDialogsHost />
-      </>,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Montar squad personalizado" }));
-    const dialog = await screen.findByRole("dialog", { name: "Squad personalizado" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Salvar squad" }));
-    expect(within(dialog).getByRole("alert").textContent).toBe("Dê um nome ao squad.");
-    fireEvent.change(within(dialog).getByLabelText("Nome do squad"), { target: { value: "Time do checkout" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar agente" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Orquestrador · Desenvolvimento full-stack/ }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar agente" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Agente em branco/ }));
-    await act(async () => {
-      fireEvent.click(within(dialog).getByRole("button", { name: "Salvar squad" }));
-    });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    const record = saved[0] as any;
-    expect(record).toMatchObject({ name: "Time do checkout", format: "codebrain-v2" });
-    expect(record.members.map((member: any) => [member.name, member.lead])).toEqual([
-      ["Orquestrador", true],
-      ["Agente 2", false],
-    ]);
-    act(() => useSquadsStore.setState({ squads: saved as any }));
-    expect(await screen.findByRole("heading", { name: "Seus squads 1" })).toBeTruthy();
+    expect(spawn).toHaveBeenCalledWith(expect.objectContaining({ model: "gpt-5.6-terra" }));
   });
 });

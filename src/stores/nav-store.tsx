@@ -13,10 +13,8 @@ interface NavigationState {
   tabs: NavigationTab[];
   activeTabIndex: number;
   onHome: boolean;
-  showRemotePlayback: boolean;
   readonly view: AppView;
   history: AppView[];
-  setShowRemotePlayback: (visible: boolean) => void;
   goHome: () => void;
   openWorkspace: (path: string) => void;
   closeTab: (index: number) => void;
@@ -55,15 +53,13 @@ export const useNavStore = create<NavigationState>()(persist((set, get) => ({
   tabs: [],
   activeTabIndex: 0,
   onHome: true,
-  showRemotePlayback: false,
   // Computed — recomputed after every set() via the getter pattern below
   get view() {
     const s = get();
     return deriveView(s);
   },
-  // Legacy compat — kept so Breadcrumb / WorkspaceView / etc. don't break
+  // Legacy compat — kept so Breadcrumb don't break
   history: [],
-  setShowRemotePlayback(v) { set({ showRemotePlayback: v }); },
   // ── Actions ────────────────────────────────────────────────────────────
   goHome() {
     set({

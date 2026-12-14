@@ -16,16 +16,12 @@ import { Maximize2, Minimize2, X } from "lucide-react";
 import { ClarifyPrompt } from "../clarify/ClarifyPrompt";
 import { PaneLauncher } from "../panes/PaneLauncher";
 import { CommandPalette } from "../palette/CommandPalette";
-import RecipeSuggestionPanel from "../recipe/RecipeSuggestionPanel";
-import { RemotePlaybackPanel } from "../remote/RemotePlaybackPanel";
 import { SessionHistoryPanel } from "../session/SessionHistoryPanel";
 import { TerminalPane } from "../terminal/TerminalPane";
 import { GlobalModalsHost } from "../ui/AppHeader";
 import { SquadDialogsHost, SquadsPage } from "../../squads";
 import { PageRoutes, PagesHost } from "../../pages";
-import { closeGlobalPanels, useShellNavigation } from "./shell-navigation";
-import { useRecipeStore } from "../../stores/recipe-store";
-import { useRemoteBridgeStore } from "../../stores/remote-bridge-store";
+import { useShellNavigation } from "./shell-navigation";
 import { useT } from "@/i18n";
 import { WorkspaceFrame, useNarrowWindow } from "./WorkspaceFrame";
 import { HOME_PAGES, WorkspacePageRail } from "./WorkspacePageRail";
@@ -34,9 +30,6 @@ import "./openbot-shell.css";
 
 function HomePages() {
   const { route, query } = useRouter();
-  React.useEffect(() => {
-    if (route === "/central") navigate("/", { replace: true });
-  }, [route]);
   return (
     <div className="cb-window-page">
       {route === "/settings" && <SettingsPage key={query.s ?? ""} />}
@@ -79,6 +72,9 @@ export function ShellV2({ appVersion }: Props) {
 function ShellLayout({ appVersion }: Props) {
   const t = useT();
   const { route } = useRouter();
+  React.useEffect(() => {
+    if (route === "/central") navigate("/", { replace: true });
+  }, [route]);
   const onHome = useNavStore((state: any) => state.onHome) as boolean;
   const newAgentOpen = useAgentsUi((state) => state.newAgentOpen);
   const newAgentTemplate = useAgentsUi((state) => state.newAgentTemplate);
@@ -97,9 +93,6 @@ function ShellLayout({ appVersion }: Props) {
   const setMaximized = useChatViewStore((state) => state.setMaximized);
   const states = useChatStates();
   const compact = useNarrowWindow();
-  const recipesOpen = useRecipeStore((state) => state.visible);
-  const remoteOpen = useRemoteBridgeStore((state) => state.visible);
-  const sidePanelOverPage = (recipesOpen || remoteOpen);
 
   const onPage = onHome && (HOME_PAGES as readonly string[]).includes(route);
   const workspace = !onHome ? tabs[activeTabIndex]?.workspacePath ?? null : null;
@@ -188,12 +181,6 @@ function ShellLayout({ appVersion }: Props) {
             </aside>
           )}
 
-          {/* Painéis globais. Tarefas, Rotinas (antigo Cron) e Memória viraram
-              páginas (src/pages); o PagesHost leva os pedidos antigos até elas
-              e desenha o painel Spec. */}
-          {sidePanelOverPage && <div className="side-panel-scrim cb-global-scrim" aria-hidden onClick={closeGlobalPanels} />}
-          <RemotePlaybackPanel />
-          <RecipeSuggestionPanel />
           <SessionHistoryPanel />
           <PagesHost />
         </main>

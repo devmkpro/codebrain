@@ -35,7 +35,7 @@ import { pathBasename } from "../panes/pane-identity";
 import { McpRouteStatus } from "./McpRouteStatus";
 import { RailUsage } from "./RailUsage";
 import { openProjectFolder, sameWorkspace } from "./WorkspaceSidebar";
-import { closeExclusivePanels, toggleShellPanel, useShellPanels } from "./use-shell-panels";
+import { closeExclusivePanels, useShellPanels } from "./use-shell-panels";
 import { navigateHome } from "./shell-navigation";
 import { useAgentsUi } from "../agents/use-agents";
 
@@ -43,7 +43,7 @@ import { useAgentsUi } from "../agents/use-agents";
    Agentes, Terminais, Tarefas, Uso, Biblioteca e "Mais"; embaixo, MCP e
    Configurações. Cada botão abre uma página ou um painel que já existia. */
 
-export const HOME_PAGES = ["/settings", "/central", "/uso", "/squads", "/memoria", "/tarefas", "/rotinas", "/skills", "/findings", "/acessos"] as const;
+export const HOME_PAGES = ["/settings", "/uso", "/squads", "/memoria", "/tarefas", "/rotinas", "/skills", "/findings", "/acessos"] as const;
 
 function goPage(path: string, query?: Record<string, string>) {
   closeExclusivePanels();
@@ -174,8 +174,6 @@ export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }
   const agentsCurrent = !onPage && !panels.any;
 
   // `checked` só nos itens abertos: undefined não desenha a marca vazia.
-  // Recipes e Remote Playback saíram do trilho (LEGACY.md) e continuam no Ctrl+K;
-  // o Histórico virou "Tópicos" no painel do agente.
   const more: ActionMenuItem[] = [
     { id: "cron", label: t("shell.more.routines"), icon: <Timer aria-hidden />, checked: page("/rotinas") || undefined, onSelect: () => goPage("/rotinas") },
     { id: "memory", label: t("shell.more.memory"), icon: <Brain aria-hidden />, checked: page("/memoria") || undefined, onSelect: () => goPage("/memoria") },

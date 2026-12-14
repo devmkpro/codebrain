@@ -10,8 +10,6 @@ import { useSessionHistoryStore } from "../../stores/session-history-store";
 import { useCostStore } from "../../stores/cost-store";
 import { usePanesStore } from "../../stores/panes-store";
 import { useChatViewStore } from "../chat/chat-view-store";
-import { useRecipeStore } from "../../stores/recipe-store";
-import { useRemoteBridgeStore } from "../../stores/remote-bridge-store";
 import { useSidebarAgentPreferences } from "../../stores/sidebar-agent-preferences";
 import { useAgentsStore } from "../../stores/agents-store";
 import { useAgentsUi } from "../agents/use-agents";
@@ -27,14 +25,7 @@ export interface ShellNavState {
 
 export const shellNavState = (): ShellNavState => useNavStore.getState() as ShellNavState;
 
-/** Painéis laterais globais (Recipes, Remote): só ficam abertos enquanto o usuário não troca de lugar. */
-export function closeGlobalPanels(): void {
-  if (useRecipeStore.getState().visible) useRecipeStore.setState({ visible: false });
-  if (useRemoteBridgeStore.getState().visible) useRemoteBridgeStore.setState({ visible: false });
-}
-
 function dismissShellOverlays(): void {
-  closeGlobalPanels();
   usePaneLauncherStore.getState().close();
   useTasksStore.setState({ visible: false });
   useCronStore.setState({ visible: false });

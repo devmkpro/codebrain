@@ -7,7 +7,6 @@ import { Plus, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useMissionsStore, MISSION_MODE_LABEL, MISSION_STATUS_DOT_CLASS, MISSION_STATUS_TITLE, sortMissionsByTitle, compactMissionTitle, type Mission } from '../../stores/missions-store';
 import { usePanesStore } from '../../stores/panes-store';
 import { useSpawnPane } from '../../hooks/useSpawnPane';
-import { navigate } from '../../lib/router';
 import { MissionWizard } from './MissionWizard';
 import { CloseMissionDialog } from './CloseMissionDialog';
 import { notify } from '../../lib/notify';
@@ -20,7 +19,6 @@ interface MissionSidebarProps {
 
 const EMPTY_MISSIONS: Mission[] = [];
 
-const openCentral = (missionId: string) => navigate('/central', { query: { s: 'missao', mission: missionId } });
 
 export function MissionSidebar({ workspacePath }: MissionSidebarProps) {
   const [collapsed, setCollapsed] = React.useState(() => {
@@ -202,13 +200,6 @@ export function MissionSidebar({ workspacePath }: MissionSidebarProps) {
                       </button>
                     )}
                   </div>
-                  {agentic && (
-                    <div className="px-3 pb-1 pl-[26px]">
-                      <button type="button" onClick={() => openCentral(m.id)} className="text-2xs text-cb-fg-2 hover:text-cb-accent">
-                        ❯ abrir Central
-                      </button>
-                    </div>
-                  )}
                 </div>
               );
             })

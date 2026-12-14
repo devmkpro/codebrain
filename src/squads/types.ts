@@ -70,6 +70,7 @@ export interface SquadAgentView extends SquadAgentDefinition {
   description: string;
   instructions: string;
   avatarSeed: string;
+  preferredModel?: { providerId: string; model: string };
 }
 
 export interface SquadView {

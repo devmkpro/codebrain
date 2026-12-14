@@ -5,9 +5,11 @@ import { setLocale } from "../i18n/runtime";
 import { useNavStore } from "../stores/nav-store";
 import { usePanesStore } from "../stores/panes-store";
 import { useProvidersStore } from "../stores/providers-store";
-import { useMemoryStore } from "../stores/memory-store";
+import { registerCoreActions } from "../actions/core-actions";
+import { runAction } from "../lib/actions";
+import { navigate } from "../lib/router";
 import { useAgentsStore } from "../stores/agents-store";
-import { FindingsPage, MemoryPage, PagesHost, RoutinesPage, SkillsPage, TasksPage } from ".";
+import { FindingsPage, MemoryPage, RoutinesPage, SkillsPage, TasksPage } from ".";
 import { fromCron, scheduleSummary, toCron } from "./routines/schedule";
 import { transitionError } from "./findings/FindingsPage";
 import { textApi } from "../squads/i18n";
@@ -128,14 +130,6 @@ describe("Memória", () => {
     render(<MemoryPage />);
     fireEvent.click(screen.getByRole("tab", { name: "Padrões" }));
     expect(await screen.findByRole("heading", { name: "Nenhum padrão ainda" })).toBeTruthy();
-  });
-
-  it("o pedido antigo de abrir o painel de memória vira a página", async () => {
-    const router = await import("../lib/router");
-    render(<PagesHost />);
-    act(() => useMemoryStore.setState({ visible: true }));
-    await waitFor(() => expect(router.navigate).toHaveBeenCalledWith("/memoria"));
-    expect(useMemoryStore.getState().visible).toBe(false);
   });
 });
 
@@ -350,5 +344,34 @@ describe("idioma", () => {
     expect(await screen.findByRole("heading", { name: /Working/ })).toBeTruthy();
     expect(screen.queryByText("Tarefas")).toBeNull();
     act(() => setLocale("pt-BR"));
+  });
+});
+
+describe("Ações de navegação", () => {
+  it("abre Memória, Tarefas e Rotinas diretamente", async () => {
+    const unregister = registerCoreActions();
+    try {
+      for (const [action, path] of [
+        ["panel.memory", "/memoria"],
+        ["panel.tasks", "/tarefas"],
+        ["panel.cron", "/rotinas"],
+      ]) {
+        expect(await runAction(action)).toBe(true);
+        expect(navigate).toHaveBeenLastCalledWith(path);
+      }
+    } finally {
+      unregister();
+    }
+  });
+
+  it("remove as ações legadas da paleta", async () => {
+    const unregister = registerCoreActions();
+    try {
+      for (const action of ["workspace.prepare", "workspace.map", "system.onboarding", "panel.recipes", "panel.remote", "squad.libre"]) {
+        expect(await runAction(action)).toBe(false);
+      }
+    } finally {
+      unregister();
+    }
   });
 });
