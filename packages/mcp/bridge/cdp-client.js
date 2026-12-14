@@ -333,6 +333,7 @@ class CDPClient {
    * Handle CDP events — buffer for console/network tools + auto-log to SQLite.
    */
   _handleEvent(msg) {
+    if (msg.method.startsWith("Network.")) this.lastNetworkAt = Date.now();
     // Only buffer known event types
     const buffered = msg.method === "Runtime.consoleAPICalled"
       || msg.method === "Runtime.exceptionThrown"

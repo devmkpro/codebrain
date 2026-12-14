@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const {
   createScrapingHandlers,
+  ScrapingSessionManager,
   normalizeStartArgs,
   pythonCandidates,
   resolveWorkerPath,
@@ -112,5 +113,56 @@ describe("scraping session contract", () => {
     });
 
     expect(result.max_chars_per_item).toBe(15_000);
+  });
+});
+
+describe("idle scraping sessions", () => {
+  const MINUTE = 60_000;
+
+  async function survives(idleMinutes, { worker = {}, cdp = {}, focused = false, headless = false } = {}) {
+    const manager = new ScrapingSessionManager();
+    clearInterval(manager.cleanupTimer);
+    const stop = vi.fn(async () => {});
+    manager.sessions.set("s", {
+      headless,
+      createdAt: 0,
+      lastUsedAt: Date.now() - idleMinutes * MINUTE,
+      worker: { closed: false, pending: new Map(), stop, ...worker },
+      cdp: { callbacks: new Map(), isConnected: () => true, send: async () => ({ result: { value: focused } }), disconnect: async () => {}, ...cdp },
+    });
+    await manager.cleanupIdle();
+    expect(stop).toHaveBeenCalledTimes(manager.sessions.has("s") ? 0 : 1);
+    return manager.sessions.has("s");
+  }
+
+  it("closes a quiet session after ten minutes", async () => {
+    expect(await survives(9)).toBe(true);
+    expect(await survives(11)).toBe(false);
+  });
+
+  it("keeps a session with a running call, a paused request or the user's focus", async () => {
+    expect(await survives(60, { worker: { pending: new Map([["call", {}]]) } })).toBe(true);
+    expect(await survives(60, { cdp: { _fetchPaused: [{}] } })).toBe(true);
+    expect(await survives(60, { focused: true })).toBe(true);
+    expect(await survives(60, { focused: true, headless: true })).toBe(false);
+  });
+
+  it("lets page traffic hold the session only up to twenty minutes", async () => {
+    const cdp = { lastNetworkAt: Date.now() };
+    expect(await survives(15, { cdp })).toBe(true);
+    expect(await survives(21, { cdp })).toBe(false);
+  });
+
+  it("drops a session whose worker already exited", async () => {
+    expect(await survives(0, { worker: { closed: true } })).toBe(false);
+  });
+
+  it("counts a long call as use until it ends", async () => {
+    const manager = new ScrapingSessionManager();
+    clearInterval(manager.cleanupTimer);
+    const session = { lastUsedAt: 0, worker: { call: async () => { session.lastUsedAt = 0; return { ok: true }; } } };
+    manager.sessions.set("s", session);
+    await manager.call("s", "status");
+    expect(session.lastUsedAt).toBeGreaterThan(0);
   });
 });

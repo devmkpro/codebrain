@@ -14,7 +14,9 @@ const { createNativeChromeHandlers, screenshotArtifact } = require("./native-chr
 const DEFAULT_CALL_TIMEOUT_MS = 120_000;
 const MAX_RESPONSE_CHARS = 2_000_000;
 const MAX_SESSIONS = 3;
-const SESSION_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+// Uma sessão sem uso fecha aos 10 min; se a página ainda faz requisições, aos 20.
+const SESSION_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+const SESSION_MAX_IDLE_TIMEOUT_MS = 20 * 60 * 1000;
 
 function resolveWorkerPath(explicitPath) {
   const candidates = [
@@ -255,6 +257,7 @@ class ScrapingSessionManager {
           worker,
           cdp,
           intercept,
+          headless: args.headless === true,
           createdAt: Date.now(),
           lastUsedAt: Date.now(),
         });
@@ -295,7 +298,12 @@ class ScrapingSessionManager {
 
   async call(sessionId, command, args = {}, timeoutMs) {
     const session = this.getSession(sessionId);
-    return truncateResult(await session.worker.call(command, args, timeoutMs));
+    try {
+      return truncateResult(await session.worker.call(command, args, timeoutMs));
+    } finally {
+      // Uma chamada longa conta como uso até terminar.
+      session.lastUsedAt = Date.now();
+    }
   }
 
   async stop(sessionId) {
@@ -307,11 +315,37 @@ class ScrapingSessionManager {
     return { ok: true, stopped: true, session_id: sessionId };
   }
 
+  /** Alguém ainda usa a sessão, mesmo sem chamada nova do agente? */
+  async isInUse(session, now, timeout) {
+    if (session.worker.closed) return false;
+    if (session.worker.pending?.size || session.cdp?.callbacks?.size) return true;
+    if (session.cdp?._fetchPaused?.length) return true;
+    const maxIdle = Math.max(timeout, this.opts.maxIdleTimeoutMs || SESSION_MAX_IDLE_TIMEOUT_MS);
+    if (now - session.lastUsedAt <= maxIdle && now - (session.cdp?.lastNetworkAt || 0) <= timeout) return true;
+    if (session.headless || !session.cdp?.isConnected?.()) return false;
+    // Janela visível em foco: o usuário pode estar lendo ou preenchendo a página.
+    try {
+      const { result } = await session.cdp.send("Runtime.evaluate", { expression: "document.hasFocus()", returnByValue: true });
+      return result?.value === true;
+    } catch {
+      return false;
+    }
+  }
+
   async cleanupIdle() {
-    const now = Date.now();
-    const timeout = this.opts.idleTimeoutMs || SESSION_IDLE_TIMEOUT_MS;
-    for (const [sessionId, session] of this.sessions) {
-      if (now - session.lastUsedAt > timeout) await this.stop(sessionId);
+    if (this.cleaning) return;
+    this.cleaning = true;
+    try {
+      const timeout = this.opts.idleTimeoutMs || SESSION_IDLE_TIMEOUT_MS;
+      for (const [sessionId, session] of [...this.sessions]) {
+        const lastUsedAt = session.lastUsedAt;
+        if (!session.worker.closed && Date.now() - lastUsedAt <= timeout) continue;
+        if (await this.isInUse(session, Date.now(), timeout)) continue;
+        // O agente pode ter voltado a usar a sessão durante a checagem.
+        if (session.lastUsedAt === lastUsedAt) await this.stop(sessionId);
+      }
+    } finally {
+      this.cleaning = false;
     }
   }
 
