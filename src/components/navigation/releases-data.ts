@@ -14,62 +14,64 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.1.4",
+    "version": "3.1.5",
     "date": "14/12/2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Agentes autorizados podem compartilhar o túnel AWS SSM para o mesmo destino e abrir terminais separados. Se a porta local já estiver em uso, o Codebrain escolhe outra e mantém a verificação da chave SSH."
+        "text": "Novas sessões de todos os agentes têm acesso ao sistema local por padrão. A opção em Configurações permite voltar às permissões de pasta de cada agente."
+      }
+    ]
+  },
+  {
+    "version": "3.1.4",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "share SSM tunnels and recover from local port conflicts"
       }
     ]
   },
   {
     "version": "3.1.3",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Agentes Codex podem criar e trocar branches diretamente no Git dos repositórios em que têm permissão de escrita."
+        "text": "allow Codex agents to write Git metadata in writable repositories"
       }
     ]
   },
   {
     "version": "3.1.2",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "O chat mostra o nome de quem enviou a tarefa e um resumo que você pode expandir, sem repetir instruções internas."
+        "text": "return worker results to the requesting agent and summarize tasks in chat"
       },
       {
         "kind": "fix",
-        "text": "Os workers devolvem o resultado ao agente que pediu a tarefa. Atualizações de progresso deixam a tarefa em aberto."
-      },
-      {
-        "kind": "fix",
-        "text": "Ao abrir SSH pelo AWS SSM, o Codebrain avisa assim que detecta uma sessão expirada e verifica as permissões antes de retomar a conexão após o login."
+        "text": "report expired AWS sessions immediately and revalidate access before SSH resumes"
       }
     ]
   },
   {
     "version": "3.1.1",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Teste servidores MCP antes de salvar. Para entrar pelo navegador, escolha Streamable HTTP e deixe o token e os cabeçalhos em branco. A descoberta OAuth aceita servidores com registro dinâmico, PKCE e autorização na mesma origem."
-      },
-      {
-        "kind": "feat",
-        "text": "O formulário corrige links HTTP externos para HTTPS e mantém HTTP em localhost. Você pode cancelar o login, tentar novamente ou desconectar a conta."
+        "text": "detect MCP OAuth and connect through the browser with PKCE"
       },
       {
         "kind": "fix",
-        "text": "A barra lateral consulta novamente o uso do Claude quando a primeira leitura vem sem percentuais, sem precisar abrir as configurações."
+        "text": "refresh missing Claude usage without opening settings"
       },
       {
         "kind": "fix",
-        "text": "Feche uma solicitação ou toda a lista de respostas pendentes no chat. As solicitações ocultas permanecem fechadas sem interromper os agentes."
+        "text": "dismiss stale reply requests per chat without interrupting agents"
       }
     ]
   },
@@ -907,6 +909,10 @@ export const RELEASES: Release[] = [
     "highlights": [
       {
         "kind": "feat",
+        "text": "bundle portable Chromium + fix CDP detection with Brave on port 9222"
+      },
+      {
+        "kind": "feat",
         "text": "auto-launch native Chrome + smart CDP re-detection + browser_form_input/get_article_text"
       }
     ]
@@ -948,6 +954,10 @@ export const RELEASES: Release[] = [
       {
         "kind": "feat",
         "text": "integrate paneHandlers into WorkerManager and enhance prompt writing logic"
+      },
+      {
+        "kind": "feat",
+        "text": "enhance MCP server readiness handling and improve port retry logic"
       },
       {
         "kind": "feat",
@@ -1021,7 +1031,15 @@ export const RELEASES: Release[] = [
       },
       {
         "kind": "fix",
+        "text": "always await mcpServerReady to get latest port before spawning panes"
+      },
+      {
+        "kind": "fix",
         "text": "resolve MCP context loss for OpenClaude agents"
+      },
+      {
+        "kind": "feat",
+        "text": "add MCP port indicator in workspace header"
       },
       {
         "kind": "fix",
@@ -1092,6 +1110,10 @@ export const RELEASES: Release[] = [
       {
         "kind": "feat",
         "text": "organize +shell menu with search, accordion and smart provider ordering"
+      },
+      {
+        "kind": "feat",
+        "text": "enhance Kimi skill integration and persist MCP port to user directory"
       }
     ]
   },
@@ -1162,6 +1184,16 @@ export const RELEASES: Release[] = [
       {
         "kind": "fix",
         "text": "Windows cmd shim resolver + copilot MCP format"
+      }
+    ]
+  },
+  {
+    "version": "1.8.12",
+    "date": "maio 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Windows CLI binary resolution — port Overclock's cmd.exe pattern"
       }
     ]
   },
@@ -1414,6 +1446,16 @@ export const RELEASES: Release[] = [
       {
         "kind": "feat",
         "text": "api-proxy OpenAI-compat routing + custom model input for OpenRouter"
+      }
+    ]
+  },
+  {
+    "version": "1.5.8",
+    "date": "maio 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "auto-update .mcp.json on MCP server restart to fix stale port"
       }
     ]
   },

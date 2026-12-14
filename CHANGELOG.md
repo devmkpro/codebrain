@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.5] — 2026-12-14
+
+### Fixes
+
+- Novas sessões de todos os agentes têm acesso ao sistema local por padrão. A opção em Configurações permite voltar às permissões de pasta de cada agente.
+
 ## [3.1.4] — 2026-12-14
 
 ### Fixes
