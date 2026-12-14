@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.4",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Agentes autorizados podem compartilhar o túnel AWS SSM para o mesmo destino e abrir terminais separados. Se a porta local já estiver em uso, o Codebrain escolhe outra e mantém a verificação da chave SSH."
+      }
+    ]
+  },
+  {
     "version": "3.1.3",
     "date": "14/12/2026",
     "highlights": [

@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.4] — 2026-12-14
+
+### Fixes
+
+- Agentes autorizados podem compartilhar o túnel AWS SSM para o mesmo destino e abrir terminais separados. Se a porta local já estiver em uso, o Codebrain escolhe outra e mantém a verificação da chave SSH.
+
 ## [3.1.3] — 2026-12-14
 
 ### Fixes
