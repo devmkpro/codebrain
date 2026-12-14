@@ -79,6 +79,8 @@
   "settings.env.empty": "Nenhuma variável configurada",
   "settings.env.save": "Salvar variáveis",
   "settings.env.footer": "Vale para os agentes abertos depois de salvar. Para um terminal só, use export nele.",
+  "settings.env.revokeApiGrants": "Revogar permissões de API dos agentes",
+  "settings.env.apiRevoked": "Permissões de API revogadas.",
   "settings.notifications.taskDone": "Agente termina uma tarefa",
   "settings.notifications.taskDoneHint": "Avisa quando um agente para depois de trabalhar por mais de 30 segundos.",
   "settings.notifications.message": "Agente recebe uma mensagem",

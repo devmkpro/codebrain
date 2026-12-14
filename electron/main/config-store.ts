@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import { app, safeStorage } from "electron";
+import { forgetRemovedBindings, type ProtectedApiGrants } from "./services/protected-env-api-grants";
 
 export interface NotificationSettings { onTaskComplete?: boolean; onMessage?: boolean; onBuildResult?: boolean }
 export interface AppConfig {
@@ -41,6 +42,14 @@ export class ConfigStore {
       this.storedEnvNames = [...parsed.globalEnvNames];
     }
     delete parsed.globalEnvNames;
+    const sealedApiGrants = parsed.protectedApiGrantsEncrypted;
+    delete parsed.protectedApiGrants;
+    delete parsed.protectedApiGrantsEncrypted;
+    if (typeof sealedApiGrants === "string" && this.encryptionReady()) {
+      try {
+        parsed.protectedApiGrants = JSON.parse(safeStorage.decryptString(Buffer.from(sealedApiGrants, "base64")));
+      } catch { /* A damaged grant store must not authorize requests. */ }
+    }
     const encrypted = parsed.globalEnvEncrypted;
     if (encrypted !== undefined) {
       try {
@@ -64,10 +73,17 @@ export class ConfigStore {
     delete disk.globalEnv;
     delete disk.globalEnvEncrypted;
     delete disk.globalEnvNames;
+    const grants = disk.protectedApiGrants;
+    delete disk.protectedApiGrants;
+    delete disk.protectedApiGrantsEncrypted;
     if (env && Object.keys(env).length) {
       if (!this.encryptionReady()) throw new Error("A criptografia do sistema não está disponível; as variáveis não foram salvas.");
       disk.globalEnvEncrypted = safeStorage.encryptString(JSON.stringify(env)).toString("base64");
       disk.globalEnvNames = Object.keys(env);
+    }
+    if (grants) {
+      if (!this.encryptionReady()) throw new Error("A criptografia do sistema não está disponível; as permissões não foram salvas.");
+      disk.protectedApiGrantsEncrypted = safeStorage.encryptString(JSON.stringify(grants)).toString("base64");
     }
     const temp = `${this.filePath}.${randomUUID()}.tmp`;
     try { fs.writeFileSync(temp, JSON.stringify(disk, null, 2), { encoding: "utf8", flag: "wx" }); fs.renameSync(temp, this.filePath); }
@@ -83,6 +99,18 @@ export class ConfigStore {
   getGlobalEnvironment(): Record<string, string> {
     if (this.unreadable) throw new Error("Unable to access protected environment variables.");
     return { ...(this.config.globalEnv ?? {}) };
+  }
+  getProtectedApiGrants(): ProtectedApiGrants {
+    const saved = this.config.protectedApiGrants as Partial<ProtectedApiGrants> | undefined;
+    return {
+      bindings: Array.isArray(saved?.bindings) ? saved.bindings.filter(item => item && typeof item.name === "string" && typeof item.origin === "string" && typeof item.header === "string") : [],
+      agents: Array.isArray(saved?.agents) ? saved.agents.filter(item => item && typeof item.agentId === "string") : [],
+    };
+  }
+  saveProtectedApiGrants(grants: ProtectedApiGrants): void {
+    const next = { ...this.config, protectedApiGrants: grants };
+    this.persist(next);
+    this.config = next;
   }
   getProtectedEnvironmentNames(): string[] | null {
     if (!this.unreadable) return Object.keys(this.config.globalEnv ?? {});
@@ -108,6 +136,7 @@ export class ConfigStore {
   }
   getPublic(): AppConfig {
     const result = this.get();
+    delete result.protectedApiGrants;
     if (result.globalEnv) result.globalEnv = Object.fromEntries(Object.keys(result.globalEnv).map(key => [key, MASK]));
     result.globalEnvProtected = this.globalEnvProtected;
     result.globalEnvRevision = this.envRevision;
@@ -120,6 +149,10 @@ export class ConfigStore {
   set(patch: Partial<AppConfig>): void {
     if (this.unreadable) throw new Error("Não foi possível acessar as variáveis protegidas.");
     const next = { ...this.config, ...patch };
+    next.protectedApiGrants = this.config.protectedApiGrants;
+    if (patch.revokeProtectedApiGrants === true) next.protectedApiGrants = undefined;
+    delete next.revokeProtectedApiGrants;
+    delete next.protectedApiGrantsEncrypted;
     delete next.globalEnvEncrypted;
     delete next.globalEnvProtected;
     delete next.globalEnvNames;
@@ -132,6 +165,7 @@ export class ConfigStore {
         env[key] = value === MASK && this.config.globalEnv?.[key] !== undefined ? this.config.globalEnv[key] : value;
       }
       next.globalEnv = env;
+      if (next.protectedApiGrants) next.protectedApiGrants = forgetRemovedBindings(this.getProtectedApiGrants(), env);
     }
     this.persist(next);
     this.config = next;

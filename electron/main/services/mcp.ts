@@ -85,7 +85,7 @@ function buildMcpBridge(ctx: AppContext) {
     accessSecretCompare: (input: { left: string; right: string }) => accessVaultResult(() => compareGlobalSecrets(ctx, input)),
     accessSecretCheckGitlab: (input: { name: string; urlName: string }) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input)),
     accessSecretCheckGithub: (input: { name: string }) => accessVaultResult(() => checkGlobalGithubToken(ctx, input)),
-    accessSecretHttpGet: (input: ProtectedHttpInput) => accessVaultResult(() => requestGlobalProtectedApi(ctx, input)),
+    accessSecretHttpGet: (input: ProtectedHttpInput, trustedPaneId?: string) => accessVaultResult(() => requestGlobalProtectedApi(ctx, input, trustedPaneId)),
     accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean; requestId?: string }) =>
       ssoProgress(JSON.stringify(["ssh", input.hostId, input.callerPaneId, !!input.newSession]), input.requestId, onLogin =>
         accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forceNew: input.newSession, onLogin }))),

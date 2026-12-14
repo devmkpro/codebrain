@@ -44,6 +44,14 @@ async function startMCPServer(ptyManager, opts = {}) {
   // ── Tracked session registry (activity timestamps for stale cleanup) ──
   const transports = Object.create(null);
   const sessionActivity = Object.create(null); // sid → last activity Date.now()
+  const sessionPaths = new Map();
+  const agentPaths = new Map();
+  const panePaths = new Map();
+  const removePanePath = (paneId) => {
+    agentPaths.delete(panePaths.get(paneId));
+    panePaths.delete(paneId);
+  };
+  ptyManager.on?.("exit", removePanePath);
 
   function touchSession(sid) {
     if (sid) sessionActivity[sid] = Date.now();
@@ -53,6 +61,7 @@ async function startMCPServer(ptyManager, opts = {}) {
     if (sid) {
       delete transports[sid];
       delete sessionActivity[sid];
+      sessionPaths.delete(sid);
     }
   }
 
@@ -82,7 +91,8 @@ async function startMCPServer(ptyManager, opts = {}) {
     const url = new URL(req.url, `http://localhost`);
 
     // ── Streamable HTTP endpoint: /mcp ──
-    if (url.pathname === "/mcp") {
+    const callerPane = agentPaths.get(url.pathname);
+    if (url.pathname === "/mcp" || callerPane) {
       try {
         const sessionId = req.headers["mcp-session-id"];
         let transport;
@@ -94,7 +104,7 @@ async function startMCPServer(ptyManager, opts = {}) {
           try { parsedBody = JSON.parse(rawBody); } catch { parsedBody = null; }
         }
 
-        if (sessionId && transports[sessionId]) {
+        if (sessionId && transports[sessionId] && sessionPaths.get(sessionId) === url.pathname) {
           transport = transports[sessionId];
           touchSession(sessionId);
           if (!(transport instanceof StreamableHTTPServerTransport)) {
@@ -108,7 +118,7 @@ async function startMCPServer(ptyManager, opts = {}) {
             }
             return;
           }
-        } else if (sessionId && !transports[sessionId]) {
+        } else if (sessionId) {
           // ── Session ID provided but not found (stale session from old server) ──
           // Return 404 with a hint so the client can re-initialize.
           console.warn("[MCP] Session not found; client should re-initialize");
@@ -126,6 +136,7 @@ async function startMCPServer(ptyManager, opts = {}) {
             sessionIdGenerator: () => randomUUID(),
             onsessioninitialized: (sid) => {
               transports[sid] = transport;
+              sessionPaths.set(sid, url.pathname);
               touchSession(sid);
               console.log(`[MCP] New session initialized: ${sid}. Active: ${Object.keys(transports).length}`);
             },
@@ -135,7 +146,10 @@ async function startMCPServer(ptyManager, opts = {}) {
             removeSession(sid);
             console.log(`[MCP] Session closed: ${sid}. Active: ${Object.keys(transports).length}`);
           };
-          const sessionServer = createCodebrainMCPServer(bridge);
+          const sessionBridge = callerPane ? Object.create(bridge, {
+            accessSecretHttpGet: { value: input => bridge.accessSecretHttpGet(input, callerPane) },
+          }) : bridge;
+          const sessionServer = createCodebrainMCPServer(sessionBridge);
           // Browser + Fetch tools lazy-loaded via enable_tool_group
           await sessionServer.connect(transport);
         } else if (!sessionId && req.method === "POST" && isJSONRPCRequest(parsedBody) && parsedBody.method === "tools/list") {
@@ -253,11 +267,22 @@ async function startMCPServer(ptyManager, opts = {}) {
           port: actualPort,
           sseUrl: `http://127.0.0.1:${actualPort}/sse`,
           streamableHttpUrl: `http://127.0.0.1:${actualPort}/mcp`,
+          agentStreamableHttpUrl: (paneId) => {
+            if (!panePaths.has(paneId)) {
+              const route = "/agent-mcp/" + randomUUID();
+              panePaths.set(paneId, route);
+              agentPaths.set(route, paneId);
+            }
+            return `http://127.0.0.1:${actualPort}${panePaths.get(paneId)}`;
+          },
           listToolNames: () => getToolStats(mcpServer).names,
           activeSessions: () => Object.keys(transports).length,
           close: () => {
             const commandDrain = opts.disposeCommands?.();
             clearInterval(cleanupTimer);
+            ptyManager.removeListener?.("exit", removePanePath);
+            agentPaths.clear();
+            panePaths.clear();
             // Close all tracked transports
             const allSids = Object.keys(transports);
             for (const sid of allSids) {

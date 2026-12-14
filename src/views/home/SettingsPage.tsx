@@ -929,6 +929,20 @@ export function SettingsPage() {
               )}
             </div>
             <p className="cb-settings-note mt-2">{t('settings.env.footer')}</p>
+            <button
+              type="button"
+              className="ui-button ui-button-variant-default ui-button-size-sm mt-2"
+              onClick={async () => {
+                try {
+                  await (window as any).codeBrainApp?.appConfig?.set?.({ revokeProtectedApiGrants: true });
+                  setEnvMsg(t('settings.env.apiRevoked'));
+                } catch {
+                  setEnvMsg(t('settings.saveFailed'));
+                }
+              }}
+            >
+              {t('settings.env.revokeApiGrants')}
+            </button>
           </SectionCard>
 
           {/* ── Skill & CLI ──────────────────────────────────────────── */}

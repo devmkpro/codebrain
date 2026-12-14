@@ -79,6 +79,8 @@
   "settings.env.empty": "No variables set",
   "settings.env.save": "Save variables",
   "settings.env.footer": "Applies to agents opened after saving. For one terminal only, use export in it.",
+  "settings.env.revokeApiGrants": "Revoke agent API permissions",
+  "settings.env.apiRevoked": "Agent API permissions revoked.",
   "settings.notifications.taskDone": "Agent finishes a task",
   "settings.notifications.taskDoneHint": "Notifies when an agent stops after working for more than 30 seconds.",
   "settings.notifications.message": "Agent receives a message",

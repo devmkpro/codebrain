@@ -26,6 +26,7 @@ export interface McpServerInfo {
   port: number;
   sseUrl: string;
   streamableHttpUrl: string;
+  agentStreamableHttpUrl?: (paneId: string) => string;
   listToolNames: () => string[];
   close: () => void;
 }

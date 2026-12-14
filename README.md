@@ -538,6 +538,8 @@ verify_report        evidências e veredito por rota
 
 Use `access_secret_http_get` to read public HTTPS APIs with a protected Codebrain variable. Pass its name, the endpoint, and the authentication header type. Codebrain asks the user to approve the request and returns the HTTP status and masked response. It does not follow redirects.
 
+For saved agents, remember a protected variable approval for its API origin or allow the agent to use all variables at their authorized origins. New variable and origin combinations still require approval. Revoke saved API permissions in Settings → Environment Variables.
+
 Use `access_secret_check_gitlab` to check a saved GitLab token against a saved GitLab HTTPS URL. Each check requires approval in Codebrain.
 
 ---

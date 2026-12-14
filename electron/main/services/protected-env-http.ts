@@ -99,6 +99,7 @@ function parseEndpoint(url: string): URL | null {
 export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
   read(): Record<string, string>;
   approve(destination: string, header: string): Promise<boolean>;
+  authorized?(): void;
   mask(text: string): Promise<string>;
   get?: typeof getApiResponse;
 }) {
@@ -118,6 +119,7 @@ export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
   if (protectedValue(ports.read(), name) !== token) {
     throw new AccessVaultError("CONFIG_CHANGED", "A variável mudou durante a aprovação. Solicite a consulta novamente.");
   }
+  ports.authorized?.();
   const response = await (ports.get ?? getApiResponse)(endpoint, header, auth === "bearer" ? `Bearer ${token}` : token);
   if (response.body === undefined) return { status: response.status };
   let text = response.body;

@@ -1283,7 +1283,7 @@ async function spawnPaneOnce(
       deferCodexStart: config.deferCodexStart === true && !config.initialPrompt,
       instructions: transportInstructions || [CHROME_INSTRUCTIONS, PROTECTED_ENV_INSTRUCTIONS, adapter?.codebrainContext, prepare ? config.sessionContext : undefined].filter(Boolean).join("\n\n"),
       folderAccess: folderAccess.policy,
-      mcpUrl: ctx.mcpServerInfo?.streamableHttpUrl,
+      mcpUrl: ctx.mcpServerInfo?.agentStreamableHttpUrl?.(paneId) ?? ctx.mcpServerInfo?.streamableHttpUrl,
       externalMcp: externalMcpServers,
       resumeSessionId: requestedSession?.id,
       forcePty: config.transport === "pty",

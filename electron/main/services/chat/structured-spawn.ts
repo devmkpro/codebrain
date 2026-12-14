@@ -144,7 +144,7 @@ export async function transportFactory(input: StructuredSpawnInput, deps: Pick<S
       throw new Error(`esta versão do ${input.agent} não tem --output-format stream-json`);
     }
     const spawner = rawSpawner(command.binary);
-    const servers = await importedServers(input);
+    const servers = await mcpServers(input);
     return (resume) => new ClaudeStreamTransport({
       paneId: input.config.paneId,
       agent: input.agent,

@@ -4,6 +4,7 @@ import { copyProtectedLocal } from "./protected-env-local";
 import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitlab";
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
 import { useProtectedHttp, type ProtectedHttpInput } from "./protected-env-http";
+import { allowsProtectedApi, rememberProtectedApi, type ApiDestination } from "./protected-env-api-grants";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -224,20 +225,45 @@ export async function checkGlobalGithubToken(ctx: AppContext, input: { name: str
   });
 }
 
-export async function requestGlobalProtectedApi(ctx: AppContext, input: ProtectedHttpInput) {
+export async function requestGlobalProtectedApi(ctx: AppContext, input: ProtectedHttpInput, trustedPaneId?: string) {
   const window = ctx.mainWindow;
-  if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal.");
+  const agents = trustedPaneId ? await agentsService(ctx) : null;
+  const getAgentId = () => trustedPaneId && ctx.ptyManager.hasPane(trustedPaneId) ? agents?.agentForPane(trustedPaneId) : null;
+  const agentId = getAgentId();
+  const agent = agentId ? agents?.get(agentId) : null;
+  let save: { destination: ApiDestination; approval: "variable" | "all" } | undefined;
+  let reuse: ApiDestination | undefined;
   return useProtectedHttp(input, {
     read: () => ctx.configStore.getPublic().globalEnvProtected === true ? ctx.configStore.getGlobalEnvironment() : {},
     approve: async (endpoint, header) => {
-      if (window.isDestroyed()) return false;
+      const destination = { origin: new URL(endpoint).origin, header };
+      if (agentId && allowsProtectedApi(ctx.configStore.getProtectedApiGrants(), agentId, input.name, destination)) {
+        reuse = destination;
+        return true;
+      }
+      if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal.");
       const decision = await dialog.showMessageBox(window, {
         type: "warning", title: "Consultar API com variável protegida",
         message: `Autorizar o uso de ${input.name} para esta consulta?`,
-        detail: `GET ${endpoint}\nCabeçalho: ${header}\n\nO servidor receberá a credencial e o agente receberá a resposta da API. Confira se o domínio pertence à API esperada.`,
-        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+        detail: `GET ${endpoint}\nCabeçalho: ${header}\n${agent ? `Agente: ${agent.name}\n\nA permissão permanente para esta variável cobre o domínio exibido. A opção de todas as variáveis permite a este agente usar também outras variáveis nos respectivos domínios já autorizados.\n` : ""}\nO servidor receberá a credencial. O agente verá a resposta da API.`,
+        buttons: agent ? ["Cancelar", "Permitir uma vez", "Sempre permitir esta variável", "Permitir todas para este agente"] : ["Cancelar", "Permitir uma vez"],
+        defaultId: 0, cancelId: 0, noLink: true,
       });
-      return decision.response === 1 && !window.isDestroyed();
+      if (window.isDestroyed() || decision.response === 0) return false;
+      if (decision.response === 1) return true;
+      if (!agentId || !agent || (decision.response !== 2 && decision.response !== 3)) return false;
+      save = { destination, approval: decision.response === 2 ? "variable" : "all" };
+      return true;
+    },
+    authorized: () => {
+      if (agentId && getAgentId() !== agentId) throw new AccessVaultError("ACCESS_CHANGED", "O agente mudou durante a autorização.");
+      if (agentId && reuse && !allowsProtectedApi(ctx.configStore.getProtectedApiGrants(), agentId, input.name, reuse)) {
+        throw new AccessVaultError("ACCESS_CHANGED", "A autorização permanente foi revogada.");
+      }
+      if (agentId && save) {
+        const current = ctx.configStore.getProtectedApiGrants();
+        ctx.configStore.saveProtectedApiGrants(rememberProtectedApi(current, agentId, input.name, save.destination, save.approval));
+      }
     },
     mask: text => maskAccessSecrets(ctx, text),
   });

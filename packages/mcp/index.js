@@ -5371,7 +5371,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_http_get",
-    "Query a public HTTPS API with a protected Codebrain variable. Supply the variable name, exact URL and authentication header type only. The desktop asks the user to approve that destination. Codebrain sends the credential without exposing it to the agent. GET only. Returns status and masked JSON or plain text. Do not ask the user to paste the credential.",
+    "Query a public HTTPS API using a protected variable name. Codebrain uses the saved agent's permission or asks the user to approve. The credential stays hidden. GET only. Returns status and masked JSON or plain text. Never ask the user to paste the credential.",
     {
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       url: z.string().min(1).max(1400).describe("Exact HTTPS endpoint including any non-secret query parameters."),

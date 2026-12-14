@@ -11,9 +11,44 @@ vi.mock("electron", () => ({ app: { getPath: () => fake.dir }, safeStorage: {
   decryptString: (value: Buffer) => value.toString().split("").reverse().join(""),
 } }));
 import { ConfigStore } from "./config-store";
+import { allowsProtectedApi, rememberProtectedApi } from "./services/protected-env-api-grants";
 beforeEach(() => { fake.dir = fs.mkdtempSync(path.join(os.tmpdir(), "cb-config-")); fake.available = true; });
 afterEach(() => fs.rmSync(fake.dir, { recursive: true, force: true }));
 describe("protected global environment", () => {
+  it("persists approvals by agent and destination and allows revoking them without deleting secrets", () => {
+    const store = new ConfigStore();
+    store.createProtectedEnvironment("OPTICK_TRADE", "fixture-optick");
+    store.createProtectedEnvironment("GITLAB", "fixture-gitlab");
+    const optick = { origin: "https://optick-trade.com", header: "authorization" };
+    const gitlab = { origin: "https://gitlab.example.com", header: "private-token" };
+    const saved = rememberProtectedApi(store.getProtectedApiGrants(), "optick-agent", "OPTICK_TRADE", optick, "all");
+    store.saveProtectedApiGrants(rememberProtectedApi(saved, "git-agent", "GITLAB", gitlab, "variable"));
+    const persisted = JSON.parse(fs.readFileSync(path.join(fake.dir, "app-config.json"), "utf8"));
+    expect(persisted.protectedApiGrants).toBeUndefined();
+    expect(typeof persisted.protectedApiGrantsEncrypted).toBe("string");
+    const reloaded = new ConfigStore();
+    const grants = reloaded.getProtectedApiGrants();
+    expect(allowsProtectedApi(grants, "optick-agent", "OPTICK_TRADE", optick)).toBe(true);
+    expect(allowsProtectedApi(grants, "optick-agent", "GITLAB", gitlab)).toBe(true);
+    expect(allowsProtectedApi(grants, "optick-agent", "GITLAB", optick)).toBe(false);
+    expect(allowsProtectedApi(grants, "git-agent", "GITLAB", { ...gitlab, header: "authorization" })).toBe(false);
+    expect(allowsProtectedApi(grants, "git-agent", "OPTICK_TRADE", optick)).toBe(false);
+    expect(allowsProtectedApi(grants, "unknown-agent", "GITLAB", gitlab)).toBe(false);
+    expect(reloaded.getPublic().protectedApiGrants).toBeUndefined();
+    reloaded.set({ globalEnv: { OPTICK_TRADE: "********" } });
+    expect(allowsProtectedApi(reloaded.getProtectedApiGrants(), "optick-agent", "GITLAB", gitlab)).toBe(false);
+    reloaded.set({ revokeProtectedApiGrants: true, protectedApiGrants: grants });
+    expect(reloaded.getProtectedApiGrants()).toEqual({ bindings: [], agents: [] });
+    expect(reloaded.getGlobalEnvironment()).toEqual({ OPTICK_TRADE: "fixture-optick" });
+  });
+
+  it("ignores grants injected into the plaintext config", () => {
+    fs.writeFileSync(path.join(fake.dir, "app-config.json"), JSON.stringify({
+      protectedApiGrants: { bindings: [{ name: "TOKEN", origin: "https://example.com", header: "authorization" }], agents: [{ agentId: "agent" }] },
+    }));
+    expect(new ConfigStore().getProtectedApiGrants()).toEqual({ bindings: [], agents: [] });
+  });
+
   it("rejects a stale environment replacement after a variable is created", () => {
     const store = new ConfigStore();
     const revision = store.getPublic().globalEnvRevision;
