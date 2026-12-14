@@ -37,6 +37,7 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 
 interface MessageBuffer {
   id: string;
+  providerId?: string;
   text: string;
   thinking: boolean;
 }
@@ -326,10 +327,10 @@ export class AcpTransport implements ChatTransport {
   private chunk(text: string, thinking: boolean, messageId?: string): void {
     if (!text) return;
     const key = this.turnId ?? "replay";
-    if (!this.message || this.message.thinking !== thinking || (messageId && this.message.id !== messageId)) {
+    if (!this.message || this.message.thinking !== thinking || (messageId && this.message.providerId !== messageId)) {
       this.flushMessage(this.replaying);
       this.messageCount += 1;
-      this.message = { id: messageId ?? `${key}:${thinking ? "thought" : "msg"}:${this.messageCount}`, text: "", thinking };
+      this.message = { id: `${key}:${thinking ? "thought" : "msg"}:${this.messageCount}`, providerId: messageId, text: "", thinking };
     }
     this.message.text += text;
     if (!this.replaying) this.emit({ type: "message-delta", itemId: this.message.id, text, ...(thinking ? { thinking: true } : {}) });

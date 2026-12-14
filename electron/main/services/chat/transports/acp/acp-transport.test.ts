@@ -77,6 +77,33 @@ describe("ACP: detecção por CLI", () => {
     expect(events).toContainEqual(expect.objectContaining({ type: "turn-completed", status: "failed", error: "limite atingido" }));
     await transport.dispose();
   });
+  it("separa a resposta do Antigravity do raciocínio com o mesmo ID do provedor", async () => {
+    const { transport, proc, events } = setup([], { agent: "antigravity" }, {
+      initialize: { protocolVersion: 1 },
+      "session/new": { sessionId: "agy-test" },
+    });
+    await transport.send({ messageId: "m1", text: "Consulte os dados" });
+    for (const [sessionUpdate, text] of [
+      ["agent_thought_chunk", "Verificar autenticação"],
+      ["agent_message_chunk", "Consulta bloqueada"],
+      ["agent_message_chunk", " pela API."],
+    ]) {
+      proc.push({ method: "session/update", params: { sessionId: "agy-test", update: {
+        sessionUpdate, messageId: "shared-provider-id", content: { type: "text", text },
+      } } });
+    }
+    const prompt = proc.sent.find((message) => message.method === "session/prompt")!;
+    proc.push({ id: prompt.id, result: { stopReason: "end_turn" } });
+    await until(() => events.some((event) => event.type === "turn-completed"));
+    const messages = events.filter((event) => event.type === "message");
+    expect(messages).toMatchObject([
+      { text: "Verificar autenticação", thinking: true },
+      { text: "Consulta bloqueada pela API." },
+    ]);
+    expect(messages[0].itemId).not.toBe(messages[1].itemId);
+    await transport.dispose();
+  });
+
   it("abre Antigravity em ACP com estado e opções equivalentes ao OpenBot", async () => {
     const { transport, proc, spawns } = setup("gemini-acp-text.jsonl", { agent: "antigravity", env: { GEMINI_HOME: "C:\\sandbox\\gemini" } });
     await transport.start();

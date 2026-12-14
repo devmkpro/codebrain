@@ -439,6 +439,7 @@ describe("ChatService structured transport (C1.6)", () => {
     chat.onIdle("a");
     chat.send("a", "Olá");
     chat.onStructured("a", { type: "turn-started", turnId: "t1" });
+    chat.onStructured("a", { type: "message-delta", itemId: "i1", text: "Raciocínio interno", thinking: true });
     chat.onStructured("a", { type: "message-delta", itemId: "i1", text: "Oi!" });
     expect(chat.history("a").messages).toContainEqual(expect.objectContaining({ role: "agent", text: "Oi!", streaming: true }));
     chat.onStructured("a", { type: "message", itemId: "i1", text: "Oi!" });
@@ -506,7 +507,7 @@ describe("ChatService structured transport (C1.6)", () => {
     chat.onStructured("a", { type: "message-delta", itemId: "i1", text: "Ol" });
     chat.onStructured("a", { type: "message-delta", itemId: "i1", text: "á" });
     chat.onStructured("a", { type: "step", step: { id: "s1", name: "Bash", summary: "ls", status: "running" } });
-    const live = chat.history("a").messages.find((message) => message.id === "live:i1");
+    const live = chat.history("a").messages.find((message) => message.id === "live:reply:i1");
     expect(live).toMatchObject({ role: "agent", text: "Olá", streaming: true, steps: [{ id: "s1", status: "running" }] });
     expect(chat.state("a")).toMatchObject({ status: "working", transport: "claude-sdk", capabilities: { interrupt: true } });
 

@@ -877,19 +877,21 @@ export class ChatService {
         this.publish(paneId);
         return;
       case "message-delta": {
-        const item = runtime.live.get(event.itemId) ?? { id: event.itemId, text: "", thinking: Boolean(event.thinking), createdAt: now, final: false };
+        const key = event.thinking ? `thought:${event.itemId}` : `reply:${event.itemId}`;
+        const item = runtime.live.get(key) ?? { id: key, text: "", thinking: Boolean(event.thinking), createdAt: now, final: false };
         item.text += event.text;
-        runtime.live.set(event.itemId, item);
+        runtime.live.set(key, item);
         if (!event.thinking) runtime.preview = previewOf(item.text);
         this.throttledUpdate(paneId, runtime, now);
         return;
       }
       case "message": {
         if (event.replay || event.role === "user") return;
-        const item = runtime.live.get(event.itemId) ?? { id: event.itemId, text: "", thinking: Boolean(event.thinking), createdAt: now, final: true };
+        const key = event.thinking ? `thought:${event.itemId}` : `reply:${event.itemId}`;
+        const item = runtime.live.get(key) ?? { id: key, text: "", thinking: Boolean(event.thinking), createdAt: now, final: true };
         item.text = event.text;
         item.final = true;
-        runtime.live.set(event.itemId, item);
+        runtime.live.set(key, item);
         if (!event.thinking) runtime.preview = previewOf(event.text);
         this.deps.emitUpdated(paneId);
         return;
