@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.11",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Agentes consultam APIs HTTPS usando o nome de uma variável protegida. O Codebrain pede aprovação da URL e aplica o token sem mostrá-lo ao agente."
+      },
+      {
+        "kind": "fix",
+        "text": "Conversas retomadas recebem as instruções atuais para localizar ferramentas do MCP mesmo com o catálogo em cache."
+      }
+    ]
+  },
+  {
     "version": "3.1.10",
     "date": "14/12/2026",
     "highlights": [

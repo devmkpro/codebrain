@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.11] — 2026-12-14
+
+### Features
+
+- Agentes consultam APIs HTTPS usando o nome de uma variável protegida. O Codebrain pede aprovação da URL e aplica o token sem mostrá-lo ao agente.
+
+### Fixes
+
+- Conversas retomadas recebem as instruções atuais para localizar ferramentas do MCP mesmo com o catálogo em cache.
+
 ## [3.1.10] — 2026-12-14
 
 ### Features
