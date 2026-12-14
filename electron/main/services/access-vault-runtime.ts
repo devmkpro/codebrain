@@ -262,6 +262,7 @@ export function getAccessVault(ctx: AppContext): AccessVault {
         // The SSM tunnel is shared, so a separate session on the same host is fine.
         if (plan.forceNew) continue;
         if (ssh.sshSignature !== signature && (plan.tunnel || ssh.sshTunnel)) continue;
+        if (plan.ssmTunnel && !plan.tunnel && !ssh.sshTunnel && ssh.ownerPaneId !== plan.ownerPaneId) continue;
         if (ssh.sshSignature !== signature || ssh.ownerPaneId !== plan.ownerPaneId) {
           throw new AccessVaultError("SSH_IN_USE", "Já existe uma sessão SSH para esta máquina com outro acesso ou responsável. Feche-a antes de abrir outra.");
         }
@@ -278,6 +279,7 @@ export function getAccessVault(ctx: AppContext): AccessVault {
         }
       }
       // The tunnel outlives the pane: closing or losing a terminal keeps it warm for the next connect.
+      let sshArgs = plan.args;
       if (plan.ssmTunnel) {
         const agents = plan.ownerPaneId ? await agentsService(ctx) : null;
         const owner = () => plan.ownerPaneId ? agents?.agentForPane(plan.ownerPaneId) : undefined;
@@ -289,12 +291,17 @@ export function getAccessVault(ctx: AppContext): AccessVault {
           if (owner() !== original || (wasGranted && !granted()))
             throw new AccessVaultError("ACCESS_CHANGED", "O acesso do agente mudou durante a conexão SSH.");
         };
-        await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22, plan.onLogin, revalidate);
+        const preferredPort = plan.ssmTunnel.localPort;
+        const localPort = await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22, plan.onLogin, revalidate);
         await revalidate();
+        if (localPort !== preferredPort) {
+          const hostKey = preferredPort === 22 ? "127.0.0.1" : `[127.0.0.1]:${preferredPort}`;
+          sshArgs = ["-p", String(localPort), "-o", `HostKeyAlias=${hostKey}`, ...plan.args];
+        }
       }
       const paneId = await ctx.ptyManager.spawn(
         { agent: "shell", cwd, workspacePath: cwd },
-        { binary: systemSsh(), args: plan.args },
+        { binary: systemSsh(), args: sshArgs },
       );
       const label = `${plan.tunnel ? "Túnel SSH" : "SSH"} · ${plan.label}`;
       ctx.paneConfigs.set(paneId, { agent: "shell", cwd, workspacePath: cwd, label, args: [], sshHostId: plan.hostId, sshSignature: signature, ...(plan.tunnel ? { sshTunnel: true } : {}), ...(plan.ownerPaneId ? { ownerPaneId: plan.ownerPaneId } : {}) } as any);

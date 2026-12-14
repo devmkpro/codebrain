@@ -15,6 +15,7 @@ export interface SsmTunnelManagerDeps {
   stop?: typeof stopSsmTunnel;
   login?: typeof loginAwsSso;
   probe?: (port: number) => Promise<boolean>;
+  allocatePort?: () => Promise<number>;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
@@ -48,11 +49,23 @@ function probeLocalPort(port: number): Promise<boolean> {
   });
 }
 
+function allocateLocalPort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once("error", reject);
+    server.listen({ host: "127.0.0.1", port: 0, exclusive: true }, () => {
+      const address = server.address() as net.AddressInfo;
+      server.close(error => error ? reject(error) : resolve(address.port));
+    });
+  });
+}
+
 export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
   const start = deps.start ?? startSsmTunnel;
   const stop = deps.stop ?? stopSsmTunnel;
   const login = deps.login ?? loginAwsSso;
   const probe = deps.probe ?? probeLocalPort;
+  const allocatePort = deps.allocatePort ?? allocateLocalPort;
   const now = deps.now ?? Date.now;
   const setTimer = deps.setTimer ?? ((fn, ms) => { const t = setTimeout(fn, ms); t.unref?.(); return t; });
   const clearTimer = deps.clearTimer ?? ((handle) => clearTimeout(handle as NodeJS.Timeout));
@@ -60,7 +73,23 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
   let closed = false;
 
   const keyOf = (c: SsmTunnelConfig, remotePort: number) =>
-    [c.instanceId, c.region, c.profile, c.localPort, remotePort].join("|");
+    [c.instanceId, c.region, c.profile, remotePort].join("|");
+
+  async function startOnAvailablePort(entry: Entry) {
+    for (let attempt = 0; ; attempt++) {
+      const reserved = [...entries.values()].some(other => other !== entry &&
+        other.config.localPort === entry.config.localPort && other.state !== "stopped" && other.state !== "failed");
+      try {
+        if (reserved) throw new AccessVaultError("SSM_LOCAL_PORT_IN_USE", "A porta local do túnel SSM já está em uso.");
+        return await start(entry.config, entry.remotePort);
+      } catch (error) {
+        if (!(error instanceof AccessVaultError) || error.code !== "SSM_LOCAL_PORT_IN_USE" || attempt >= 3) throw error;
+        const localPort = await allocatePort();
+        if (closed) throw new AccessVaultError("SSM_TUNNEL_FAILED", "O aplicativo está encerrando.");
+        entry.config = { ...entry.config, localPort };
+      }
+    }
+  }
 
   function supervise(entry: Entry, child: ChildProcessWithoutNullStreams) {
     entry.child = child;
@@ -97,7 +126,7 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
       try {
         let child: ChildProcessWithoutNullStreams;
         try {
-          child = await start(entry.config, entry.remotePort);
+          child = await startOnAvailablePort(entry);
         } catch (error) {
           if (!(error instanceof AccessVaultError) || error.code !== "SSM_AWS_AUTH_REQUIRED") throw error;
           if (!interactive) { entry.state = "auth_required"; entry.lastError = error.code; throw error; }
@@ -115,7 +144,7 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
           }
           if (closed) throw new AccessVaultError("SSM_TUNNEL_FAILED", "O aplicativo está encerrando.");
           entry.state = "starting";
-          child = await start(entry.config, entry.remotePort);
+          child = await startOnAvailablePort(entry);
         }
         if (closed || entry.state === "stopped") { stop(child); throw new AccessVaultError("SSM_TUNNEL_FAILED", "O túnel SSM foi encerrado."); }
         supervise(entry, child);
@@ -137,20 +166,17 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
   }
 
   /** Return once the local port forwards to the host, starting or healing the tunnel as needed. */
-  async function ensure(config: SsmTunnelConfig, remotePort: number, onLogin?: () => void, revalidate?: () => Promise<void>): Promise<void> {
+  async function ensure(config: SsmTunnelConfig, remotePort: number, onLogin?: () => void, revalidate?: () => Promise<void>): Promise<number> {
     if (closed) throw new AccessVaultError("SSM_TUNNEL_FAILED", "O aplicativo está encerrando.");
     const key = keyOf(config, remotePort);
-    for (const other of entries.values()) {
-      if (other.key !== key && other.config.localPort === config.localPort && other.state !== "stopped")
-        throw new AccessVaultError("SSM_LOCAL_PORT_IN_USE", "Outro host já usa a mesma porta local de túnel SSM.");
-    }
     let entry = entries.get(key);
     if (!entry) {
       entry = { key, config, remotePort, state: "starting", attempt: 0, readyAt: 0 };
       entries.set(key, entry);
     }
     if (entry.child && entry.state === "ready") {
-      if (await probe(config.localPort)) return;
+      const port = entry.config.localPort;
+      if (await probe(port) && entry.child && entry.state === "ready" && entry.config.localPort === port) return port;
       // A failed probe alone cannot prove the process is stale. Stopping it here
       // would disconnect every existing SSH pane sharing this SSM session.
       throw new AccessVaultError("SSM_TUNNEL_UNRESPONSIVE", "O túnel SSM não respondeu; a sessão existente foi preservada. Tente novamente ou verifique a conexão.");
@@ -159,6 +185,7 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
     if (entry.state === "stopped") entry.state = "starting";
     if (entry.pending && entry.state === "auth_required") onLogin?.();
     await launch(entry, true, onLogin, revalidate);
+    return entry.config.localPort;
   }
 
   function status() {

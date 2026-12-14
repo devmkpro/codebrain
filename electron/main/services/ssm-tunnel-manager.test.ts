@@ -110,9 +110,24 @@ describe("SSM tunnel manager", () => {
     expect(timers).toHaveLength(0);
   });
 
-  it("refuses a second host on the same local port", async () => {
-    const { manager } = harness();
+  it("starts a second host on a free port without stopping the first tunnel", async () => {
+    const { deps, manager } = harness({ allocatePort: vi.fn(async () => 43424) });
     await manager.ensure(config, 22);
-    await expect(manager.ensure({ ...config, instanceId: "i-0fedcba9876543210" }, 22)).rejects.toMatchObject({ code: "SSM_LOCAL_PORT_IN_USE" });
+    await expect(manager.ensure({ ...config, instanceId: "i-0fedcba9876543210" }, 22)).resolves.toBe(43424);
+    await expect(manager.ensure(config, 22)).resolves.toBe(2224);
+    expect(deps.stop).not.toHaveBeenCalled();
+  });
+
+  it("shares one fallback tunnel across concurrent connects when a foreign process owns the preferred port", async () => {
+    const start = vi.fn().mockRejectedValueOnce(new AccessVaultError("SSM_LOCAL_PORT_IN_USE", "busy")).mockResolvedValueOnce(child());
+    const allocatePort = vi.fn(async () => 43424);
+    const { deps, manager } = harness({ start, allocatePort });
+    await expect(Promise.all([manager.ensure(config, 22), manager.ensure(config, 22)])).resolves.toEqual([43424, 43424]);
+    await expect(manager.ensure({ ...config, localPort: 2225 }, 22)).resolves.toBe(43424);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenLastCalledWith({ ...config, localPort: 43424 }, 22);
+    expect(allocatePort).toHaveBeenCalledOnce();
+    expect(deps.probe).toHaveBeenCalledWith(43424);
+    expect(deps.stop).not.toHaveBeenCalled();
   });
 });

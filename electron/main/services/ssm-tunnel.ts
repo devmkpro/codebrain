@@ -105,9 +105,9 @@ function startTunnelOnce(config: SsmTunnelConfig, remotePort: number, timeout: n
       stopSsmTunnel(child);
     }, timeout);
     const ready = new RegExp(`Port ${config.localPort} opened for sessionId`, "i");
-    const detectAuthFailure = () => {
+    const detectEarlyFailure = () => {
       const error = tunnelError(stderr + "\n" + stdout);
-      if (error.code !== "SSM_AWS_AUTH_REQUIRED") return;
+      if (error.code !== "SSM_AWS_AUTH_REQUIRED" && error.code !== "SSM_LOCAL_PORT_IN_USE") return;
       finish(error);
       stopSsmTunnel(child);
     };
@@ -115,12 +115,12 @@ function startTunnelOnce(config: SsmTunnelConfig, remotePort: number, timeout: n
       if (done) return;
       stdout = (stdout + data.toString()).slice(-8192);
       if (ready.test(stdout)) finish();
-      else detectAuthFailure();
+      else detectEarlyFailure();
     });
     child.stderr.on("data", (data: Buffer) => {
       if (done) return;
       stderr = (stderr + data.toString()).slice(-8192);
-      detectAuthFailure();
+      detectEarlyFailure();
     });
     child.once("error", (error: NodeJS.ErrnoException) => finish(error.code === "ENOENT"
       ? new AccessVaultError("SSM_AWS_CLI_UNAVAILABLE", "Instale a AWS CLI para abrir o túnel SSM.")
