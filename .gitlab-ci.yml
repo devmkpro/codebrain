@@ -80,6 +80,11 @@ build_linux:
 # Windows Build
 build_windows:
   stage: build
+  retry:
+    max: 2
+    when:
+      - script_failure
+      - runner_system_failure
   tags:
     - local
   image: electronuserland/builder:wine-mono
