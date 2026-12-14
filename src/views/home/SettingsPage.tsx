@@ -24,6 +24,7 @@ import {
 } from '../../stores/terminal-settings-store';
 import { useProvidersStore } from '../../stores/providers-store';
 import { CommandApprovalSetting } from '../../components/settings/CommandApprovalSetting';
+import { AgentSystemAccessSetting } from '../../components/settings/AgentSystemAccessSetting';
 import { MarketplaceSection, type MarketplaceSummary } from '../../components/settings/MarketplaceSection';
 import { HOST_LABELS } from '../../lib/resolve-spawn-target';
 import { Select, Switch } from '../../components/ui/ob';
@@ -781,6 +782,7 @@ export function SettingsPage() {
           {/* ── Spawn Padrão ─────────────────────────────────────────── */}
           <SectionCard id="spawn" icon={<Monitor size={13} />} title={t('settings.tab.spawn')} active={open.includes('spawn')} onToggle={toggleSection}>
             <CommandApprovalSetting />
+            <AgentSystemAccessSetting />
             <p className="cb-settings-note">
               {activeWorkspace ? t('settings.spawn.hintProject', { project: activeWorkspace.split(/[\\/]/).pop() ?? activeWorkspace }) : t('settings.spawn.hint')}
             </p>

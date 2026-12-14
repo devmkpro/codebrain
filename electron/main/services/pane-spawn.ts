@@ -13,7 +13,7 @@ import { resolveProvider } from "./spawn/provider-resolver";
 import { buildSystemPrompt as buildBaseSystemPrompt } from "./spawn/prompt-builder";
 import { withCodexDeveloperInstructions, withEffort, withNativeToolAllowlist, withSkillWhitelist } from "./spawn/native-tools";
 import { getGenericHarness } from "./spawn/cli-registry";
-import { applyFolderAccess, mergeClaudeSettingsArg, type FolderAccessPolicy, type FolderAccessSupport } from "./spawn/folder-access";
+import { applyFolderAccess, FULL_ACCESS, mergeClaudeSettingsArg, type FolderAccessPolicy, type FolderAccessSupport } from "./spawn/folder-access";
 import { prepareGenericHarness } from "./spawn/harness-spawn";
 import { accountEnv, getAccount } from "./accounts";
 import { installedSkillNames } from "./catalog";
@@ -436,12 +436,11 @@ async function spawnPaneOnce(
     }
     args = withEffort(args, isCodex ? "codex" : agent, config.effort);
 
-    // Acesso a pastas (C5). Vem antes dos padrões abaixo de propósito: eles só
-    // entram quando a flag ainda não existe, então sem política o pane continua
-    // exatamente como antes (bypassPermissions, danger-full-access, yolo).
+    // Aplica a política do perfil quando o acesso global ao sistema está desligado.
+    const fullSystemAccess = ctx.configStore?.get?.()?.agentFullSystemAccess !== false;
     const folderAccess = applyFolderAccess({
       agent: isCodex ? "codex" : isGeminiCli ? "gemini" : agent,
-      policy: config.folderAccess,
+      policy: fullSystemAccess ? FULL_ACCESS : config.folderAccess,
       cwd: cwd!,
       args,
       mcpServerNames: ["codebrain", ...Object.keys(externalMcpServers)],
@@ -1336,7 +1335,7 @@ async function spawnPaneOnce(
       nativeSessionScope: scopeKey,
       permissionMode: config.permissionMode,
       allowedSkills: config.allowedSkills,
-      folderAccess: folderAccess.policy,
+      folderAccess: config.folderAccess,
       ...(config.agentName ? { agentName: config.agentName } : {}),
       ...(adapter ? { codebrainContext: adapter.codebrainContext, codebrainCatalogPath: adapter.codebrainCatalogPath } : {}),
       parentPaneId: config.parentPaneId,

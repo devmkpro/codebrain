@@ -9,6 +9,7 @@ export interface AppConfig {
   outputSaver?: boolean;
   autoRestore?: boolean;
   agentCommandApproval?: "always" | "ask";
+  agentFullSystemAccess?: boolean;
   globalEnv?: Record<string, string>;
   notifications?: NotificationSettings;
   [key: string]: unknown;

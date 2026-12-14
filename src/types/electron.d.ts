@@ -295,6 +295,7 @@ export interface AppConfig {
   theme?: "dark" | "light";
   autoRestore?: boolean;
   agentCommandApproval?: "always" | "ask";
+  agentFullSystemAccess?: boolean;
   preferredAgent?: string;
   notifications?: {
     onTaskComplete?: boolean;

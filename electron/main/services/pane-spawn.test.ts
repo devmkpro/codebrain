@@ -42,6 +42,36 @@ beforeEach(() => {
 });
 
 describe("spawn orchestration offline", () => {
+  it.each([
+    { setting: undefined, expected: "full" },
+    { setting: true, expected: "full" },
+    { setting: false, expected: "workspace" },
+  ])("applies $expected access to a saved workspace-restricted agent when system access is $setting", async ({ setting, expected }) => {
+    const workspace = fs.mkdtempSync(path.join(os.tmpdir(), "codebrain-system-access-"));
+    const promptPath = path.join(workspace, "system.md");
+    fs.writeFileSync(promptPath, "Project instructions.");
+    vi.mocked(buildSystemPrompt).mockReturnValueOnce(promptPath);
+    vi.mocked(attachCodebrainContext).mockImplementationOnce(prompt => prompt);
+    ctx.configStore.get = () => ({ agentFullSystemAccess: setting });
+    ctx.ptyManager.attachStructured = vi.fn();
+    const open = vi.spyOn(structuredSpawn, "openStructuredPane").mockResolvedValueOnce({ paneId: "fixture", pane: { kind: "codex" }, flush: () => {} } as any);
+    try {
+      const result = await spawnPaneInternal(ctx, {
+        paneId: "fixture",
+        agent: "codex",
+        cwd: workspace,
+        folderAccess: { mode: "workspace", folders: [] },
+      });
+      const policy = { mode: expected, folders: [] };
+      expect(result, result.error).toMatchObject({ ok: true, folderAccess: { policy } });
+      expect(open).toHaveBeenCalledWith(expect.objectContaining({ folderAccess: policy }), expect.anything());
+    } finally {
+      open.mockRestore();
+      fs.unlinkSync(promptPath);
+      fs.rmdirSync(workspace);
+    }
+  });
+
   it("uses asynchronous CLI detection and reuses a live pane with an explicit id", async () => {
     ctx.cliDetector.getAll = vi.fn();
     const request = { paneId: "fixture", agent: "kiro", cwd: process.cwd() };
