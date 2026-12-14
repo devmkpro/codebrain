@@ -27,6 +27,8 @@ import { registerAccessHandlers } from "./register-access";
 import { registerOfficeHandlers } from "./register-office";
 import { registerI18nHandlers } from "./register-i18n";
 import { registerAgentsHandlers } from "./register-agents";
+import { registerMcpSettings } from "./register-mcp-settings";
+import { registerGitBranches } from "./register-git-branches";
 import { registerLocalImports } from "./register-local-imports";
 import { registerTeamsHandlers } from "./register-teams";
 import { registerProjectHandlers } from "./register-projects";
@@ -43,6 +45,8 @@ export function registerAllIpcHandlers(ctx: AppContext): void {
     ["chat", registerChatHandlers],
     ["usage", registerUsageHandlers],
     ["agents", registerAgentsHandlers],
+    ["mcp-settings", registerMcpSettings],
+    ["git-branches", registerGitBranches],
     ["local-imports", registerLocalImports],
     ["teams", registerTeamsHandlers],
     ["projects", registerProjectHandlers],

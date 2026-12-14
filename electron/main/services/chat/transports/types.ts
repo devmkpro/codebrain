@@ -14,6 +14,7 @@ export type ChatTransportKind = "claude-sdk" | "codex-app-server" | "acp" | "pty
 
 /** Servidor MCP entregue ao CLI: stdio (`command`) ou HTTP (`url`). */
 export interface TransportMcpServer {
+  transport?: "http" | "sse" | "stdio";
   name: string;
   command?: string;
   args?: string[];

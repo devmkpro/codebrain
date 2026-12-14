@@ -7,14 +7,14 @@ export interface ExternalMcpServer {
   args: string[];
   env?: Record<string, string>;
   envVars?: string[];
-  importSource?: "claude" | "codex";
+  importSource?: "claude" | "codex" | "manual";
 }
 export type ExternalMcpServers = Record<string, ExternalMcpServer>;
 
 export interface ExternalMcpHttpServer {
-  type: "http";
+  type: "http" | "sse";
   url: string;
-  importSource: "claude" | "codex";
+  importSource: "claude" | "codex" | "manual";
   envHttpHeaders?: Record<string, string>;
   bearerTokenEnvVar?: string;
 }
@@ -34,8 +34,8 @@ export function isEnvReference(value: unknown): value is string {
 export function validImportedServer(value: unknown): value is ImportedMcpServer {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const server = value as Record<string, unknown>;
-  if (server.importSource !== "claude" && server.importSource !== "codex") return false;
-  if (server.type === "http") {
+  if (server.importSource !== "claude" && server.importSource !== "codex" && server.importSource !== "manual") return false;
+  if (server.type === "http" || server.type === "sse") {
     if (typeof server.url !== "string" || /[\s\x00-\x1f?#]/.test(server.url) || "command" in server) return false;
     try {
       const url = new URL(server.url);

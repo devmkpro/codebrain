@@ -66,16 +66,19 @@ function ImportGroup({ items, selected, conflicts, toggle, disabled }: {
   </section>;
 }
 
-export function LocalImportSettings() {
+export function LocalImportSettings({ onMcpImported }: {
+  onMcpImported?: (result: { imported: number; skipped: number }) => void;
+}) {
   const t = useT();
-  const { items, scanned, busy, failed, scan, apply, notice, dismiss, result } = useLocalImports();
+  const { items: allItems, scanned, busy, failed, scan, apply, notice, dismiss, result } = useLocalImports();
+  const items = onMcpImported ? allItems.filter(item => item.kind === "mcp") : allItems;
   const [selected, setSelected] = React.useState(new Set<string>());
   const [approved, setApproved] = React.useState(false);
   const [search, setSearch] = React.useState("");
   React.useEffect(() => {
     if (!scanned) void scan();
-    if (notice) dismiss();
-  }, [scanned, scan, notice, dismiss]);
+    if (notice && !onMcpImported) dismiss();
+  }, [scanned, scan, notice, dismiss, onMcpImported]);
   const conflicts = selectionConflicts(items, selected);
   const servers = items.filter((item) => item.kind === "mcp" && selected.has(item.id));
   const query = search.trim().toLowerCase();
@@ -96,8 +99,15 @@ export function LocalImportSettings() {
     setApproved(false);
   };
   const blocked = !!busy || !!conflicts.size || !selected.size || selected.size > 1000 || (!!servers.length && !approved);
+  const submit = async () => {
+    if (blocked || (onMcpImported && servers.length !== selected.size)) return;
+    await apply(selected, approved);
+    reset();
+    const outcome = useLocalImports.getState().result;
+    if (outcome) onMcpImported?.(outcome);
+  };
   return <div className="cb-local-imports">
-    <p>{t("imports.description")}</p>
+    <p>{t(onMcpImported ? "mcp.importHint" : "imports.description")}</p>
     <div className="cb-import-controls">
       <input type="search" value={search} placeholder={t("imports.search")} aria-label={t("imports.search")} onChange={(event) => setSearch(event.target.value)} />
       <button className="ui-button ui-button-variant-outline ui-button-size-sm" type="button" disabled={!!busy} onClick={() => { reset(); void scan(); }}>
@@ -106,8 +116,8 @@ export function LocalImportSettings() {
     </div>
     {busy === "scan" && <p role="status">{t("imports.scanning")}</p>}
     {failed && <p role="alert">{t("imports.failed." + failed)}</p>}
-    {result && <p role="status">{t("imports.result", { imported: result.imported, skipped: result.skipped })}</p>}
-    {scanned && !busy && !failed && !filtered.length && <p>{t(items.length ? "imports.noMatches" : "imports.empty")}</p>}
+    {!onMcpImported && result && <p role="status">{t("imports.result", { imported: result.imported, skipped: result.skipped })}</p>}
+    {scanned && !busy && !failed && !filtered.length && <p>{t(items.length ? "imports.noMatches" : onMcpImported ? "mcp.importEmpty" : "imports.empty")}</p>}
     {kinds.flatMap((kind) => sources.map((source) => {
       const members = filtered.filter((item) => item.source === source && item.kind === kind);
       return members.length ? <ImportGroup key={kind + source} items={members} selected={selected} conflicts={conflicts} toggle={toggle} disabled={!!busy} /> : null;
@@ -123,7 +133,7 @@ export function LocalImportSettings() {
       <div className="cb-import-controls">
         <button className="ui-button ui-button-variant-ghost ui-button-size-sm" type="button" disabled={!!busy || !selected.size} onClick={reset}>{t("imports.clear")}</button>
         <button className="ui-button ui-button-variant-default ui-button-size-sm" type="button" disabled={blocked}
-          onClick={() => { void apply(selected, approved); reset(); }}>{t(busy === "apply" ? "imports.applying" : "imports.apply", { count: selected.size })}</button>
+          onClick={() => void submit()}>{t(busy === "apply" ? "imports.applying" : "imports.apply", { count: selected.size })}</button>
       </div>
     </footer>}
   </div>;

@@ -30,9 +30,9 @@ function secretLike(value: string): boolean {
   return /(?:^|[^a-z0-9])(?:token|password|passwd|secret|credential|api[-_]?key|authorization|private[-_]?key|bearer)(?:$|[^a-z0-9])|(?:^|[^\w])(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|eyJ)[\w-]+|[a-zA-Z0-9_-]{36,}|[?#]|\$\{|:\/\/[^/]*@/i.test(value);
 }
 
-function normalizeHttp(source: Source, raw: Data): ImportedMcpServer | null {
+function normalizeHttp(source: Source | "manual", raw: Data): ImportedMcpServer | null {
   if (typeof raw.url !== "string" || raw.url.length > 2048 || raw.command || raw.oauth ||
-      (raw.type && !["http", "streamable-http"].includes(String(raw.type)))) return null;
+      (raw.type && !["http", "streamable-http", "sse"].includes(String(raw.type)))) return null;
   try {
     const url = new URL(raw.url);
     if (secretLike(decodeURIComponent(url.pathname)) || /\s/.test(raw.url)) return null;
@@ -45,7 +45,8 @@ function normalizeHttp(source: Source, raw: Data): ImportedMcpServer | null {
     if (!record(fields)) return null;
     for (const [name, value] of Object.entries(fields)) {
       if (typeof value !== "string" || !/^[a-zA-Z0-9-]{1,100}$/.test(name)) return null;
-      if (Object.keys(headers).some(k => k.toLowerCase() === name.toLowerCase())) return null;
+      if (source === "claude" && !refs && /^user-agent$/i.test(name) && /^[\w.-]+\/[\d.]+$/.test(value)) continue;
+      if (/^(host|content-length|transfer-encoding|connection|proxy-authorization|cookie|constructor|prototype)$/i.test(name) || Object.keys(headers).some(k => k.toLowerCase() === name.toLowerCase())) return null;
       if (!refs && /^authorization$/i.test(name) && /^Bearer \$\{[a-zA-Z_][a-zA-Z0-9_]*\}$/i.test(value)) {
         if (bearer !== undefined) return null;
         bearer = value.slice(9, -1);
@@ -57,13 +58,13 @@ function normalizeHttp(source: Source, raw: Data): ImportedMcpServer | null {
     }
   }
   if (bearer !== undefined && (!isEnvReference(bearer) || Object.keys(headers).some(key => /^authorization$/i.test(key)))) return null;
-  const server = { type: "http", url: raw.url, importSource: source,
+  const server = { type: raw.type === "sse" ? "sse" : "http", url: raw.url, importSource: source,
     ...(bearer !== undefined ? { bearerTokenEnvVar: bearer } : {}),
     ...(Object.keys(headers).length ? { envHttpHeaders: headers } : {}) };
   return validImportedServer(server) ? server : null;
 }
 
-function normalize(source: Source, raw: Data): ImportedMcpServer | null {
+export function normalize(source: Source | "manual", raw: Data): ImportedMcpServer | null {
   if (raw.disabled === true || raw.enabled === false || raw.cwd || raw.tools || raw.enabled_tools || raw.disabled_tools) return null;
   if (raw.url !== undefined) return normalizeHttp(source, raw);
   if ((raw.type && raw.type !== "stdio") || typeof raw.command !== "string") return null;
@@ -93,7 +94,7 @@ async function sourceServers(file: string, source: Source): Promise<Data> {
   } catch { return {}; }
 }
 
-async function registry(file: string) {
+export async function registry(file: string) {
   const text = await readConfig(file);
   const root = text === null ? {} : JSON.parse(text);
   if (!record(root) || ("mcpServers" in root && !record(root.mcpServers))) throw new Error("Registro MCP inválido.");
@@ -119,6 +120,14 @@ function destinationStatus(servers: Data, { name, server, conflict }: Registrati
 async function addServer(file: string, entry: Registration): Promise<boolean> {
   const raw = (await sourceServers(entry.file, entry.source))[entry.name];
   if (!record(raw) || !isDeepStrictEqual(entry.server, normalize(entry.source, raw))) return false;
+  return updateRegistry(file, servers => {
+    if (destinationStatus(servers, entry) !== "available") return false;
+    servers[entry.name] = entry.server;
+    return true;
+  });
+}
+
+export async function updateRegistry(file: string, change: (servers: Data) => boolean): Promise<boolean> {
   const directory = path.dirname(file);
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
   if (!(await fs.lstat(directory)).isDirectory()) return false;
@@ -127,9 +136,11 @@ async function addServer(file: string, entry: Registration): Promise<boolean> {
   const temp = file + "." + randomUUID() + ".tmp";
   try {
     const { root, servers, text } = await registry(file);
-    if (destinationStatus(servers, entry) !== "available") return false;
-    root.mcpServers = { ...servers, [entry.name]: entry.server };
-    await fs.writeFile(temp, JSON.stringify(root, null, 2) + "\n", { mode: 0o600, flag: "wx" });
+    if (!change(servers)) return false;
+    root.mcpServers = servers;
+    const payload = JSON.stringify(root, null, 2) + "\n";
+    if (Buffer.byteLength(payload, "utf8") > 8 * 1024 * 1024) throw new Error("Registro MCP muito grande.");
+    await fs.writeFile(temp, payload, { mode: 0o600, flag: "wx" });
     if (await readConfig(file) !== text) return false;
     await fs.rename(temp, file);
     return true;
@@ -138,6 +149,45 @@ async function addServer(file: string, entry: Registration): Promise<boolean> {
     await fs.unlink(temp).catch(() => {});
     await fs.unlink(lock);
   }
+}
+
+async function readObject(file: string): Promise<Data> {
+  try {
+    const data = JSON.parse((await readConfig(file))?.replace(/^\uFEFF/, "") || "{}");
+    return record(data) ? data : {};
+  } catch { return {}; }
+}
+
+async function childPath(root: string, relative: string) {
+  const file = await fs.realpath(path.resolve(root, relative)).catch(() => "");
+  if (!file) return;
+  const sub = path.relative(root, file);
+  if (sub && !path.isAbsolute(sub) && !sub.startsWith("..")) return file;
+}
+
+async function claudePluginFiles(claude: string) {
+  const plugins = path.join(claude, "plugins");
+  const cache = await fs.realpath(path.join(plugins, "cache")).catch(() => "");
+  if (!cache) return [];
+  const { enabledPlugins } = await readObject(path.join(claude, "settings.json"));
+  const { plugins: installed } = await readObject(path.join(plugins, "installed_plugins.json"));
+  if (!record(enabledPlugins) || !record(installed)) return [];
+  const files: string[] = [];
+  for (const [id, enabled] of Object.entries(enabledPlugins).slice(0, 128)) {
+    const versions = installed[id];
+    if (enabled !== true || !Array.isArray(versions)) continue;
+    const entry = versions.find(item => record(item) && item.scope === "user");
+    if (!entry || typeof entry.installPath !== "string") continue;
+    const dir = await childPath(cache, entry.installPath);
+    if (!dir) continue;
+    const manifest = await childPath(dir, ".claude-plugin/plugin.json");
+    if (!manifest) continue;
+    const config = (await readObject(manifest)).mcpServers ?? ".mcp.json";
+    if (typeof config !== "string" || !config.endsWith(".json")) continue;
+    const file = await childPath(dir, config);
+    if (file) files.push(file);
+  }
+  return files;
 }
 
 export async function scanLocalMcp(roots: LocalImportRoots): Promise<LocalImportCandidate[]> {
@@ -150,6 +200,7 @@ export async function scanLocalMcp(roots: LocalImportRoots): Promise<LocalImport
     path.join(roots.home, "AppData", "Roaming", "Claude", "claude_desktop_config.json"),
     path.join(roots.home, "Library", "Application Support", "Claude", "claude_desktop_config.json"),
     path.join(roots.home, ".config", "Claude", "claude_desktop_config.json"),
+    ...await claudePluginFiles(roots.claude),
   ]);
   const sources: [Source, string][] = [...files].map(file => ["claude", file]);
   sources.push(["codex", path.join(roots.codex, "config.toml")]);
@@ -240,20 +291,25 @@ export function importedTransportServers(provider: string, home = homedir(), env
   catch { return result; }
   for (const [name, server] of entries) {
     if (native.has(name.toLowerCase())) continue;
-    if ("command" in server) {
-      const refs = Object.fromEntries((server.envVars ?? []).map(key => [key, key]));
-      const values = resolveVariables(refs, env);
-      if (values) result[name] = { name, command: server.command, args: server.args, ...(Object.keys(values).length ? { env: values } : {}) };
-      continue;
-    }
-    const headers = resolveVariables(server.envHttpHeaders ?? {}, env);
-    if (!headers) continue;
-    if (server.bearerTokenEnvVar) {
-      const token = env[server.bearerTokenEnvVar];
-      if (!token || /[\r\n\0]/.test(token)) continue;
-      headers.Authorization = "Bearer " + token;
-    }
-    result[name] = { name, url: server.url, ...(Object.keys(headers).length ? { headers } : {}) };
+    const resolved = resolveMcpServer(name, server, env);
+    if (resolved) result[name] = resolved;
   }
   return result;
+}
+
+export function resolveMcpServer(name: string, server: ImportedMcpServer, env: NodeJS.ProcessEnv): TransportMcpServer | undefined {
+  if ("command" in server) {
+    const refs = Object.fromEntries((server.envVars ?? []).map(key => [key, key]));
+    const values = resolveVariables(refs, env);
+    if (values) return { name, command: server.command, args: server.args, ...(Object.keys(values).length ? { env: values } : {}) };
+    return undefined;
+  }
+  const headers = resolveVariables(server.envHttpHeaders ?? {}, env);
+  if (!headers) return undefined;
+  if (server.bearerTokenEnvVar) {
+    const token = env[server.bearerTokenEnvVar];
+    if (!token || /[\r\n\0]/.test(token)) return undefined;
+    headers.Authorization = "Bearer " + token;
+  }
+  return { name, url: server.url, ...(server.type === "sse" ? { transport: "sse" } : {}), ...(Object.keys(headers).length ? { headers } : {}) };
 }

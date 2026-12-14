@@ -1,4 +1,5 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+import { GitBranchPicker } from "./GitBranchPicker";
 import React from "react";
 import {
   ArrowUp,
@@ -276,6 +277,7 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
         </div>
       </div>
       <div className="conversation-header-actions no-drag">
+        {!pane.opening && <GitBranchPicker key={pane.id} paneId={pane.id} />}
         <HeaderModelPicker pane={pane} />
         {loginOpen && <LoginDialog agent={pane.agent} open onClose={() => setLoginOpen(false)} />}
         {loginStatus && loginStatus.state === "signed-out" && (

@@ -1,0 +1,102 @@
+.cb-mcp-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 15px;
+  color: var(--openbot-text-primary);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-mcp-settings p,
+.cb-mcp-dialog .ui-field-description {
+  margin: 0;
+  color: var(--openbot-text-secondary);
+  line-height: 1.5;
+}
+
+.cb-mcp-toolbar,
+.cb-mcp-controls,
+.cb-mcp-row,
+.cb-mcp-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cb-mcp-toolbar,
+.cb-mcp-row {
+  flex-wrap: wrap;
+}
+
+.cb-mcp-toolbar > input {
+  min-width: 0;
+  flex: 1;
+}
+
+.cb-mcp-row {
+  padding-block: 13px;
+  border-top: 1px solid var(--openbot-border);
+}
+
+.cb-mcp-name {
+  flex: 1 1 190px;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cb-mcp-name > svg {
+  width: 18px;
+  flex: none;
+  color: var(--openbot-text-secondary);
+}
+
+.cb-mcp-name p,
+.cb-mcp-dialog .ui-field-description {
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-mcp-controls {
+  margin-inline-start: auto;
+}
+
+.cb-mcp-settings [role="alert"],
+.cb-mcp-settings .cb-mcp-warning {
+  color: var(--openbot-warning-text);
+}
+
+.cb-mcp-settings [role="status"] {
+  color: var(--openbot-text-primary);
+}
+
+.cb-mcp-empty {
+  padding-block: 24px;
+  text-align: center;
+}
+
+.cb-mcp-dialog .custom-provider-fields[hidden] {
+  display: none;
+}
+
+.cb-mcp-dialog .custom-provider-form {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.cb-mcp-dialog textarea {
+  resize: vertical;
+  font-family: var(--openbot-font-mono, monospace);
+}
+
+.cb-mcp-dialog .cb-provider-actions {
+  display: flex;
+  gap: 8px;
+  padding: 12px 24px 20px;
+}
+
+.ui-dialog-content.custom-provider-dialog.cb-mcp-dialog {
+  background: var(--openbot-bg-sheet, #141414);
+}
+
+.cb-mcp-dialog .custom-provider-form {
+  padding-top: 12px;
+}

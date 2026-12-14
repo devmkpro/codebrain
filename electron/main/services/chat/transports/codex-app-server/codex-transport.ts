@@ -171,7 +171,7 @@ export class CodexAppServerTransport implements ChatTransport {
 
   /** `config` do thread: MCP do Codebrain e dos externos, no formato do config.toml. */
   private threadConfig(): Record<string, unknown> | undefined {
-    const servers = this.options.mcpServers ?? [];
+    const servers = this.options.mcpServers?.filter(server => server.transport !== "sse") ?? [];
     if (!servers.length) return undefined;
     const config: Record<string, unknown> = {};
     for (const server of servers) {

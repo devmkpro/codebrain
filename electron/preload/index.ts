@@ -224,6 +224,8 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
   },
 
   // Agentes persistentes (C2): criar, editar, duplicar, excluir com desfazer.
+  mcpSettings: { run: (request: import("../../src/types/mcp-settings").McpRequest) => ipcRenderer.invoke("mcp-settings:run", request) },
+  gitBranches: { run: (request: import("../../src/types/git-branches").BranchRequest) => ipcRenderer.invoke("git-branches:run", request) },
   localImports: {
     scan: () => ipcRenderer.invoke("local-imports:scan"),
     apply: (ids: string[]) => ipcRenderer.invoke("local-imports:apply", ids),

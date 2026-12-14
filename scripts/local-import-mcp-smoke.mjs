@@ -55,9 +55,22 @@ try {
     '[mcp_servers.bad]', 'command = "fixture"', 'args = ["--token", "fixture-private"]',
   ].join("\n"));
 
+  const plugins = join(roots.claude, "plugins");
+  const installed = {};
+  for (const id of ["active", "disabled", "project", "escape"]) {
+    const dir = join(plugins, "cache", id);
+    installed[id] = [{ scope: id === "project" ? "project" : "user", installPath: dir }];
+    const config = id === "escape" ? "../../outside.json" : "./mcp.claude-code.json";
+    write(join(dir, ".claude-plugin", "plugin.json"), { mcpServers: config });
+    write(join(dir, config), { mcpServers: { [id]: { type: "http", url: "https://example.test/mcp", headers: { "User-Agent": "demo-plugin/1.2.3" } } } });
+  }
+  write(join(plugins, "installed_plugins.json"), { plugins: installed });
+  write(join(roots.claude, "settings.json"), { enabledPlugins: { active: true, disabled: false, project: true, escape: true } });
   const entries = await scanLocalMcp(roots);
   const find = (name, source) => entries.find(c => c.item.name === name && (!source || c.item.source === source));
   for (const name of ["projectOnly", "codebrain", "loop", "off"]) assert.equal(find(name), undefined);
+  assert.equal(find("active", "claude").item.status, "available");
+  for (const name of ["disabled", "project", "escape"]) assert.equal(find(name), undefined);
   for (const name of ["blocked", "invalid", "environment", "bad"]) {
     assert.equal(find(name).item.status, "unsupported");
     assert.equal(await find(name).apply(), false);

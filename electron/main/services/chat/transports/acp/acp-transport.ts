@@ -144,7 +144,7 @@ export class AcpTransport implements ChatTransport {
     for (const server of this.options.mcpServers ?? []) {
       const pairs = (record?: Record<string, string>) => Object.entries(record ?? {}).map(([name, value]) => ({ name, value }));
       if (server.command) list.push({ name: server.name, command: server.command, args: server.args ?? [], env: pairs(server.env) });
-      else if (server.url && mcp.http) list.push({ type: "http", name: server.name, url: server.url, headers: pairs(server.headers) });
+      else if (server.url && mcp.http && server.transport !== "sse") list.push({ type: "http", name: server.name, url: server.url, headers: pairs(server.headers) });
       else if (server.url && mcp.sse) list.push({ type: "sse", name: server.name, url: server.url, headers: pairs(server.headers) });
       else if (server.url) this.emit({ type: "warning", message: `O ${this.agent} não aceita MCP por HTTP; o servidor ${server.name} ficou de fora.` });
     }
