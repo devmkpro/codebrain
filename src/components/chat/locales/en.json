@@ -73,6 +73,8 @@
   "chat.empty.agent.example.tests": "Run the tests and fix what fails",
   "chat.empty.agent.example.review": "Review the uncommitted changes",
   "chat.awaiting.title": "Waiting for replies",
+  "chat.awaiting.hide": "Hide request to {name} without stopping the agent",
+  "chat.awaiting.hideAll": "Close list without stopping agents",
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{done} of {total} replied",
   "chat.awaiting.state.asked": "Asked",

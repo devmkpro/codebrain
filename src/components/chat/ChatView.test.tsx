@@ -10,7 +10,7 @@ import { resetCliLoginCache } from "../cli-login/use-cli-login";
 import type { Agent } from "../../types/agents";
 import { useChatViewStore } from "./chat-view-store";
 import { __resetChatBridge, agentStatus, chatDrafts, fromLegacyMessage, shortTime, useChatStatesStore } from "./chat-data";
-import { ChatView, cliProductName, withAttachments } from "./ChatView";
+import { AwaitingReplies, ChatView, cliProductName, withAttachments } from "./ChatView";
 import { normalizeAddress } from "./AgentBrowserPanel";
 import { parseBlocks, MarkdownText } from "./MarkdownText";
 
@@ -349,6 +349,26 @@ describe("ChatView", () => {
     expect(screen.getByText("1/2")).toBeTruthy();
     expect(screen.getByText("Reprovei o rodapé")).toBeTruthy();
     expect(screen.getByText("Trabalhando")).toBeTruthy();
+  });
+
+  it("fecha uma solicitação parada e preserva novas solicitações da mesma agente", () => {
+    const storage = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+    const request = { id: "old", toPaneId: "lia", question: "Examinar o repositório", askedAt: 1, status: "requested" as const };
+    const next = { ...request, id: "new", question: "Nova revisão", askedAt: 2 };
+    const view = (items: ChatAgentState["awaiting"]) => <AwaitingReplies paneId="atlas" items={items} nameFor={() => "Lia"} />;
+    const first = render(view([request]));
+    fireEvent.click(screen.getByRole("button", { name: /Ocultar solicitação para Lia/ }));
+    expect(screen.queryByText("Aguardando respostas")).toBeNull();
+    first.unmount();
+    render(view([request, next]));
+    expect(screen.queryByText(request.question)).toBeNull();
+    expect(screen.getByText(next.question)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Fechar lista/ }));
+    expect(screen.queryByText(next.question)).toBeNull();
+    render(<AwaitingReplies paneId="other" items={[request]} nameFor={() => "Lia"} />);
+    expect(screen.getByText(request.question)).toBeTruthy();
+    expect([...storage.values()].join("")).not.toContain(request.question);
   });
 
   it("CLI paralelo não mostra o aviso de turno único", async () => {

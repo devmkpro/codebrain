@@ -825,10 +825,32 @@ function ConversationTimeline({
 
 // ── Aguardando respostas ────────────────────────────────────────────────────
 
-export function AwaitingReplies({ items, nameFor }: { items: ChatAwaitingReply[]; nameFor: (paneId?: string, fallback?: string) => string }) {
+function readHiddenRequests(key: string): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return Array.isArray(value) ? value.filter(id => typeof id === "string").slice(-100) : [];
+  } catch { return []; }
+}
+
+export function AwaitingReplies({ paneId, items: requests, nameFor }: { paneId: string; items: ChatAwaitingReply[]; nameFor: (paneId?: string, fallback?: string) => string }) {
   const t = useT();
   const [open, setOpen] = React.useState(true);
   const panelId = React.useId();
+  const storageKey = "codebrain.hidden-requests.v1." + paneId;
+  const [hidden, setHidden] = React.useState(() => readHiddenRequests(storageKey));
+  React.useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === storageKey || event.key === null) setHidden(readHiddenRequests(storageKey));
+    };
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [storageKey]);
+  const items = requests.filter(item => !hidden.includes(item.id));
+  const dismiss = (ids: string[]) => {
+    const next = [...new Set([...hidden, ...readHiddenRequests(storageKey), ...ids])].slice(-100);
+    setHidden(next);
+    try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { return; }
+  };
   if (items.length === 0) return null;
   const done = items.filter((item) => item.status === "answered").length;
   const ratio = done / items.length;
@@ -856,12 +878,16 @@ export function AwaitingReplies({ items, nameFor }: { items: ChatAwaitingReply[]
           <span className="sr-only">{t("chat.awaiting.summary", { done, total: items.length })}</span>
           <ChevronDown className="task-list-chevron" aria-hidden />
         </button>
+        <button type="button" className={`${ICON_BUTTON} awaiting-replies-dismiss`} aria-label={t("chat.awaiting.hideAll")} title={t("chat.awaiting.hideAll")} onClick={() => dismiss(items.map(item => item.id))}>
+          <X size={16} aria-hidden />
+        </button>
       </div>
       <div id={panelId} className="task-list-panel" inert={open ? undefined : true}>
         <ol className="task-list-items">
           {items.map((item, index) => {
             const state = item.status === "answered" ? "done" : item.status === "working" ? "active" : "pending";
             const preview = item.status === "answered" ? item.answerPreview ?? item.question : item.question;
+            const hideLabel = t("chat.awaiting.hide", { name: nameFor(item.toPaneId, item.toName) });
             return (
               <li key={item.id} className="task-list-item awaiting-replies-item" data-state={state} style={{ "--task-list-index": index } as React.CSSProperties}>
                 <AgentAvatar seed={item.toPaneId} size={18} motion="idle" className="awaiting-replies-avatar" />
@@ -871,11 +897,14 @@ export function AwaitingReplies({ items, nameFor }: { items: ChatAwaitingReply[]
                 </span>
                 <span className="awaiting-replies-state">
                   <span className="awaiting-replies-state-label">{label[item.status]}</span>
-                  <span className="awaiting-replies-mark">
+                  {state === "active" && <span className="awaiting-replies-mark">
                     <span className="task-list-item-mark" aria-hidden>
-                      {state === "active" ? <LoaderCircle className="composer-spinner" /> : null}
+                      <LoaderCircle className="composer-spinner" />
                     </span>
-                  </span>
+                  </span>}
+                  <button type="button" className={ICON_BUTTON} aria-label={hideLabel} title={hideLabel} onClick={() => dismiss([item.id])}>
+                    <X size={14} aria-hidden />
+                  </button>
                 </span>
               </li>
             );
@@ -1665,7 +1694,7 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
         agents={others}
         stack={
           <>
-            <AwaitingReplies items={state?.awaiting ?? []} nameFor={nameFor} />
+            <AwaitingReplies key={pane.id} paneId={pane.id} items={state?.awaiting ?? []} nameFor={nameFor} />
             {notices}
           </>
         }

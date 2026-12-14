@@ -73,6 +73,8 @@
   "chat.empty.agent.example.tests": "Rode os testes e corrija o que falhar",
   "chat.empty.agent.example.review": "Revise as mudanças que ainda não foram commitadas",
   "chat.awaiting.title": "Aguardando respostas",
+  "chat.awaiting.hide": "Ocultar solicitação para {name} sem interromper o agente",
+  "chat.awaiting.hideAll": "Fechar lista sem interromper os agentes",
   "chat.awaiting.count": "{done}/{total}",
   "chat.awaiting.summary": "{done} de {total} responderam",
   "chat.awaiting.state.asked": "Solicitada",
