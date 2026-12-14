@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.10] — 2026-12-14
+
+### Features
+
+- Agentes consultam APIs HTTPS com variáveis protegidas do Codebrain. O usuário aprova a URL e o agente recebe a resposta da API com o token oculto.
+
+### Fixes
+
+- Conversas retomadas recebem as instruções atuais para localizar ferramentas com catálogo em cache. A verificação de credenciais do Git Digest mantém a cobertura e usa diretórios temporários com criação e limpeza síncronas.
+
 ## [3.1.9] — 2026-12-14
 
 ### Features

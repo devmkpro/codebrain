@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.10",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Agentes consultam APIs HTTPS com variáveis protegidas do Codebrain. O usuário aprova a URL e o agente recebe a resposta da API com o token oculto."
+      },
+      {
+        "kind": "fix",
+        "text": "Conversas retomadas recebem as instruções atuais para localizar ferramentas com catálogo em cache. A verificação de credenciais do Git Digest mantém a cobertura e usa diretórios temporários com criação e limpeza síncronas."
+      }
+    ]
+  },
+  {
     "version": "3.1.9",
     "date": "14/12/2026",
     "highlights": [
