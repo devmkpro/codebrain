@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.3] — 2026-12-14
+
+### Fixes
+
+- Agentes Codex podem criar e trocar branches diretamente no Git dos repositórios em que têm permissão de escrita.
+
 ## [3.1.2] — 2026-12-14
 
 ### Fixes

@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.3",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Agentes Codex podem criar e trocar branches diretamente no Git dos repositórios em que têm permissão de escrita."
+      }
+    ]
+  },
+  {
     "version": "3.1.2",
     "date": "14/12/2026",
     "highlights": [
