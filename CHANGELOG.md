@@ -2,6 +2,18 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.1] — 2026-12-14
+
+### Features
+
+- Teste servidores MCP antes de salvar. Para entrar pelo navegador, escolha Streamable HTTP e deixe o token e os cabeçalhos em branco. A descoberta OAuth aceita servidores com registro dinâmico, PKCE e autorização na mesma origem.
+- O formulário corrige links HTTP externos para HTTPS e mantém HTTP em localhost. Você pode cancelar o login, tentar novamente ou desconectar a conta.
+
+### Fixes
+
+- A barra lateral consulta novamente o uso do Claude quando a primeira leitura vem sem percentuais, sem precisar abrir as configurações.
+- Feche uma solicitação ou toda a lista de respostas pendentes no chat. As solicitações ocultas permanecem fechadas sem interromper os agentes.
+
 ## [3.1.0] — 2026-12-13
 
 ### Features

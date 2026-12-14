@@ -14,20 +14,34 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.1.0",
-    "date": "13/12/2026",
+    "version": "3.1.1",
+    "date": "14/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Em Configurações → Servidores MCP, importe servidores do Claude e do Codex sem sair da aba. Revise a seleção antes de importar. Configurações existentes ficam preservadas."
+        "text": "Teste servidores MCP antes de salvar. Para entrar pelo navegador, escolha Streamable HTTP e deixe o token e os cabeçalhos em branco. A descoberta OAuth aceita servidores com registro dinâmico, PKCE e autorização na mesma origem."
       },
       {
         "kind": "feat",
-        "text": "Cadastre e teste servidores locais (stdio), Streamable HTTP e SSE. Cole configurações JSON ou TOML e use variáveis de ambiente para as credenciais."
+        "text": "O formulário corrige links HTTP externos para HTTPS e mantém HTTP em localhost. Você pode cancelar o login, tentar novamente ou desconectar a conta."
       },
       {
+        "kind": "fix",
+        "text": "A barra lateral consulta novamente o uso do Claude quando a primeira leitura vem sem percentuais, sem precisar abrir as configurações."
+      },
+      {
+        "kind": "fix",
+        "text": "Feche uma solicitação ou toda a lista de respostas pendentes no chat. As solicitações ocultas permanecem fechadas sem interromper os agentes."
+      }
+    ]
+  },
+  {
+    "version": "3.1.0",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
         "kind": "feat",
-        "text": "No chat de um projeto Git local, clique na branch para buscar atualizações, atualizar por fast-forward ou trocar de branch. A troca e a atualização param se houver alterações locais."
+        "text": "manage MCP servers, import Claude and Codex configurations and switch Git branches in chat"
       }
     ]
   },
