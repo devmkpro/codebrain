@@ -18,6 +18,7 @@ function createAccessHandlers(opts = {}) {
     accessSecretCompare: (input) => invoke("accessSecretCompare", input),
     accessSecretCheckGitlab: (input) => invoke("accessSecretCheckGitlab", input),
     accessSecretCheckGithub: (input) => invoke("accessSecretCheckGithub", input),
+    accessSecretHttpGet: (input) => invoke("accessSecretHttpGet", input),
     accessSshOpen: (input) => invoke("accessSshOpen", input),
     accessSshTunnelOpen: (input) => invoke("accessSshTunnelOpen", input),
     accessAwsSsoLogin: (input) => invoke("accessAwsSsoLogin", input),

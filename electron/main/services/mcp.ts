@@ -22,7 +22,8 @@ import { sendBrowserCmd, saveScreenshot, saveScreenshotElement, getNetworkLog, g
 import { refreshAllWorkspaces, writeContextFiles } from "./workspace";
 import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
-import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken } from "./access-vault-runtime";
+import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi } from "./access-vault-runtime";
+import type { ProtectedHttpInput } from "./protected-env-http";
 import { loginAwsSso } from "./ssm-tunnel";
 import { createSsoProgress } from "./ssm-login-progress";
 import type { AccessHostInput } from "../../../src/types/access-vault";
@@ -84,6 +85,7 @@ function buildMcpBridge(ctx: AppContext) {
     accessSecretCompare: (input: { left: string; right: string }) => accessVaultResult(() => compareGlobalSecrets(ctx, input)),
     accessSecretCheckGitlab: (input: { name: string; urlName: string }) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input)),
     accessSecretCheckGithub: (input: { name: string }) => accessVaultResult(() => checkGlobalGithubToken(ctx, input)),
+    accessSecretHttpGet: (input: ProtectedHttpInput) => accessVaultResult(() => requestGlobalProtectedApi(ctx, input)),
     accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean; requestId?: string }) =>
       ssoProgress(JSON.stringify(["ssh", input.hostId, input.callerPaneId, !!input.newSession]), input.requestId, onLogin =>
         accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forceNew: input.newSession, onLogin }))),

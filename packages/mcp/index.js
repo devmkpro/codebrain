@@ -5341,7 +5341,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_list",
-    "List names of Codebrain global environment variables, without returning protected values. They apply to newly opened agents.",
+    "List saved Codebrain variable names without their protected values. For authenticated HTTPS API reads use access_secret_http_get with the variable name.",
     {},
     async (args) => accessResponse(await accessCall("accessSecretList", args)),
   );
@@ -5368,6 +5368,16 @@ function createCodebrainMCPServer(bridge) {
     "Check GitLab authentication directly via HTTPS GET /api/v4/user with one-time user approval. Supply paired protected variable names only, for example GITLAB_HUBBI_TOKEN and GITLAB_HUBBI_URL. Returns accepted, rejected, forbidden or unavailable. Never pass a token value or URL.",
     { name: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_TOKEN$/), urlName: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_URL$/) },
     async (args) => accessResponse(await accessCall("accessSecretCheckGitlab", args)),
+  );
+  server.tool(
+    "access_secret_http_get",
+    "Query a public HTTPS API with a protected Codebrain variable. Supply the variable name, exact URL and authentication header type only. The desktop asks the user to approve that destination. Codebrain sends the credential without exposing it to the agent. GET only. Returns status and masked JSON or plain text. Do not ask the user to paste the credential.",
+    {
+      name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
+      url: z.string().min(1).max(1400).describe("Exact HTTPS endpoint including any non-secret query parameters."),
+      auth: z.enum(["bearer", "x-api-key", "api-key", "private-token"]).optional().describe("Authentication header. Default: Authorization: Bearer."),
+    },
+    async (args) => accessResponse(await accessCall("accessSecretHttpGet", args)),
   );
   server.tool(
     "access_secret_check_github",

@@ -3,6 +3,7 @@ import { copyProtectedEnv, sendProtectedEnvOverSsh, type SecretCopyRequest } fro
 import { copyProtectedLocal } from "./protected-env-local";
 import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitlab";
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
+import { useProtectedHttp, type ProtectedHttpInput } from "./protected-env-http";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -220,6 +221,25 @@ export async function checkGlobalGithubToken(ctx: AppContext, input: { name: str
       return decision.response === 1;
     },
     check: checkGithubToken,
+  });
+}
+
+export async function requestGlobalProtectedApi(ctx: AppContext, input: ProtectedHttpInput) {
+  const window = ctx.mainWindow;
+  if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal.");
+  return useProtectedHttp(input, {
+    read: () => ctx.configStore.getPublic().globalEnvProtected === true ? ctx.configStore.getGlobalEnvironment() : {},
+    approve: async (endpoint, header) => {
+      if (window.isDestroyed()) return false;
+      const decision = await dialog.showMessageBox(window, {
+        type: "warning", title: "Consultar API com variável protegida",
+        message: `Autorizar o uso de ${input.name} para esta consulta?`,
+        detail: `GET ${endpoint}\nCabeçalho: ${header}\n\nO servidor receberá a credencial e o agente receberá a resposta da API. Confira se o domínio pertence à API esperada.`,
+        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return decision.response === 1 && !window.isDestroyed();
+    },
+    mask: text => maskAccessSecrets(ctx, text),
   });
 }
 

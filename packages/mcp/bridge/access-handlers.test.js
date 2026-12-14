@@ -80,6 +80,18 @@ describe("ferramentas SSH distribuídas com a skill", () => {
       expect(JSON.stringify(result)).not.toContain("fixture-secret");
     } finally { await server.close(); }
   });
+  it("makes protected HTTPS reads discoverable without accepting a raw credential", async () => {
+    const handler = vi.fn(async () => ({ ok: true, status: 200, body: '{"zones":[]}' }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretHttpGet: handler }));
+    try {
+      const tool = server._registeredTools.access_secret_http_get;
+      expect(tool.enabled).toBe(true);
+      const args = { name: "OPTICK_TRADE", url: "https://optick-trade.com/v1/zones", auth: "bearer" };
+      const result = await tool.handler(tool.inputSchema.parse({ ...args, token: "ignored", method: "POST" }), {});
+      expect(handler).toHaveBeenCalledWith(args);
+      expect(JSON.parse(result.content[0].text)).toEqual({ ok: true, status: 200, body: '{"zones":[]}' });
+    } finally { await server.close(); }
+  });
   it("copies protected names using only metadata", async () => {
     const handler = vi.fn(async () => ({ ok: true }));
     const server = createCodebrainMCPServer(createAccessHandlers({ accessSecretCopyProtected: handler }));
