@@ -9,6 +9,8 @@ Use esta skill quando a tarefa indicar uma máquina remota, diagnóstico, manute
 
 ## Acessos do Codebrain
 
+Se o Codebrain retornar `connectionState: auth_required`, avise imediatamente que a AWS aguarda a autenticação no navegador. O login já foi iniciado. Não abra outro link nem repita a abertura do SSH. Quando o usuário concluir o login, consulte a mesma ferramenta com os argumentos originais e o `requestId` recebido. A abertura continua em segundo plano. Só confirme o SSH depois de verificar o terminal com `pane_read`.
+
 Quando o usuário pedir o SSH do projeto atual, comece pelo workspace: leia [contexto do projeto](references/workspace-context.md) antes de abrir a conexão. Reutilize o vínculo comprovado entre projeto, ambiente e cadastro; não tente descobrir o servidor por tentativas de login.
 
 - Consulte `access_host_list` para localizar o cadastro pelo nome. Nunca adivinhe host ou identidade a partir de exemplos.

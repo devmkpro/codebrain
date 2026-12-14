@@ -66,6 +66,16 @@ describe("SSM tunnel manager", () => {
     expect(start).toHaveBeenCalledTimes(2);
   });
 
+  it("does not start or reconnect a tunnel if access was revoked during SSO", async () => {
+    const start = vi.fn().mockRejectedValueOnce(new AccessVaultError("SSM_AWS_AUTH_REQUIRED", "expired"));
+    const { manager, timers } = harness({ start });
+    const revoked = async () => { throw new AccessVaultError("AGENT_ACCESS_DENIED", "revoked"); };
+    await expect(manager.ensure(config, 22, vi.fn(), revoked)).rejects.toMatchObject({ code: "ACCESS_CHANGED" });
+    expect(start).toHaveBeenCalledOnce();
+    expect(manager.status()[0].state).toBe("stopped");
+    expect(timers).toHaveLength(0);
+  });
+
   it("never opens the SSO browser from a background restart", async () => {
     const first = child();
     const start = vi.fn().mockResolvedValueOnce(first)

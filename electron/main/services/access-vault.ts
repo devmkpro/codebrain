@@ -17,6 +17,8 @@ export interface VaultSafeStorage {
 }
 
 export interface SshLaunchPlan {
+  onLogin?: () => void;
+  revalidate?: () => Promise<void>;
   executable: "ssh";
   args: string[];
   hostId: string;
@@ -437,7 +439,7 @@ export function createAccessVault(options: AccessVaultOptions) {
     });
   }
 
-  async function openSsh(hostId: string, optionsOrigin: Origin & { ownerPaneId?: string; forward?: SshForward; forceNew?: boolean } = { source: "user" }) {
+  async function openSsh(hostId: string, optionsOrigin: Origin & { ownerPaneId?: string; forward?: SshForward; forceNew?: boolean; onLogin?: () => void } = { source: "user" }) {
     id(hostId);
     const source = origin(optionsOrigin);
     const forward = optionsOrigin.forward;
@@ -472,6 +474,13 @@ export function createAccessVault(options: AccessVaultOptions) {
         ...forwardArgs.slice(-2),
       ] } : current.plan;
       if (optionsOrigin.forceNew === true) plan.forceNew = true;
+      if (plan.ssmTunnel && optionsOrigin.onLogin) {
+        plan.onLogin = optionsOrigin.onLogin;
+        plan.revalidate = async () => {
+          if ((await connection(hostId, source)).revision !== current.revision)
+            fail("ACCESS_CHANGED", "O acesso foi alterado durante o login. Solicite uma nova conexão.");
+        };
+      }
       let result: { paneId: string; reused?: boolean };
       try { result = await options.openSshPane(ownerPaneId ? { ...plan, ownerPaneId } : plan); }
       catch (error) { if (error instanceof AccessVaultError) throw error; fail("SSH_OPEN_FAILED", "Não foi possível abrir o terminal SSH."); }

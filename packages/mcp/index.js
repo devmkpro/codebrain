@@ -5333,7 +5333,7 @@ function createCodebrainMCPServer(bridge) {
   server.tool(
     "access_aws_sso_login",
     "Start AWS SSO login in the user's browser for an explicitly requested AWS profile; the user must complete authentication.",
-    { profile: z.string().regex(/^[a-zA-Z0-9_.@+-]{1,128}$/) },
+    { profile: z.string().regex(/^[a-zA-Z0-9_.@+-]{1,128}$/), requestId: z.string().uuid().optional().describe("Check an existing login without opening the browser again.") },
     async (args) => accessResponse(await accessCall("accessAwsSsoLogin", args)),
   );
   server.tool(
@@ -5389,6 +5389,7 @@ function createCodebrainMCPServer(bridge) {
       hostId: z.string().uuid(),
       callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Your pane ID. Makes you the terminal's owner so pane_write (with fromPaneId) can type in the visible SSH terminal."),
       newSession: z.boolean().optional().describe("Open a separate SSH terminal instead of reusing an existing one, e.g. when the current one is busy or frozen. SSM hosts share one tunnel, so several sessions are allowed."),
+      requestId: z.string().uuid().optional().describe("On auth_required, notify the user immediately. Check the same request after login with this ID. Do not start a second login."),
     },
     async (args) => accessResponse(await accessCall("accessSshOpen", args)),
   );
@@ -5400,6 +5401,7 @@ function createCodebrainMCPServer(bridge) {
       hostId: z.string().uuid(),
       callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional(),
       direction: z.enum(["local", "remote"]),
+      requestId: z.string().uuid().optional().describe("Check the same tunnel request after AWS SSO login."),
       listenPort: z.number().int().min(1).max(65535),
       targetPort: z.number().int().min(1).max(65535),
     },

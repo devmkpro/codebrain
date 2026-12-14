@@ -2,11 +2,13 @@
 import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ spawn: vi.fn(), existsSync: vi.fn(() => false), createServer: vi.fn() }));
-vi.mock("node:child_process", () => ({ spawn: mocks.spawn }));
+const mocks = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn(), existsSync: vi.fn(() => false), createServer: vi.fn() }));
+vi.mock("node:child_process", () => ({ spawn: mocks.spawn, execFile: mocks.execFile }));
 vi.mock("node:fs", () => ({ existsSync: mocks.existsSync }));
 vi.mock("node:net", () => ({ createServer: mocks.createServer }));
-import { startSsmTunnel } from "./ssm-tunnel";
+import { loginAwsSso, startSsmTunnel } from "./ssm-tunnel";
+import { createSsmTunnelManager } from "./ssm-tunnel-manager";
+import { createSsoProgress } from "./ssm-login-progress";
 
 const config = { instanceId: "i-0123456789abcdef0", region: "sa-east-1", profile: "fixture", localPort: 2221 };
 function child() {
@@ -20,6 +22,55 @@ beforeEach(() => {
   }));
 });
 describe("SSM tunnel", () => {
+  it("shares the browser login per profile and releases it after failure", async () => {
+    const a = loginAwsSso(config.profile);
+    const b = loginAwsSso(config.profile);
+    expect(mocks.execFile).toHaveBeenCalledOnce();
+    mocks.execFile.mock.calls[0][3](new Error("SECRET"));
+    for (const request of [a, b]) {
+      await expect(request).rejects.toMatchObject({ code: "SSO_LOGIN_FAILED", message: expect.not.stringContaining("SECRET") });
+    }
+    const retry = loginAwsSso(config.profile);
+    expect(mocks.execFile).toHaveBeenCalledTimes(2);
+    mocks.execFile.mock.calls[1][3](null);
+    await retry;
+  });
+  it("reports expired AWS credentials before process exit or browser completion, then resumes the same request", async () => {
+    vi.useFakeTimers();
+    const first = child();
+    const second = child();
+    mocks.spawn.mockReturnValueOnce(first).mockReturnValueOnce(second);
+    let finish!: () => void;
+    const login = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+    const manager = createSsmTunnelManager({ login });
+    const run = createSsoProgress();
+    const open = vi.fn(async (notify: () => void) => {
+      await manager.ensure(config, 22, notify);
+      return { ok: true, paneId: "fixture" };
+    });
+    const pending = run("host", undefined, open);
+    await Promise.resolve();
+    first.stderr.emit("data", Buffer.from("Token is exp"));
+    first.stderr.emit("data", Buffer.from("ired and refresh failed: SECRET"));
+    const progress = await pending;
+    expect(progress).toMatchObject({ ok: true, connectionState: "auth_required" });
+    expect(JSON.stringify(progress)).not.toContain("SECRET");
+    expect(first.kill).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledOnce();
+    expect(manager.status()[0].state).toBe("auth_required");
+    if (!("requestId" in progress) || typeof progress.requestId !== "string") throw new Error("Missing request ID");
+    const id = progress.requestId;
+    expect(await run("host", undefined, open)).toEqual(progress);
+    expect(await run("other", id, open)).toMatchObject({ ok: false });
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    second.stdout.emit("data", Buffer.from("Port 2221 opened for sessionId fixture"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await run("host", id, open)).toEqual({ ok: true, paneId: "fixture" });
+    expect(open).toHaveBeenCalledOnce();
+    expect(manager.status()[0].state).toBe("ready");
+    manager.stopAll();
+  });
   it("leaves an occupied port alone and does not start an AWS session", async () => {
     const net = await vi.importActual<typeof import("node:net")>("node:net");
     const listener = net.createServer();

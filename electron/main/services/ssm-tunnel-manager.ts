@@ -89,7 +89,7 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
     }, delay);
   }
 
-  function launch(entry: Entry, interactive: boolean): Promise<void> {
+  function launch(entry: Entry, interactive: boolean, onLogin?: () => void, revalidate?: () => Promise<void>): Promise<void> {
     if (entry.pending) return entry.pending;
     if (entry.timer) { clearTimer(entry.timer); entry.timer = undefined; }
     if (entry.state !== "reconnecting") entry.state = "starting";
@@ -101,7 +101,20 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
         } catch (error) {
           if (!(error instanceof AccessVaultError) || error.code !== "SSM_AWS_AUTH_REQUIRED") throw error;
           if (!interactive) { entry.state = "auth_required"; entry.lastError = error.code; throw error; }
-          await login(entry.config.profile);
+          entry.state = "auth_required";
+          entry.lastError = error.code;
+          const signingIn = login(entry.config.profile);
+          onLogin?.();
+          await signingIn;
+          if (revalidate) {
+            try { await revalidate(); }
+            catch {
+              entry.state = "stopped";
+              throw new AccessVaultError("ACCESS_CHANGED", "O acesso mudou durante o login. Solicite uma nova conexão.");
+            }
+          }
+          if (closed) throw new AccessVaultError("SSM_TUNNEL_FAILED", "O aplicativo está encerrando.");
+          entry.state = "starting";
           child = await start(entry.config, entry.remotePort);
         }
         if (closed || entry.state === "stopped") { stop(child); throw new AccessVaultError("SSM_TUNNEL_FAILED", "O túnel SSM foi encerrado."); }
@@ -112,6 +125,7 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
           "SSM_AWS_AUTH_REQUIRED", "SSM_ACCESS_DENIED", "SSM_PROFILE_NOT_FOUND",
           "SSM_PLUGIN_UNAVAILABLE", "SSM_AWS_CLI_UNAVAILABLE", "SSO_LOGIN_FAILED", "SSM_LOCAL_PORT_IN_USE",
         ].includes(error.code);
+        if (entry.state === "stopped") throw error;
         if (entry.state !== "auth_required") entry.state = permanent ? "failed" : entry.state;
         if (!permanent && !closed) { entry.pending = undefined; schedule(entry); }
         throw error;
@@ -123,7 +137,7 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
   }
 
   /** Return once the local port forwards to the host, starting or healing the tunnel as needed. */
-  async function ensure(config: SsmTunnelConfig, remotePort: number): Promise<void> {
+  async function ensure(config: SsmTunnelConfig, remotePort: number, onLogin?: () => void, revalidate?: () => Promise<void>): Promise<void> {
     if (closed) throw new AccessVaultError("SSM_TUNNEL_FAILED", "O aplicativo está encerrando.");
     const key = keyOf(config, remotePort);
     for (const other of entries.values()) {
@@ -143,7 +157,8 @@ export function createSsmTunnelManager(deps: SsmTunnelManagerDeps = {}) {
     }
     entry.attempt = 0;
     if (entry.state === "stopped") entry.state = "starting";
-    await launch(entry, true);
+    if (entry.pending && entry.state === "auth_required") onLogin?.();
+    await launch(entry, true, onLogin, revalidate);
   }
 
   function status() {

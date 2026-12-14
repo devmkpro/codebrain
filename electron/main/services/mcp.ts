@@ -24,6 +24,7 @@ import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
 import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken } from "./access-vault-runtime";
 import { loginAwsSso } from "./ssm-tunnel";
+import { createSsoProgress } from "./ssm-login-progress";
 import type { AccessHostInput } from "../../../src/types/access-vault";
 
 // CDP Client for native Chrome browser control
@@ -37,6 +38,7 @@ export function writeMcpConfig(ctx: AppContext, info: McpServerInfo): void {
 }
 
 function buildMcpBridge(ctx: AppContext) {
+  const ssoProgress = createSsoProgress();
   // Create CDP client for native Chrome browser control
   const cdpClient = new CDPClient({ log: console.log, debug: false });
   const commands = commandRuntime(ctx);
@@ -82,9 +84,19 @@ function buildMcpBridge(ctx: AppContext) {
     accessSecretCompare: (input: { left: string; right: string }) => accessVaultResult(() => compareGlobalSecrets(ctx, input)),
     accessSecretCheckGitlab: (input: { name: string; urlName: string }) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input)),
     accessSecretCheckGithub: (input: { name: string }) => accessVaultResult(() => checkGlobalGithubToken(ctx, input)),
-    accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean }) => accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forceNew: input.newSession })),
-    accessSshTunnelOpen: (input: { hostId: string; callerPaneId?: string; direction: "local" | "remote"; listenPort: number; targetPort: number }) => accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } })),
-    accessAwsSsoLogin: (input: { profile: string }) => accessVaultResult(async () => { await loginAwsSso(input.profile); return {}; }),
+    accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean; requestId?: string }) =>
+      ssoProgress(JSON.stringify(["ssh", input.hostId, input.callerPaneId, !!input.newSession]), input.requestId, onLogin =>
+        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forceNew: input.newSession, onLogin }))),
+    accessSshTunnelOpen: (input: { hostId: string; callerPaneId?: string; direction: "local" | "remote"; listenPort: number; targetPort: number; requestId?: string }) =>
+      ssoProgress(JSON.stringify(["tunnel", input.hostId, input.callerPaneId, input.direction, input.listenPort, input.targetPort]), input.requestId, onLogin =>
+        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, onLogin, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } }))),
+    accessAwsSsoLogin: (input: { profile: string; requestId?: string }) =>
+      ssoProgress(JSON.stringify(["sso", input.profile]), input.requestId, notify => accessVaultResult(async () => {
+        const login = loginAwsSso(input.profile);
+        const timer = setTimeout(notify, 1000);
+        try { await login; return {}; }
+        finally { clearTimeout(timer); }
+      }), false),
     spawnPaneFn: (req: SpawnPaneConfig) => spawnPaneInternal(ctx, req),
     // Conversa entre agentes: entra no turno em andamento, e cada um vê o que o outro faz.
     deliverToAgent: (paneId: string, text: string) => ctx.chat ? ctx.chat.deliverFromAgent(paneId, text) : ctx.ptyManager.deliver(paneId, text),

@@ -23,16 +23,22 @@ function awsEnvironment(): NodeJS.ProcessEnv {
   return env;
 }
 
+const logins = new Map<string, Promise<void>>();
+
 export async function loginAwsSso(profile: string): Promise<void> {
   if (typeof profile !== "string" || !/^[a-zA-Z0-9_.@+-]{1,128}$/.test(profile))
     throw new AccessVaultError("INVALID_SSM", "Informe um perfil AWS válido.");
-  await new Promise<void>((resolve, reject) => {
+  const pending = logins.get(profile);
+  if (pending) return pending;
+  const login = new Promise<void>((resolve, reject) => {
     execFile(awsBinary(), ["sso", "login", "--profile", profile], {
       windowsHide: true, timeout: 180_000, env: awsEnvironment(),
     }, (error) => error
       ? reject(new AccessVaultError("SSO_LOGIN_FAILED", "O login SSO não foi concluído. Confira o perfil AWS e a autenticação no navegador."))
       : resolve());
-  });
+  }).finally(() => logins.delete(profile));
+  logins.set(profile, login);
+  return login;
 }
 
 const START_TIMEOUT_MS = 25_000;
@@ -61,7 +67,7 @@ function tunnelError(output: string): AccessVaultError {
     return new AccessVaultError("SSM_TARGET_NOT_CONNECTED", "A instância ainda está desconectada do AWS Systems Manager. Confira o agente SSM e a conectividade da EC2.");
   if (/\bAccessDenied(?:Exception)?\b|not authorized to perform/i.test(output))
     return new AccessVaultError("SSM_ACCESS_DENIED", "O perfil AWS não tem permissão para iniciar a sessão SSM nessa instância.");
-  if (/\b(?:ExpiredToken(?:Exception)?|UnauthorizedSSOTokenError|InvalidClientTokenId)\b|Error loading SSO Token|SSO session.*expir|Token has expired|Unable to locate credentials/i.test(output))
+  if (/\b(?:ExpiredToken(?:Exception)?|UnauthorizedSSOTokenError|InvalidClientTokenId)\b|Error loading SSO Token|SSO session.*(?:expir|invalid)|Token has expired|Token is expired|Unable to locate credentials/i.test(output))
     return new AccessVaultError("SSM_AWS_AUTH_REQUIRED", "A sessão do perfil AWS CLI está ausente ou expirou. Autentique o perfil e tente novamente.");
   if (/config profile .* could not be found/i.test(output))
     return new AccessVaultError("SSM_PROFILE_NOT_FOUND", "O perfil AWS CLI cadastrado não existe neste computador.");
@@ -99,13 +105,22 @@ function startTunnelOnce(config: SsmTunnelConfig, remotePort: number, timeout: n
       stopSsmTunnel(child);
     }, timeout);
     const ready = new RegExp(`Port ${config.localPort} opened for sessionId`, "i");
+    const detectAuthFailure = () => {
+      const error = tunnelError(stderr + "\n" + stdout);
+      if (error.code !== "SSM_AWS_AUTH_REQUIRED") return;
+      finish(error);
+      stopSsmTunnel(child);
+    };
     child.stdout.on("data", (data: Buffer) => {
       if (done) return;
       stdout = (stdout + data.toString()).slice(-8192);
       if (ready.test(stdout)) finish();
+      else detectAuthFailure();
     });
     child.stderr.on("data", (data: Buffer) => {
-      if (!done) stderr = (stderr + data.toString()).slice(-8192);
+      if (done) return;
+      stderr = (stderr + data.toString()).slice(-8192);
+      detectAuthFailure();
     });
     child.once("error", (error: NodeJS.ErrnoException) => finish(error.code === "ENOENT"
       ? new AccessVaultError("SSM_AWS_CLI_UNAVAILABLE", "Instale a AWS CLI para abrir o túnel SSM.")

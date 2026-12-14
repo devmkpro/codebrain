@@ -278,7 +278,20 @@ export function getAccessVault(ctx: AppContext): AccessVault {
         }
       }
       // The tunnel outlives the pane: closing or losing a terminal keeps it warm for the next connect.
-      if (plan.ssmTunnel) await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22);
+      if (plan.ssmTunnel) {
+        const agents = plan.ownerPaneId ? await agentsService(ctx) : null;
+        const owner = () => plan.ownerPaneId ? agents?.agentForPane(plan.ownerPaneId) : undefined;
+        const original = owner();
+        const granted = () => original && agents?.get(original)?.accessHostIds?.includes(plan.hostId);
+        const wasGranted = granted();
+        const revalidate = async () => {
+          await plan.revalidate?.();
+          if (owner() !== original || (wasGranted && !granted()))
+            throw new AccessVaultError("ACCESS_CHANGED", "O acesso do agente mudou durante a conexão SSH.");
+        };
+        await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22, plan.onLogin, revalidate);
+        await revalidate();
+      }
       const paneId = await ctx.ptyManager.spawn(
         { agent: "shell", cwd, workspacePath: cwd },
         { binary: systemSsh(), args: plan.args },
