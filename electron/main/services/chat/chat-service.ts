@@ -81,6 +81,7 @@ export interface ChatDeps {
   submit: (paneId: string, text: string) => void;
   /** Mensagem de outro agente: entra no turno em andamento. Sem ela, usa `submit`. */
   deliver?: (paneId: string, text: string) => Promise<AgentDeliveryMode>;
+  maskResult?: (text: string) => Promise<string>;
   isAlive: (paneId: string) => boolean;
   pane: (paneId: string) => ChatPaneInfo | undefined;
   livePaneIds: () => string[];
@@ -150,7 +151,13 @@ export interface AgentActivity {
 
 const PEER_TYPES = new Set(["update", "question", "task", "result"]);
 const AGENT_MESSAGE_HEADER = /(^|\n)\[MESSAGE from /;
-const AGENT_DELIVERY = /^\[MESSAGE from (.+?) \(([^()\r\n]+)\) \| (UPDATE|QUESTION|TASK|RESULT)\] ([\s\S]*?)\n\nSender now: [^\n]*\n(?:Team now:\n(?:- [^\n]*\n)*)?Reply with pane_send_message\(\{ to: "[^"\r\n]+" \}\) only when an answer or a result is needed\. Keep working on your own task otherwise\.$/;
+const AGENT_DELIVERY = /^\[MESSAGE from (.+?) \(([^()\r\n]+)\) \| (UPDATE|QUESTION|TASK|RESULT)\] ([\s\S]*?)\n\nSender now: [^\n]*\n(?:Team now:\n(?:- [^\n]*\n)*)?(?:Reply with pane_send_message\(\{ to: "[^"\r\n]+" \}\) only when an answer or a result is needed\. Keep working on your own task otherwise\.|Codebrain reply: [^\n]+)$/;
+
+function deliveryText(text: string) {
+  return text.replace(/\r\n/g, "\n")
+    .replace(/^ORCHESTRATOR: não edite arquivos nem rode Bash para implementar\. Use task_create → task_assign → pane_write\.\n\n/, "")
+    .replace(/^Contexto: para task não trivial, use memory_search \+ pattern_list uma vez antes de agir\.\nEntrega: use handoff_submit ao concluir; registre decisões duráveis com memory_write\.\nCoordenação: pane_write entrega tasks; pane_send_message envia updates curtos\.\n\n/, "");
+}
 
 interface PaneRuntime {
   status: ChatAgentStatus;
@@ -176,6 +183,7 @@ interface PaneRuntime {
   liveSteps: Map<string, ChatStep>;
   approvals: ChatApprovalRequest[];
   turnParentId?: string;
+  delegatedTask?: MailboxRow;
   loginSessionId?: string;
   /** Enters automáticos já mandados na tela de tema (no máximo THEME_MAX_ENTERS). */
   themeEnters: number;
@@ -282,16 +290,19 @@ export class ChatService {
     const rows = this.mailbox(paneId);
     const previous = runtime.previousRuntimeMessages ?? [];
     const fromPeers = rows.filter((row) => row.to_pane === paneId && row.from_pane !== OPERATOR && !row.from_pane.startsWith("codebrain:") && row.content.trim());
+    const senderNames = new Map<string, string>();
     const messages: ChatMessage[] = [];
     for (const message of [...previous, ...(native ?? [])]) {
       if (message.role !== "user") { messages.push(message); continue; }
       // A mensagem humana registrada no mailbox tem prioridade, mesmo se citar o protocolo.
       const human = rows.some((row) => row.from_pane === OPERATOR && row.to_pane === paneId && sameText(readUserMessage({ ...message, text: row.content }).text, message.text));
       if (human) { messages.push(message); continue; }
-      if (isAgentEcho(message, fromPeers)) continue;
+      const text = deliveryText(message.text);
+      const delivery = AGENT_DELIVERY.exec(text);
+      if (delivery) senderNames.set(delivery[2], delivery[1]);
+      if (isAgentEcho({ ...message, text }, fromPeers)) continue;
       // O mailbox pode ter sido truncado ou removido. Recupere apenas o envelope completo
       // gerado pelo bridge; entradas humanas sem essa assinatura permanecem intactas.
-      const delivery = AGENT_DELIVERY.exec(message.text);
       if (delivery) {
         messages.push({ ...message, role: "peer", authorName: delivery[1], authorPaneId: delivery[2], ...peerType(delivery[3].toLowerCase()), text: delivery[4] });
       } else messages.push(message);
@@ -300,6 +311,14 @@ export class ChatService {
     const alreadyRecorded = (role: "user" | "agent", text: string, createdAt: number) =>
       persistedNative.some((message) => message.role === role && Math.abs(message.createdAt - createdAt) < 5_000 && sameText(message.text, text));
     let terminalReplies = 0;
+    const nativeAnswers = new Map<string, number[]>();
+    for (const message of persistedNative) {
+      if (message.role !== "agent" || message.thinking || !message.text) continue;
+      const key = message.text.replace(/\s+/g, " ").trim();
+      const times = nativeAnswers.get(key) ?? [];
+      times.push(message.createdAt);
+      nativeAnswers.set(key, times);
+    }
 
     for (const row of rows) {
       const createdAt = mailboxTime(row.created_at);
@@ -311,7 +330,11 @@ export class ChatService {
       } else if (row.from_pane === paneId && row.to_pane === OPERATOR) {
         const isAnswer = row.type === "answer" || row.type === "structured_answer";
         const text = isAnswer ? stripCliNoise(row.content) : row.content;
-        if ((row.type === "answer" && native) || (isAnswer && alreadyRecorded("agent", text, createdAt))) continue;
+        if (row.type === "structured_answer") {
+          const times = nativeAnswers.get(text.replace(/\s+/g, " ").trim());
+          const match = times?.findIndex(time => time <= createdAt + 5000 && time >= createdAt - 1800000) ?? -1;
+          if (times && match !== -1) { times.splice(match, 1); continue; }
+        } else if (row.type === "answer" && (native || alreadyRecorded("agent", text, createdAt))) continue;
         if (!text) continue;
         if (isAnswer) terminalReplies += 1;
         messages.push({ id: row.id, paneId, role: "agent", text, createdAt, source: isAnswer ? "terminal" : "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
@@ -329,7 +352,7 @@ export class ChatService {
         if (!row.content.trim()) continue;
         messages.push({ id: row.id, paneId, role: "peer", direction: "outgoing", authorPaneId: paneId, toPaneId: row.to_pane, toName: this.name(row.to_pane), ...peerType(row.type), text: row.content, createdAt, source: "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
       } else if (row.to_pane === paneId) {
-        messages.push({ id: row.id, paneId, role: "peer", authorPaneId: row.from_pane, authorName: this.name(row.from_pane), ...peerType(row.type), text: row.content, createdAt, source: "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
+        messages.push({ id: row.id, paneId, role: "peer", authorPaneId: row.from_pane, authorName: this.name(row.from_pane) || senderNames.get(row.from_pane), ...peerType(row.type), text: row.content, createdAt, source: "mailbox", ...(row.parent_id ? { replyTo: row.parent_id } : {}) });
       }
     }
 
@@ -385,7 +408,10 @@ export class ChatService {
     const asked = rows.filter((row) => row.from_pane === paneId && row.to_pane !== OPERATOR && !row.to_pane.startsWith("codebrain:") && (row.type === "question" || row.type === "request" || row.type === "task"));
     return asked.slice(-10).map((row) => {
       const askedAt = mailboxTime(row.created_at);
-      const answer = rows.find((other) => other.from_pane === row.to_pane && other.to_pane === paneId && (other.parent_id === row.id || mailboxTime(other.created_at) > askedAt));
+      const answer = rows.find((other) => other.from_pane === row.to_pane && other.to_pane === paneId &&
+        (other.type === "result" || other.type === "answer" || (row.type !== "task" && other.type === "update")) &&
+        (other.parent_id ? other.parent_id === row.id : mailboxTime(other.created_at) > askedAt &&
+          !asked.some(next => next.to_pane === row.to_pane && next.created_at > row.created_at && next.created_at <= other.created_at)));
       const target = this.panes.get(row.to_pane);
       const status: ChatAwaitingReply["status"] = answer ? "answered" : target?.status === "working" ? "working" : "requested";
       return {
@@ -478,10 +504,43 @@ export class ChatService {
       runtime.outputSinceIdle = 0;
     }
     const mode = this.deps.deliver ? await this.deps.deliver(paneId, text) : (this.deps.submit(paneId, text), "now" as const);
+    const envelope = AGENT_DELIVERY.exec(deliveryText(text));
+    if (mode === "now" && envelope?.[3] === "TASK" && !runtime.turnParentId) {
+      const id = /\nCodebrain reply: [^\n]*"replyTo":"(amsg_[\w-]+)"/.exec(text)?.[1];
+      runtime.delegatedTask = id ? this.mailbox(paneId).find(row =>
+        row.id === id && row.type === "task" && row.to_pane === paneId && row.from_pane === envelope[2] &&
+        row.from_pane !== OPERATOR && row.from_pane !== paneId && sameText(row.content, envelope[4])) : undefined;
+    } else if (mode === "mid-turn" && envelope?.[3] !== "RESULT" && envelope?.[3] !== "UPDATE") {
+      runtime.delegatedTask = undefined;
+    }
     runtime.lastActivityAt = this.now();
     this.publish(paneId);
     this.deps.emitUpdated(paneId);
     return mode;
+  }
+
+  private async completeDelegation(task: MailboxRow, text: string) {
+    if (!this.deps.maskResult || !text) return;
+    const worker = task.to_pane;
+    const sender = task.from_pane;
+    const workspace = (id: string) => this.deps.pane(id)?.workspacePath ?? this.deps.pane(id)?.cwd;
+    const content = (await this.deps.maskResult(text)).slice(0, MAX_CHAT_TEXT);
+    if (!content || !workspace(worker) || workspace(worker) !== workspace(sender)) return;
+    const rows = this.mailbox(worker);
+    const index = rows.findIndex(row => row.id === task.id);
+    if (index < 0 || rows.slice(index + 1).some(row =>
+      (row.to_pane === worker && (row.from_pane === OPERATOR || row.type === "task")) ||
+      (row.from_pane === worker && row.to_pane === sender && (row.type === "result" || row.type === "answer") &&
+        (!row.parent_id || row.parent_id === task.id)))) return;
+    const saved = this.deps.saveMessage?.({ fromPane: worker, toPane: sender, type: "result", content, parentId: task.id, workspace: workspace(worker) });
+    if (!saved?.ok) return;
+    this.deps.emitUpdated(worker);
+    this.deps.emitUpdated(sender);
+    this.publish(sender);
+    if (this.deps.isAlive(sender)) {
+      const name = (this.name(worker) ?? worker).replace(/[\r\n]/g, " ");
+      await this.deliverFromAgent(sender, `[MESSAGE from ${name} (${worker}) | RESULT] ${content}\n\nSender now: idle\nCodebrain reply: Incorpore este resultado sem responder automaticamente.`);
+    }
   }
 
   private releaseHeld(paneId: string, pending: string[]): void {
@@ -517,6 +576,7 @@ export class ChatService {
     const pane = this.deps.pane(paneId);
     const workspace = pane?.workspacePath ?? pane?.cwd;
     const wire = withQuote(text, quote);
+    runtime.delegatedTask = undefined;
     const saved = this.deps.saveMessage?.({ fromPane: OPERATOR, toPane: paneId, content: wire, type: "question", parentId: this.mailboxParent(paneId, replyTo), workspace });
     if (saved && !saved.ok) throw new Error(saved.error || "Não foi possível registrar a mensagem.");
     if (this.deps.structured?.(paneId)) runtime.turnParentId = saved?.id;
@@ -587,6 +647,7 @@ export class ChatService {
     runtime.directingMessage = id;
     try {
       if (action === "steer") {
+        runtime.delegatedTask = undefined;
         const wire = withQuote(queued.text, queued.quote);
         await structured.steer!(wire, id);
         runtime.queue = runtime.queue.filter((message) => message.id !== id);
@@ -875,6 +936,12 @@ export class ChatService {
         return;
       case "turn-completed": {
         const pane = this.deps.pane(paneId);
+        const task = runtime.delegatedTask;
+        runtime.delegatedTask = undefined;
+        if (task && event.status === "completed" && !runtime.turnParentId) {
+          const last = [...runtime.live.values()].reverse().find(item => !item.thinking && item.text.trim());
+          if (last) void this.completeDelegation(task, last.text.trim()).catch(() => {});
+        }
         const answerType = this.deps.transcriptFile(paneId) ? "structured_answer" : "answer";
         for (const item of runtime.live.values()) {
           const text = item.text.trim();
@@ -1068,6 +1135,7 @@ export class ChatService {
 
   onExit(paneId: string): void {
     const runtime = this.runtime(paneId);
+    runtime.delegatedTask = undefined;
     runtime.status = "exited";
     this.resetTheme(runtime);
     this.publish(paneId);

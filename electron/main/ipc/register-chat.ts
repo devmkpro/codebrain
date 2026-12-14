@@ -92,6 +92,7 @@ export function createChatService(ctx: AppContext, logins?: LoginSessions, chatW
   return new ChatService({
     submit: (paneId, text) => ctx.ptyManager.submit(paneId, text),
     deliver: (paneId, text) => ctx.ptyManager.deliver(paneId, text),
+    maskResult: text => maskAccessSecrets(ctx, text),
     isAlive: (paneId) => ctx.ptyManager.hasPane(paneId),
     pane,
     livePaneIds: () => ctx.ptyManager.list().map((info) => info.paneId),

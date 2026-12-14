@@ -3,9 +3,9 @@
 const { buildWakeMessage, buildWakeMessageParts } = require("./handoff-wake-message.js");
 const { clarifyBroadcastPayload } = require("./clarify-broadcast.js");
 const { describeEvidence, evaluateHandoff } = require("./contract.js");
-const { createSessionHandlers, paneIdentity } = require("./session-handlers.js");
+const { createSessionHandlers, paneIdentity, workspaceKey } = require("./session-handlers.js");
 const { deliverHandoff } = require("./handoff-handlers.js");
-const { canDeliver, composeAgentMessage, deliverToAgent, teamActivity } = require("./agent-messages.js");
+const { canDeliver, composeAgentMessage, deliverToAgent, findAgentRequest, teamActivity } = require("./agent-messages.js");
 const { paneSafety, shellWriteGuard, isGitDiffPager, isSystemctlPager, isShellInputRecovery } = require("./coordination/pane-safety.js");
 
 /**
@@ -49,6 +49,7 @@ function createPaneHandlers(ptyManager, opts) {
   const roleMap = opts.roleMap || new Map();
   const idleWaiters = new Map();
   const previousHandoffs = new Map();
+  const delegatedTasks = new Map();
 
   function resolveIdleWaiters(paneId, result) {
     const waiters = idleWaiters.get(paneId);
@@ -183,6 +184,7 @@ function createPaneHandlers(ptyManager, opts) {
   ptyManager.on("exit", (paneId, exitCode) => {
     resolveIdleWaiters(paneId, { idle: false, exited: true, exitCode });
     previousHandoffs.delete(paneId);
+    delegatedTasks.delete(paneId);
     try {
       // Only alert for workers (not orchestrators, not shell, not browser)
       const store = opts.memoryStore;
@@ -528,11 +530,19 @@ function createPaneHandlers(ptyManager, opts) {
       if (context.recorded && !isAgentPane) return { ok: false, code: "not_agent_pane", error: "Recipient is not an agent" };
       // Tarefa mandada por outro agente: fica na conversa dos dois, com remetente
       // e estado da equipe, em vez de parecer digitada pelo usuário.
-      const sender = context.fromPaneId;
-      if (isAgentPane && submit && sender && sender !== paneId && !context.recorded && opts.agentActivity?.(sender)) {
+      const sender = context.fromPaneId || context.callerPaneId;
+      let request;
+      if (isAgentPane && submit && sender && sender !== paneId) {
         const workspace = paneIdentity(opts, paneId)?.workspace || null;
-        const saved = opts.memoryStore?.saveAgentMessage?.({ fromPane: sender, toPane: paneId, content: text, type: "task", workspace });
-        if (saved?.ok !== false && saved) text = composeAgentMessage(ptyManager, opts, { from: sender, to: paneId, type: "task", content: text, workspace });
+        const source = paneIdentity(opts, sender);
+        const live = ptyManager.list?.().find(pane => pane.paneId === sender);
+        if (live?.agent && live.agent !== "shell" && live.agent !== "browser") {
+          const saved = context.recorded ? { id: context.messageId } :
+            opts.memoryStore?.saveAgentMessage?.({ fromPane: sender, toPane: paneId, content: text, type: "task", workspace });
+          if (saved?.ok === false) return saved;
+          request = { sender, id: saved?.id, workspace, senderWorkspace: source?.workspace };
+          if (!context.recorded) text = composeAgentMessage(ptyManager, opts, { from: sender, to: paneId, type: "task", content: text, workspace, messageId: saved?.id });
+        }
       }
       // ── Code-level memory protocol enforcement ────────────────────────────
       // Prepend memory protocol instructions on the first write to each pane
@@ -546,7 +556,7 @@ function createPaneHandlers(ptyManager, opts) {
         // Keep greetings and short conversational writes at one turn. The
         // protocol is useful for delegated work, not for every user message.
         const isTaskWrite = text.length > 80 || /\b(task|tarefa|implement|corrig|refactor|refator|test|teste)\b/i.test(text);
-        if ((isFirstWrite || isAfterIdle) && isTaskWrite) {
+        if (!request && (isFirstWrite || isAfterIdle) && isTaskWrite) {
           finalText = MEMORY_PROTOCOL_PREFIX + "\n\n" + text;
         }
         // Track pane state
@@ -575,7 +585,7 @@ function createPaneHandlers(ptyManager, opts) {
       if (isOrchestratorPane) {
         const orchState = opts.paneMemoryState?.get(paneId);
         if (!orchState?.orchestratorBannerInjected) {
-          finalText = ORCHESTRATOR_NO_EDIT_BANNER + "\n\n" + finalText;
+          finalText = request ? finalText + " " + ORCHESTRATOR_NO_EDIT_BANNER : ORCHESTRATOR_NO_EDIT_BANNER + "\n\n" + finalText;
           if (opts.paneMemoryState) {
             opts.paneMemoryState.set(paneId, {
               ...(orchState || {}),
@@ -588,7 +598,7 @@ function createPaneHandlers(ptyManager, opts) {
         isAgentPane &&
         submit &&
         finalText.length > 80 &&
-        !finalText.includes("handoff_submit") &&
+        !request && !text.includes("handoff_submit") &&
         !isOrchestratorPane
       ) {
         finalText = finalText + WORKER_CONTRACT_FOOTER;
@@ -609,6 +619,8 @@ function createPaneHandlers(ptyManager, opts) {
         if (isAgentPane && submit && canDeliver(ptyManager, opts)) {
           const previous = opts.memoryStore?.getHandoff?.({ paneId });
           const delivery = await deliverToAgent(ptyManager, opts, paneId, pasteText);
+          if (request) delegatedTasks.set(paneId, request);
+          else delegatedTasks.delete(paneId);
           if (previous?.ok && previous.handoff?.id) previousHandoffs.set(paneId, previous.handoff.id);
           return opts.deliverToAgent ? { ok: true, delivery } : { ok: true };
         }
@@ -620,6 +632,8 @@ function createPaneHandlers(ptyManager, opts) {
           await new Promise((r) => setTimeout(r, delay));
           if (!ptyManager.hasPane(paneId)) return { ok: false, error: "pane closed before submit" };
           ptyManager.write(paneId, "\r");
+          if (request) delegatedTasks.set(paneId, request);
+          else delegatedTasks.delete(paneId);
         }
         return { ok: true };
       } finally { shellWrites.delete(paneId); }
@@ -748,11 +762,36 @@ function createPaneHandlers(ptyManager, opts) {
       }
     },
 
-    async handoffSubmit({ paneId, summary, status, artifacts, evidence, output }) {
+    recordAgentMessage(message) {
+      return opts.memoryStore?.saveAgentMessage?.(message);
+    },
+
+    agentRequest(args) {
+      return findAgentRequest(opts.memoryStore, args);
+    },
+
+    async handoffSubmit({ paneId, summary, status, artifacts, evidence, output, replyTo }) {
       try {
         const store = opts.memoryStore;
         if (!store) return { ok: false, error: "memory store not available" };
         const workspace = paneIdentity(opts, paneId)?.workspace || null;
+        const pending = delegatedTasks.get(paneId);
+        const requestId = replyTo || pending?.id;
+        const recorded = requestId && findAgentRequest(store, { worker: paneId, replyTo: requestId, workspace });
+        const request = pending && (!replyTo || replyTo === pending.id) && (!recorded || recorded.sender === pending.sender)
+          ? { ...pending, result: recorded?.result } : recorded;
+        if ((replyTo && !request) || (request && workspaceKey(request.workspace) !== workspaceKey(workspace))) {
+          return { ok: false, error: "Unknown task for this worker and workspace" };
+        }
+        if (request?.result) {
+          const prior = store.getHandoff?.({ paneId })?.handoff;
+          if (prior && prior.summary === summary && prior.status === status && request.result.content.includes(summary)) {
+            return { ok: true, id: prior.id, duplicate: true, delivery: { paneId: request.sender, delivered: false, acknowledged: false, stored: true, reason: "already_recorded", messageId: request.result.id } };
+          }
+          if (prior && prior.status !== "done" && status === "done" && request.result.content.includes(prior.summary)) {
+            request.result = null;
+          }
+        }
 
         // Contrato do spawn: a entrega volta para o worker enquanto houver tentativa.
         const contract = opts.paneContracts?.get(paneId);
@@ -826,14 +865,13 @@ function createPaneHandlers(ptyManager, opts) {
         // Clarify entries also get a clarify broadcast payload.
         let delivery = { paneId: null, delivered: false, acknowledged: false, reason: "no_unambiguous_destination" };
         try {
-          const workerLabel = opts.paneLabels?.get(paneId) || paneId.slice(0, 8);
-          const squadRole = opts.roleMap?.get(paneId) || workerLabel;
+          const squadRole = opts.agentActivity?.(paneId)?.name || opts.paneLabels?.get(paneId) || paneId;
 
           // Build structured wake message using pure builder (handoff-wake-message.js)
           const entry = { paneId, summary, status, artifacts };
           const msg = `${buildWakeMessage(entry, squadRole)} [${describeEvidence(evidence, verdict.status)}]`;
 
-          delivery = await deliverHandoff(ptyManager, opts, handoffDeliveryQueue, paneId, msg);
+          delivery = await deliverHandoff(ptyManager, opts, handoffDeliveryQueue, paneId, msg, request);
 
           // ── Clarify broadcast: push suggestions to the orchestrator ─────
           // When status is awaiting_clarification with suggestions, also

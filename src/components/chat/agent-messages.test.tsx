@@ -112,6 +112,44 @@ describe("troca de agente", () => {
     return history;
   }
 
+  it("resume a tarefa, identifica o remetente e preserva o relatório completo sem repetir o resultado enviado", async () => {
+    const history = bridge();
+    const reply = "A análise terminou sem alterações.";
+    history.mockResolvedValue({
+      transcript: "native",
+      ok: true,
+      messages: [
+        message("task", { role: "peer", peerType: "task", authorPaneId: "closed", authorName: "Theo · Conectores", text: "Confira o contrato.\n\nCompare também os escopos." }),
+        message("final", { role: "agent", source: "native", text: reply }),
+        message("out", { role: "peer", direction: "outgoing", toPaneId: "closed", toName: "Theo · Conectores", peerType: "result", text: reply }),
+      ],
+    });
+    render(view(0));
+    expect(await screen.findByRole("group", { name: "Tarefa de Theo · Conectores" })).toBeTruthy();
+    expect(screen.getAllByText(reply)).toHaveLength(1);
+    expect(screen.queryByText("Compare também os escopos.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Confira o contrato." }));
+    expect(screen.getByText("Compare também os escopos.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Ocultar a mensagem de Theo · Conectores" }));
+    expect(screen.queryByText("Compare também os escopos.")).toBeNull();
+  });
+
+  it("preserva respostas iguais em turnos diferentes e não usa o ID como nome", async () => {
+    const history = bridge();
+    history.mockResolvedValue({
+      transcript: "native",
+      ok: true,
+      messages: [
+        message("first", { role: "agent", source: "terminal", text: "Pronto." }),
+        message("second", { role: "peer", peerType: "task", authorPaneId: "closed", authorName: "closed", text: "Confira outra vez." }),
+        message("last", { role: "agent", source: "native", text: "Pronto." }),
+      ],
+    });
+    render(view(0));
+    expect(await screen.findByRole("group", { name: "Tarefa de Agente" })).toBeTruthy();
+    expect(screen.getAllByText("Pronto.")).toHaveLength(2);
+  });
+
   it("voltar ao agente mostra a conversa na hora, sem esperar a leitura", async () => {
     const history = bridge();
     const { rerender } = render(view(0));

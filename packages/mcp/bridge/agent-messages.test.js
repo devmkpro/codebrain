@@ -26,6 +26,73 @@ function setup(overrides = {}) {
 }
 
 describe("mensagens entre agentes", () => {
+  function delegation() {
+    const rows = [];
+    let handoff;
+    const memoryStore = {
+      saveAgentMessage: vi.fn(({ fromPane, toPane, content, type, parentId, workspace }) => {
+        const id = "m" + (rows.length + 1);
+        rows.push({ id, from_pane: fromPane, to_pane: toPane, content, type, parent_id: parentId, workspace });
+        return { ok: true, id };
+      }),
+      getAgentConversation: () => ({ ok: true, messages: rows }),
+      getHandoff: () => ({ ok: !!handoff, handoff }),
+      submitHandoff: vi.fn(value => {
+        handoff = { ...value, id: "h1" };
+        return { ok: true, id: handoff.id };
+      }),
+    };
+    return { rows, ...setup({ memoryStore, paneMemoryState: new Map() }) };
+  }
+
+  it("devolve a tarefa ao remetente correto, uma vez, mesmo com outro piloto e sem missão", async () => {
+    const { api, opts, rows } = delegation();
+    const paneId = "pane_qa_2";
+    const fromPaneId = "pane_frontend_1";
+    opts.paneConfigs.get(paneId).parentPaneId = "pane_back_3";
+    await api.writePane(paneId, "Confirme a rota", true, { fromPaneId });
+    const task = opts.deliverToAgent.mock.calls[0][1];
+    expect(task).toMatch(/^\[MESSAGE from Frontend/);
+    expect(task).toContain('"name":"handoff_submit"');
+    expect(task).toContain('"paneId":"pane_qa_2","replyTo":"m1"');
+    const result = { paneId, status: "done", summary: "Rota revisada", replyTo: "m1" };
+    expect(await api.handoffSubmit(result)).toMatchObject({ delivery: { paneId: fromPaneId, delivered: true, stored: true } });
+    expect(rows[1]).toMatchObject({ type: "result", parent_id: "m1", from_pane: paneId, to_pane: fromPaneId });
+    expect(opts.deliverToAgent.mock.calls[1][1]).toContain("[MESSAGE from QA (pane_qa_2) | RESULT]");
+    expect(await api.handoffSubmit(result)).toMatchObject({ duplicate: true });
+    expect(opts.memoryStore.submitHandoff).toHaveBeenCalledTimes(1);
+    expect(opts.deliverToAgent).toHaveBeenCalledTimes(2);
+    expect(rows).toHaveLength(2);
+  });
+
+  it("aceita delegação de projeto central sem redirecionar a resposta para um piloto local", async () => {
+    const { api, opts, rows } = delegation();
+    const paneId = "pane_qa_2";
+    const fromPaneId = "pane_other_4";
+    opts.paneConfigs.get(paneId).parentPaneId = "pane_frontend_1";
+    expect(await api.writePane(paneId, "Revisar", true, { fromPaneId })).toMatchObject({ ok: true });
+    expect(await api.handoffSubmit({ paneId, summary: "OK", status: "done" })).toMatchObject({ delivery: { paneId: fromPaneId, delivered: true } });
+    expect(rows[1]).toMatchObject({ type: "result", to_pane: fromPaneId, parent_id: "m1" });
+  });
+
+  it("o resultado explícito já gravado impede uma segunda notificação no handoff", async () => {
+    const { api, opts, rows } = delegation();
+    const paneId = "pane_qa_2";
+    const fromPaneId = "pane_frontend_1";
+    await api.writePane(paneId, "Revisar", true, { fromPaneId });
+    api.recordAgentMessage({ fromPane: paneId, toPane: fromPaneId, content: "Detalhes", type: "result", parentId: "m1" });
+    expect(await api.handoffSubmit({ paneId, summary: "Concluído", status: "done" })).toMatchObject({ delivery: { reason: "already_recorded" } });
+    expect(rows).toHaveLength(2);
+    expect(opts.deliverToAgent).toHaveBeenCalledTimes(1);
+  });
+
+  it("não aceita um id de tarefa de outro agente", async () => {
+    const { api, opts } = delegation();
+    await api.writePane("pane_qa_2", "Revisar", true, { fromPaneId: "pane_frontend_1" });
+    expect(await api.handoffSubmit({ paneId: "pane_back_3", summary: "OK", status: "done", replyTo: "m1" })).toMatchObject({ ok: false });
+    expect(opts.memoryStore.submitHandoff).not.toHaveBeenCalled();
+  });
+
   it("mantém as esperas independentes e distingue saída, inatividade e prazo", async () => {
     const { api, pty } = setup();
     vi.useFakeTimers();

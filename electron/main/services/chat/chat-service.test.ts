@@ -584,3 +584,37 @@ describe("ChatService structured transport (C1.6)", () => {
     expect(recordUsage).toHaveBeenCalledWith("a", { type: "usage", input: 1, output: 2, cacheRead: 3, cacheWrite: 4, costUsd: 0.5 });
   });
 });
+
+describe("delegated tasks", () => {
+  const instruction = '[MESSAGE from QA (b) | TASK] Revisar OAuth\n\nSender now: working\nCodebrain reply: tool_invoke({"arguments":{"replyTo":"amsg_1"}})';
+  async function delegated() {
+    const deliver = vi.fn(async () => "now" as const);
+    const data = setup({ deliver, maskResult: async text => text.replace("SECRET", "***") });
+    data.rows.push({ id: "amsg_1", from_pane: "b", to_pane: "a", content: "Revisar OAuth", type: "task", created_at: 1000 });
+    await data.chat.deliverFromAgent("a", instruction);
+    data.chat.onStructured("a", { type: "turn-started", turnId: "1" });
+    data.chat.onStructured("a", { type: "message", itemId: "progress", text: "Começando" });
+    data.chat.onStructured("a", { type: "message", itemId: "end", text: "Revisei SECRET" });
+    return { ...data, deliver };
+  }
+
+  it("returns the masked final answer once when no handoff was submitted", async () => {
+    const { chat, rows, deliver } = await delegated();
+    rows.push({ id: "progress", from_pane: "a", to_pane: "b", type: "update", content: "Em progresso", created_at: 1001 });
+    expect(chat.state("b").awaiting[0].status).not.toBe("answered");
+    chat.onStructured("a", { type: "turn-completed", turnId: "1", status: "completed" });
+    await Promise.resolve();
+    expect(rows.filter(row => row.type === "result")).toEqual([expect.objectContaining({ from_pane: "a", to_pane: "b", parent_id: "amsg_1", content: "Revisei ***" })]);
+    expect(deliver).toHaveBeenLastCalledWith("b", expect.stringContaining("Revisei ***"));
+    expect(chat.state("b").awaiting[0].status).toBe("answered");
+  });
+
+  it.each(["explicit", "human", "interrupted"])("skips automatic return for %s", async mode => {
+    const { chat, rows, deliver } = await delegated();
+    if (mode === "explicit") rows.push({ id: "answer", from_pane: "a", to_pane: "b", parent_id: "amsg_1", type: "result", content: "Entregue", created_at: 1000 });
+    if (mode === "human") rows.push({ id: "user", from_pane: "operator", to_pane: "a", type: "question", content: "Outro assunto", created_at: 1000 });
+    chat.onStructured("a", { type: "turn-completed", turnId: "1", status: mode === "interrupted" ? "interrupted" : "completed" });
+    await Promise.resolve();
+    expect(deliver).toHaveBeenCalledTimes(1);
+  });
+});

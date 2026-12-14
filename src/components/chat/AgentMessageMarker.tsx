@@ -29,23 +29,36 @@ function markerLabel(message: ChatMessage) {
   return message.peerType ? RECEIVED_LABELS[message.peerType] : "chat.marker.messageFrom";
 }
 
+function peerPreview(message: ChatMessage): string {
+  const text = message.text.trim();
+  if (message.direction === "outgoing" && message.peerType !== "task" && message.peerType !== "question") return "";
+  const firstLine = text.split("\n", 1)[0].trim();
+  const handoff = /^(OK|PART|FAIL|BLOCK)\|([^|]+)/.exec(firstLine);
+  const line = handoff ? `${handoff[1]} · ${handoff[2].trim()}` : firstLine;
+  if (!message.peerType && line.length <= 100 && text === line) return "";
+  const preview = Array.from(line.slice(0, 220));
+  return preview.length > 100 ? preview.slice(0, 100).join("").trimEnd() + "…" : line;
+}
+
 function SingleMessage({ message, lookup }: { message: ChatMessage; lookup: AgentLookup }) {
   const t = useT();
   const [open, setOpen] = React.useState(false);
   const panelId = React.useId();
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
   const outgoing = message.direction === "outgoing";
   const other = counterpart(message);
   const name = lookup.nameFor(other.paneId, other.name);
   const avatar = lookup.avatarOf(other.paneId);
   const go = lookup.openAgent(other.paneId);
   const label = t(markerLabel(message));
+  const preview = peerPreview(message);
   const toggle = outgoing
     ? t(open ? "chat.marker.hideMessageTo" : "chat.marker.showMessageTo", { name })
     : t(open ? "chat.marker.hideMessageFrom" : "chat.marker.showMessageFrom", { name });
   const target = (
     <>
       <AgentAvatar seed={avatar.seed} color={avatar.color} size={16} motion="idle" className="chat-action-agent-avatar" />
-      <span>{name}</span>
+      <span title={name} dir="auto">{name}</span>
     </>
   );
   return (
@@ -62,6 +75,7 @@ function SingleMessage({ message, lookup }: { message: ChatMessage; lookup: Agen
           )}
           <Time at={message.createdAt} />
           <button
+            ref={toggleRef}
             type="button"
             className="ui-button ui-button-variant-ghost ui-button-size-icon-xs chat-action-history-toggle"
             aria-expanded={open}
@@ -73,6 +87,14 @@ function SingleMessage({ message, lookup }: { message: ChatMessage; lookup: Agen
             <ChevronDown aria-hidden />
           </button>
         </span>
+        {preview && !open && (
+          <button type="button" className="cb-peer-preview" dir="auto" aria-expanded={false} onClick={() => {
+            toggleRef.current?.focus({ preventScroll: true });
+            setOpen(true);
+          }}>
+            {preview}
+          </button>
+        )}
         {open && (
           <div id={panelId} className="cb-peer-text" dir="auto">
             <MarkdownText text={message.text} />

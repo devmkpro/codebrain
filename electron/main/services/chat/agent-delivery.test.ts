@@ -109,7 +109,7 @@ function service(overrides: Partial<ChatDeps> = {}) {
     ...overrides,
   };
   const row = (id: string, from: string, to: string, content: string, type = "update") => rows.push({ id, from_pane: from, to_pane: to, content, type, created_at: 900 + rows.length });
-  return { chat: new ChatService(deps), deps, row };
+  return { chat: new ChatService(deps), deps, row, rows };
 }
 
 describe("ChatService com outros agentes", () => {
@@ -232,4 +232,20 @@ describe("mensagem lida no meio do turno na sessão do Claude", () => {
     const messages = parseClaudeTranscript([entry("1", "direcione isto"), entry("2", [{ type: "text", text: "em blocos" }]), entry("3", "<task-notification>x"), entry("4", "y", "task-notification")], "p");
     expect(messages.map((message) => message.text)).toEqual(["direcione isto", "em blocos"]);
   });
+});
+
+it("reconciles the legacy worker prefix and delayed structured answers", () => {
+  const prefix = "Contexto: para task não trivial, use memory_search + pattern_list uma vez antes de agir.\nEntrega: use handoff_submit ao concluir; registre decisões duráveis com memory_write.\nCoordenação: pane_write entrega tasks; pane_send_message envia updates curtos.";
+  const text = prefix + '\n\n[MESSAGE from Theo (b) | TASK] Revisar OAuth\n\nSender now: working\nTeam now:\n- QA (c): idle\nReply with pane_send_message({ to: "b" }) only when an answer or a result is needed. Keep working on your own task otherwise.';
+  const entries = [
+    { type: "user", uuid: "u1", timestamp: 901_000, message: { content: text } },
+    { type: "assistant", uuid: "a1", timestamp: 902_000, message: { content: [{ type: "text", text: "Concluído" }] } },
+  ];
+  const { chat, row, rows } = service({ transcriptFile: () => "x.jsonl", readEntries: () => entries });
+  row("1", "b", "a", "Revisar OAuth", "task");
+  row("2", "a", "operator", "Concluído", "structured_answer");
+  rows[1].created_at = 1090;
+  const visible = chat.history("a").messages.filter(message => message.role !== "system");
+  expect(visible.map(message => message.text)).toEqual(["Revisar OAuth", "Concluído"]);
+  expect(visible[0].role).toBe("peer");
 });

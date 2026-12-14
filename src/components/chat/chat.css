@@ -740,6 +740,33 @@
 }
 
 /* ── Mensagens entre agentes ───────────────────────────────────────────── */
+.chat-action-marker-agent-message .chat-action-marker-summary {
+  width: 100%;
+}
+
+.chat-action-marker-agent-message .chat-action-marker-content {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.cb-peer-preview {
+  max-width: 100%;
+  padding: var(--openbot-space-1) var(--openbot-space-2);
+  border: 0;
+  border-radius: var(--openbot-radius-md);
+  background: transparent;
+  color: var(--openbot-text-secondary);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.cb-peer-preview:hover,
+.cb-peer-preview:focus-visible {
+  background: var(--openbot-bg-control-hover);
+  color: var(--openbot-text-primary);
+}
+
 .cb-peer-text {
   box-sizing: border-box;
   width: 100%;

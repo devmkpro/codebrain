@@ -1,8 +1,5 @@
 import type { ChatMessage } from "../../types/chat";
 
-/* Uma troca entre agentes aparece em um grupo expansível, como no OpenBot. */
-const GROUP_FROM = 2;
-
 export type TimelineRow =
   | { kind: "message"; id: string; message: ChatMessage }
   | { kind: "peers"; id: string; messages: ChatMessage[] };
@@ -18,9 +15,7 @@ export function timelineRows(messages: readonly ChatMessage[]): TimelineRow[] {
     if (last?.kind === "peers") last.messages.push(message);
     else rows.push({ kind: "peers", id: `peers:${message.id}`, messages: [message] });
   }
-  return rows.flatMap((row) => row.kind === "peers" && row.messages.length < GROUP_FROM
-    ? row.messages.map((message) => ({ kind: "peers" as const, id: `peers:${message.id}`, messages: [message] }))
-    : [row]);
+  return rows;
 }
 
 /** O outro agente da mensagem: quem recebeu, nas enviadas; quem mandou, nas recebidas. */

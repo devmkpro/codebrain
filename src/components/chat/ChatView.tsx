@@ -1606,12 +1606,18 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
     setSearch(0);
   }, [pane.id]);
 
+  const savedAgents = useAgentsStore((store) => store.agents);
   const nameFor = React.useCallback(
     (paneId?: string, fallback?: string) => {
       const found = panes.find((item) => item.id === paneId);
-      return found ? agentName(found) : fallback ?? t("chat.message.agentFallback");
+      const active = found && agentName(found).trim();
+      if (active && active !== paneId && (found.label || found.agentId)) return active;
+      const recorded = fallback?.trim();
+      if (recorded && recorded !== paneId) return recorded;
+      const saved = paneId && savedAgents.find((item) => item.paneIds?.includes(paneId) || item.conversations?.some((topic) => topic.paneId === paneId));
+      return saved?.name || (active !== paneId && active) || t("chat.message.agentFallback");
     },
-    [panes, t],
+    [panes, savedAgents, t],
   );
   const lookup = React.useMemo<AgentLookup>(
     () => ({

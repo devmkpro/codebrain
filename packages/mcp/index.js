@@ -798,9 +798,10 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__handoff_submit ────────────────────────────────────────
   server.tool(
     "handoff_submit",
-    "Worker calls this as its VERY LAST action when a task is complete. Automatically notifies the orchestrator pane with a [squad] message — no pane_write needed. The orchestrator can also use handoff_wait/handoff_list to poll results.",
+    "Submit the full result once. Use replyTo from the task to notify its sender. Inspect delivery before retrying. Do not repeat the result with pane_write or pane_send_message.",
     {
       paneId: z.string().describe("The worker's pane ID."),
+      replyTo: z.string().optional().describe("Task message ID from the Codebrain reply instructions."),
       summary: z
         .string()
         .describe("Brief summary of what was accomplished or what blocked progress."),
@@ -825,7 +826,7 @@ function createCodebrainMCPServer(bridge) {
     async (args) => {
       try {
         const result = await bridge.handoffSubmit(args);
-        return { content: [{ type: "text", text: JSON.stringify(result) }] };
+        return { content: [{ type: "text", text: JSON.stringify(result) }], isError: result?.ok === false };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
       }
@@ -1038,6 +1039,13 @@ function createCodebrainMCPServer(bridge) {
           return { content: [{ type: "text", text: JSON.stringify({ ok: false, error }) }], isError: true };
         }
 
+        if (args.from === args.to) {
+          return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: "Cannot message yourself" }) }], isError: true };
+        }
+        const request = args.type === "result" ? bridge.agentRequest?.({ worker: args.from, sender: args.to, workspace }) : null;
+        if (request?.result?.content === args.content) {
+          return { content: [{ type: "text", text: JSON.stringify({ ok: true, stored: true, submitted: false, duplicate: true, messageId: request.result.id }) }] };
+        }
         ensureMessagesDir();
         const inbox = ensureInbox(args.to);
         const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -1062,16 +1070,11 @@ function createCodebrainMCPServer(bridge) {
           fs.closeSync(fd);
         } catch {}
 
+        let mailboxId;
         try {
-          if (bridge.memoryStore) {
-            bridge.memoryStore.saveAgentMessage({
-              fromPane: args.from,
-              toPane: args.to,
-              content: args.content,
-              type: msgType,
-              workspace,
-            });
-          }
+          const row = { fromPane: args.from, toPane: args.to, content: args.content, type: msgType, workspace, parentId: request?.id };
+          const saved = bridge.recordAgentMessage ? bridge.recordAgentMessage(row) : bridge.memoryStore?.saveAgentMessage?.(row);
+          if (saved?.ok) mailboxId = saved.id;
         } catch {}
         try {
           bridge.hooksManager?.fire?.(
@@ -1092,11 +1095,11 @@ function createCodebrainMCPServer(bridge) {
         // which looks delivered but is never seen by the CLI agent.
         let delivery = { ok: false, error: "Recipient runtime unavailable" };
         try {
-          const wakeMsg = bridge.composeAgentMessage?.({ from: args.from, to: args.to, type: msgType, content: args.content, workspace })
+          const wakeMsg = bridge.composeAgentMessage?.({ from: args.from, to: args.to, type: msgType, content: args.content, workspace, messageId: mailboxId })
             ?? `[MESSAGE from ${args.from} | ${msgType.toUpperCase()}] ${args.content}`;
           if (msgType === "task" && typeof bridge.writePane === "function") {
             // "task" messages wake the recipient — full pane_write with submit
-            delivery = await bridge.writePane(args.to, wakeMsg, true, { fromPaneId: args.from, recorded: true }) || { ok: false, error: "Entrega não confirmada." };
+            delivery = await bridge.writePane(args.to, wakeMsg, true, { fromPaneId: args.from, recorded: true, messageId: mailboxId }) || { ok: false, error: "Entrega não confirmada." };
           } else if (typeof bridge.messagePane === "function") {
             delivery = await bridge.messagePane(args.to, wakeMsg, true) || { ok: false, error: "Entrega não confirmada." };
           }
@@ -1130,8 +1133,8 @@ function createCodebrainMCPServer(bridge) {
           }
         } catch {}
 
-        return { content: [{ type: "text", text: JSON.stringify({ ok: delivery.ok === true, stored: true, messageId: id,
-          submitted: delivery.ok === true, ...(delivery.delivery ? { delivery: delivery.delivery } : {}), ...recipientActivity(bridge, args.to), ...(delivery.ok === false ? { deliveryError: delivery.error } : {}) }) }], isError: delivery.ok === false };
+        return { content: [{ type: "text", text: JSON.stringify({ ok: delivery.ok === true, stored: true, messageId: id, mailboxId,
+          submitted: delivery.ok === true && delivery.delivery !== "held", ...(delivery.delivery ? { delivery: delivery.delivery } : {}), ...recipientActivity(bridge, args.to), ...(delivery.ok === false ? { deliveryError: delivery.error } : {}) }) }], isError: delivery.ok === false };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
       }
