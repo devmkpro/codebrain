@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.6] — 2026-12-14
+
+### Fixes
+
+- O chat registra as respostas do Antigravity mesmo quando o provedor usa o mesmo identificador para o raciocínio e a resposta.
+
 ## [3.1.5] — 2026-12-14
 
 ### Fixes

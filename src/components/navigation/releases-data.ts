@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.6",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "O chat registra as respostas do Antigravity mesmo quando o provedor usa o mesmo identificador para o raciocínio e a resposta."
+      }
+    ]
+  },
+  {
     "version": "3.1.5",
     "date": "14/12/2026",
     "highlights": [
