@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GitDigest, GitDigestConfig } from "../../types/git-digest";
 import { DiarySection } from "./DiarySection";
@@ -79,10 +79,12 @@ describe("DiarySection", () => {
 
   it("desenha o mapa do dia e mostra os commits ao escolher um arquivo", async () => {
     stub(baseConfig([{ id: "conn-1", label: "GL", baseUrl: "https://gitlab.com", enabled: true, scope: "all", projects: [], authorEmails: [], hasToken: true }]), digest());
-    render(<DiarySection />);
-    expect(await screen.findByText("Mapa neural no ar", undefined, { timeout: 5000 })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Arquivo src/map.ts" }));
-    expect(await screen.findByText("feat: mapa", undefined, { timeout: 5000 })).toBeTruthy();
+    await act(async () => { render(<DiarySection />); });
+    expect(screen.getByText("Mapa neural no ar")).toBeTruthy();
+    const file = screen.getByRole("button", { name: "Arquivo src/map.ts" });
+    fireEvent.click(file);
+    expect(file.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("feat: mapa")).toBeTruthy();
   });
 });
 
