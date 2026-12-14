@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.13",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Agentes salvos podem lembrar permissões de API para uma variável ou para todas, nos respectivos domínios aprovados. A revogação fica em Configurações → Variáveis de ambiente."
+      },
+      {
+        "kind": "fix",
+        "text": "O build de Windows pode ser repetido automaticamente quando uma dependência falha no download."
+      }
+    ]
+  },
+  {
     "version": "3.1.12",
     "date": "14/12/2026",
     "highlights": [

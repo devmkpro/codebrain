@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.13] — 2026-12-14
+
+### Features
+
+- Agentes salvos podem lembrar permissões de API para uma variável ou para todas, nos respectivos domínios aprovados. A revogação fica em Configurações → Variáveis de ambiente.
+
+### Fixes
+
+- O build de Windows pode ser repetido automaticamente quando uma dependência falha no download.
+
 ## [3.1.12] — 2026-12-14
 
 ### Features
