@@ -7,6 +7,8 @@ All notable changes to Codebrain will be documented in this file.
 ### Fixes
 
 - Novas sessões de todos os agentes têm acesso ao sistema local por padrão. A opção em Configurações permite voltar às permissões de pasta de cada agente.
+- O Claude Code inicia na primeira mensagem e libera o processo após uma hora de inatividade, preservando a conversa para retomada e mantendo o processo ativo enquanto houver tarefas ou agendamentos.
+- O Chrome de scraping fecha após um período sem uso e preserva sessões em uso, inclusive quando a janela está em foco.
 
 ## [3.1.4] — 2026-12-14
 

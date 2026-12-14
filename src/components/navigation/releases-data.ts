@@ -20,6 +20,14 @@ export const RELEASES: Release[] = [
       {
         "kind": "fix",
         "text": "Novas sessões de todos os agentes têm acesso ao sistema local por padrão. A opção em Configurações permite voltar às permissões de pasta de cada agente."
+      },
+      {
+        "kind": "fix",
+        "text": "O Claude Code inicia na primeira mensagem e libera o processo após uma hora de inatividade, preservando a conversa para retomada e mantendo o processo ativo enquanto houver tarefas ou agendamentos."
+      },
+      {
+        "kind": "fix",
+        "text": "O Chrome de scraping fecha após um período sem uso e preserva sessões em uso, inclusive quando a janela está em foco."
       }
     ]
   },
