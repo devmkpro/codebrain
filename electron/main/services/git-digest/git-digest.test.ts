@@ -1,4 +1,5 @@
 import * as fs from "node:fs/promises";
+import { mkdtempSync, rmSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -120,11 +121,11 @@ describe("config e datas", () => {
 
 describe("token store e serviço", () => {
   let dir: string;
-  beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), "cb-git-digest-"));
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(os.tmpdir(), "cb-git-digest-"));
   });
-  afterEach(async () => {
-    await fs.rm(dir, { recursive: true, force: true });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it("não grava token sem criptografia do sistema", () => {
