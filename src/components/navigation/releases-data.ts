@@ -14,6 +14,24 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.2",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "O chat mostra o nome de quem enviou a tarefa e um resumo que você pode expandir, sem repetir instruções internas."
+      },
+      {
+        "kind": "fix",
+        "text": "Os workers devolvem o resultado ao agente que pediu a tarefa. Atualizações de progresso deixam a tarefa em aberto."
+      },
+      {
+        "kind": "fix",
+        "text": "Ao abrir SSH pelo AWS SSM, o Codebrain avisa assim que detecta uma sessão expirada e verifica as permissões antes de retomar a conexão após o login."
+      }
+    ]
+  },
+  {
     "version": "3.1.1",
     "date": "14/12/2026",
     "highlights": [

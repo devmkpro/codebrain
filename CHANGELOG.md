@@ -2,6 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.2] — 2026-12-14
+
+### Fixes
+
+- O chat mostra o nome de quem enviou a tarefa e um resumo que você pode expandir, sem repetir instruções internas.
+- Os workers devolvem o resultado ao agente que pediu a tarefa. Atualizações de progresso deixam a tarefa em aberto.
+- Ao abrir SSH pelo AWS SSM, o Codebrain avisa assim que detecta uma sessão expirada e verifica as permissões antes de retomar a conexão após o login.
+
 ## [3.1.1] — 2026-12-14
 
 ### Features
