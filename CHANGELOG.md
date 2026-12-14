@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.14] — 2026-12-14
+
+### Fixes
+
+- Rascunhos longos rolam dentro do campo de mensagem e mantêm os botões do chat visíveis, inclusive em janelas baixas.
+
 ## [3.1.13] — 2026-12-14
 
 ### Features

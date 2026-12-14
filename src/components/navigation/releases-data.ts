@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.14",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Rascunhos longos rolam dentro do campo de mensagem e mantêm os botões do chat visíveis, inclusive em janelas baixas."
+      }
+    ]
+  },
+  {
     "version": "3.1.13",
     "date": "14/12/2026",
     "highlights": [
