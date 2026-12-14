@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.12",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Consultas autenticadas podem lembrar a autorização de uma variável ou de todas as variáveis para o agente salvo, nos respectivos domínios aprovados. Revogue permissões em Configurações → Variáveis de ambiente."
+      }
+    ]
+  },
+  {
     "version": "3.1.11",
     "date": "14/12/2026",
     "highlights": [

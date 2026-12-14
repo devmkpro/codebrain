@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.12] — 2026-12-14
+
+### Features
+
+- Consultas autenticadas podem lembrar a autorização de uma variável ou de todas as variáveis para o agente salvo, nos respectivos domínios aprovados. Revogue permissões em Configurações → Variáveis de ambiente.
+
 ## [3.1.11] — 2026-12-14
 
 ### Features
