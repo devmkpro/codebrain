@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.9] — 2026-12-14
+
+### Features
+
+- Agentes consultam APIs HTTPS usando o nome da variável protegida. O Codebrain pede aprovação para o destino, aplica a credencial e devolve a resposta da API sem expor o token.
+
+### Fixes
+
+- Agentes iniciados ou retomados recebem as instruções para descobrir a ferramenta mesmo com o catálogo em cache, dentro do limite de tamanho do prompt.
+
 ## [3.1.8] — 2026-12-14
 
 ### Features
