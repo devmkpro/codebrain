@@ -433,9 +433,14 @@ describe("ChatService structured transport (C1.6)", () => {
     expect(pty.chat.state("a").capabilities.nativeTranscript).toBe(false);
   });
 
-  it("publishes and persists an Antigravity ACP response for chat history", () => {
-    const pane = () => ({ agent: "antigravity", cwd: "/w", name: "Gemini" });
-    const { chat, emitUpdated } = setup({ pane, structured: () => ({ kind: "acp", restart: vi.fn(), respondApproval: vi.fn() }) });
+  it.each([
+    ["antigravity", "acp"],
+    ["gemini", "acp"],
+    ["codex", "codex-app-server"],
+    ["claude", "claude-sdk"],
+  ] as const)("publishes and persists a %s response with a reused message ID", (agent, kind) => {
+    const pane = () => ({ agent, cwd: "/w", name: agent });
+    const { chat, emitUpdated, rows } = setup({ pane, structured: () => ({ kind, restart: vi.fn(), respondApproval: vi.fn() }) });
     chat.onIdle("a");
     chat.send("a", "Olá");
     chat.onStructured("a", { type: "turn-started", turnId: "t1" });
@@ -447,6 +452,7 @@ describe("ChatService structured transport (C1.6)", () => {
     const replies = chat.history("a").messages.filter((message) => message.role === "agent");
     expect(replies).toHaveLength(1);
     expect(replies[0]).toMatchObject({ text: "Oi!" });
+    expect(rows.filter(row => row.type === "answer").map(row => row.content)).toEqual(["Oi!"]);
     expect(emitUpdated).toHaveBeenCalledWith("a");
   });
   function structuredSetup(extra: Partial<ChatDeps> = {}) {
