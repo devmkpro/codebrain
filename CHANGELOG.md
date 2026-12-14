@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.7] — 2026-12-14
+
+### Features
+
+- Agentes podem consultar APIs HTTPS com variáveis protegidas. O Codebrain pede aprovação para a URL exata, aplica a credencial e devolve a resposta sem expor o token.
+
+### Fixes
+
+- Conversas retomadas no Antigravity e outros clientes ACP recebem as instruções atuais para descobrir ferramentas do Codebrain, inclusive quando a lista está em cache.
+
 ## [3.1.6] — 2026-12-14
 
 ### Fixes

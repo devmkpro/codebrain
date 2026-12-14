@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.7",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Agentes podem consultar APIs HTTPS com variáveis protegidas. O Codebrain pede aprovação para a URL exata, aplica a credencial e devolve a resposta sem expor o token."
+      },
+      {
+        "kind": "fix",
+        "text": "Conversas retomadas no Antigravity e outros clientes ACP recebem as instruções atuais para descobrir ferramentas do Codebrain, inclusive quando a lista está em cache."
+      }
+    ]
+  },
+  {
     "version": "3.1.6",
     "date": "14/12/2026",
     "highlights": [
