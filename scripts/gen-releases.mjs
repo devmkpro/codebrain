@@ -62,7 +62,7 @@ function parseCommit(subject) {
   // Keep obsolete historical entries for removed capabilities out of the UI.
   if (/\breview/i.test(text)) return null;
   // Implementation provenance belongs in source history, not release UI.
-  if (/\b(?:ported|port|parity)\b|\b[\w-]+-style\b/i.test(text)) return null;
+  if (/^port\b|\b(?:ported|parity)\b|\b[\w-]+-style\b/i.test(text)) return null;
   // Skip release commits
   if (kind === "chore" && text.startsWith("release")) return null;
   if (text.startsWith("release:")) return null;
