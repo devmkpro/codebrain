@@ -29,6 +29,8 @@ verify:
     - node scripts/git-branches-smoke.mjs
     - node scripts/mcp-settings-smoke.mjs
     - node scripts/mcp-connection-smoke.mjs
+    - node scripts/mcp-oauth-smoke.mjs
+    - node scripts/mcp-oauth-proxy-smoke.mjs
     - node scripts/local-import-files-smoke.mjs
     - node scripts/local-import-mcp-smoke.mjs
     - node scripts/local-import-selection-smoke.mjs

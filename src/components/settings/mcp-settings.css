@@ -1,3 +1,4 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
 .cb-mcp-settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -57,6 +58,7 @@
 
 .cb-mcp-controls {
   margin-inline-start: auto;
+  flex-wrap: wrap;
 }
 
 .cb-mcp-settings [role="alert"],
@@ -99,4 +101,66 @@
 
 .cb-mcp-dialog .custom-provider-form {
   padding-top: 12px;
+}
+
+.cb-mcp-dialog .server-mcp-repeat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--openbot-space-2);
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.cb-mcp-dialog .server-mcp-repeat-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.cb-mcp-dialog .server-mcp-repeat-row:has([name="headers"]) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.cb-mcp-dialog .ui-sliding-tabs {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.cb-mcp-dialog .custom-provider-title,
+.cb-mcp-login {
+  overflow-wrap: anywhere;
+}
+
+.cb-mcp-login {
+  display: grid;
+  gap: var(--openbot-space-4);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-mcp-login p {
+  margin: 0;
+}
+
+.cb-mcp-login .mcp-connect-card,
+.cb-mcp-login .mcp-connect-privacy {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.cb-mcp-login .mcp-connect-card {
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-grouped, var(--openbot-bg-surface));
+  padding: var(--openbot-space-3);
+  font-family: var(--openbot-font-mono);
+}
+
+.cb-mcp-login svg {
+  flex: none;
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  color: var(--openbot-text-muted);
 }

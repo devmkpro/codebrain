@@ -1,83 +1,141 @@
+/* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
 import React from "react";
-import { Cable, ClipboardPaste, Globe, Import, Pencil, Plus, RefreshCw, Terminal, Trash2, X } from "lucide-react";
+import { Cable, ClipboardPaste, ExternalLink, Globe, Link2, Link2Off, LogIn, Puzzle, ShieldCheck, Import, Pencil, Plus, RefreshCw, Terminal, Trash2, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { useLocalImports } from "../../stores/local-imports-store";
 import { LocalImportSettings } from "./LocalImports";
 import type { McpDefinition, McpEntry, McpRequest, McpResult } from "../../types/mcp-settings";
-import { Button, ConfirmDialog, Dialog, Field, Input, NativeSelect, Switch, Textarea } from "../ui/ob";
+import { Button, ConfirmDialog, Dialog, Field, Input, NativeSelect, SlidingTabs, Switch, Textarea } from "../ui/ob";
 import "../providers/custom-provider-dialog.css";
 import "./mcp-settings.css";
 
 type Transport = McpDefinition["transport"];
-type Editor = { mode: "paste" | "import" } | { mode: "form"; definition: McpDefinition; revision?: string };
+type Editor = { mode: "login"; entry: McpEntry } | { mode: "paste" | "import" } | { mode: "form"; definition: McpDefinition; revision?: string };
 type Success = Extract<McpResult, { ok: true }>;
 const transports: Transport[] = ["http", "stdio", "sse"];
 const example = JSON.stringify({ mcpServers: { docs: { type: "http", url: "https://example.org/mcp" } } }, null, 2);
+
+function safeAddress(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+      return value.replace(/^http:/i, "https:");
+    }
+  } catch {}
+  return value;
+}
+
+function canSignIn(entry: McpEntry) {
+  const server = entry.definition;
+  return server?.transport === "http" && !!server.url && !server.bearerTokenEnvVar && !Object.keys(server.envHttpHeaders ?? {}).length;
+}
+
+function McpRowList({ kind, initial, busy }: {
+  kind: "args" | "envVars" | "headers";
+  initial: string[][];
+  busy: boolean;
+}) {
+  const t = useT();
+  const next = React.useRef(initial.length);
+  const [rows, setRows] = React.useState(() => initial.map((values, id) => ({ id, values })));
+  const label = t("mcp." + kind);
+  return <fieldset className="server-mcp-repeat" disabled={busy}>
+    <legend className="ui-field-description">{label}</legend>
+    {rows.map(({ id, values }, index) => {
+      const rowLabel = label + " " + (index + 1);
+      return <div className="server-mcp-repeat-row" key={id}>
+        <Input name={kind} defaultValue={values[0]} aria-label={rowLabel} placeholder={kind === "headers" ? "X-API-Key" : kind === "envVars" ? "API_TOKEN" : "--project"} />
+        {kind === "headers" && <Input name="headerVariable" aria-label={t("mcp.variable") + " " + (index + 1)} defaultValue={values[1]} placeholder="API_KEY" />}
+        <Button size="icon-sm" type="button" variant="ghost" aria-label={t("mcp.remove") + " " + rowLabel}
+          onClick={() => setRows(rows.filter(row => row.id !== id))}><Trash2 aria-hidden /></Button>
+      </div>;
+    })}
+    <Button variant="ghost" size="sm" type="button" onClick={() => setRows([...rows, { id: next.current++, values: [] }])}>
+      <Plus aria-hidden />{t("mcp.add." + kind)}
+    </Button>
+  </fieldset>;
+}
 
 function definitionFrom(form: FormData, transport: Transport): McpDefinition | null {
   const get = (key: string) => String(form.get(key) ?? "").trim();
   const name = get("name");
   if (transport === "stdio") {
-    const args = String(form.get("args") ?? "").replace(/\r?\n$/, "");
-    const envVars = get("envVars").split(/[\s,]+/).filter(Boolean);
-    return { name, transport, command: get("command"), args: args ? args.split(/\r?\n/) : [], envVars };
+    const args = form.getAll("args").map(String);
+    const envVars = form.getAll("envVars").map(value => String(value).trim()).filter(Boolean);
+    return { name, transport, command: get("command"), args, envVars };
   }
   const headers: [string, string][] = [];
-  for (const line of get("headers").split(/\r?\n/)) {
-    if (!line.trim()) continue;
-    const pair = line.split("=").map(part => part.trim());
-    if (pair.length !== 2 || !pair[0] || !pair[1] || headers.some(([key]) => key.toLowerCase() === pair[0].toLowerCase())) return null;
-    headers.push([pair[0], pair[1]]);
+  const variables = form.getAll("headerVariable");
+  for (const [index, value] of form.getAll("headers").entries()) {
+    const header = String(value).trim();
+    const variable = String(variables[index] ?? "").trim();
+    if (!header && !variable) continue;
+    if (!header || !variable || headers.some(([key]) => key.toLowerCase() === header.toLowerCase())) return null;
+    headers.push([header, variable]);
   }
   const token = get("bearer");
-  return { name, transport, url: get("url"), ...(token ? { bearerTokenEnvVar: token } : {}),
+  return { name, transport, url: safeAddress(get("url")), ...(token ? { bearerTokenEnvVar: token } : {}),
     ...(headers.length ? { envHttpHeaders: Object.fromEntries(headers) } : {}) };
 }
 
-function ServerForm({ definition, editing, busy, save, invalid }: {
+function ServerForm({ definition, editing, busy, save, preview, invalid }: {
   definition: McpDefinition;
   editing: boolean;
   busy: boolean;
   save: (value: McpDefinition) => void;
+  preview: (value: McpDefinition) => void;
   invalid: () => void;
 }) {
   const t = useT();
   const [transport, setTransport] = React.useState(definition.transport);
+  const [url, setUrl] = React.useState(definition.url ?? "");
+  const [upgraded, setUpgraded] = React.useState(false);
+  const urlInput = React.useRef<HTMLInputElement>(null);
+  const normalize = (value: string) => {
+    const safe = safeAddress(value.trim());
+    setUpgraded(safe !== value.trim());
+    setUrl(safe);
+  };
+  const detectAddress = (input: HTMLInputElement) => {
+    if (!/^https?:\/\//i.test(input.value.trim())) return;
+    normalize(input.value);
+    input.value = "";
+    setTransport("http");
+    requestAnimationFrame(() => urlInput.current?.focus());
+  };
   return <form id="cb-mcp-fields" className="custom-provider-fields" autoComplete="off" onSubmit={event => {
     event.preventDefault();
+    if (transport !== "stdio") normalize(url);
     const value = definitionFrom(new FormData(event.currentTarget), transport);
-    if (value) save(value);
+    if (value && (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "preview") preview(value);
+    else if (value) save(value);
     else invalid();
   }}>
     <Field label={t("mcp.name")} description={editing ? undefined : t("mcp.nameHint")} required>
       <Input name="name" defaultValue={definition.name} readOnly={editing} disabled={busy} maxLength={80} pattern="[A-Za-z0-9_\-]+" placeholder="docs" />
     </Field>
-    <Field label={t("mcp.transport")} description={t("mcp.hint." + transport)}>
-      <NativeSelect value={transport} disabled={busy} onChange={event => setTransport(event.target.value as Transport)}>
-        {transports.map(kind => <option key={kind} value={kind}>{t("mcp.transport." + kind)}</option>)}
-      </NativeSelect>
-    </Field>
+    <SlidingTabs label={t("mcp.transport")} value={transport} onChange={value => setTransport(value as Transport)}
+      items={transports.map(value => ({ value, label: t("mcp.transport." + value), disabled: busy }))} />
+    <p className="ui-field-description">{t("mcp.hint." + transport)}</p>
     <div className="custom-provider-fields" hidden={transport !== "stdio"}>
       <Field label={t("mcp.command")} required={transport === "stdio"}>
-        <Input name="command" disabled={busy || transport !== "stdio"} defaultValue={definition.command} placeholder="npx" />
+        <Input name="command" disabled={busy || transport !== "stdio"} defaultValue={definition.command} placeholder="npx"
+          onChange={event => { if (event.nativeEvent instanceof InputEvent && event.nativeEvent.inputType === "insertFromPaste") detectAddress(event.currentTarget); }}
+          onBlur={event => detectAddress(event.currentTarget)} />
       </Field>
-      <Field label={t("mcp.args")} description={t("mcp.argsHint")}>
-        <Textarea name="args" rows={3} disabled={busy} spellCheck={false} defaultValue={definition.args?.join("\n")} placeholder={"-y\n@modelcontextprotocol/server-everything"} />
-      </Field>
-      <Field label={t("mcp.envVars")} description={t("mcp.envHint")}>
-        <Input name="envVars" disabled={busy} defaultValue={definition.envVars?.join(", ")} placeholder="API_TOKEN, WORKSPACE_ID" />
-      </Field>
+      <McpRowList kind="args" initial={definition.args?.map(value => [value]) ?? []} busy={busy} />
+      <McpRowList kind="envVars" initial={definition.envVars?.map(value => [value]) ?? []} busy={busy} />
     </div>
     <div className="custom-provider-fields" hidden={transport === "stdio"}>
       <Field label={t("mcp.url")} required={transport !== "stdio"}>
-        <Input type="url" name="url" disabled={busy || transport === "stdio"} defaultValue={definition.url} placeholder="https://example.org/mcp" />
+        <Input ref={urlInput} type="url" name="url" disabled={busy || transport === "stdio"} value={url} placeholder="https://example.org/mcp"
+          onValueChange={value => { setUpgraded(false); setUrl(value); }} onBlur={() => normalize(url)} />
       </Field>
+      {(upgraded || safeAddress(url) !== url) && <p className="ui-field-description" role="status">{t("mcp.https")}</p>}
       <Field label={t("mcp.bearer")} description={t("mcp.bearerHint")}>
         <Input name="bearer" disabled={busy} defaultValue={definition.bearerTokenEnvVar} placeholder="DOCS_API_TOKEN" />
       </Field>
-      <Field label={t("mcp.headers")} description={t("mcp.headersHint")}>
-        <Textarea name="headers" rows={2} disabled={busy} spellCheck={false} defaultValue={Object.entries(definition.envHttpHeaders ?? {}).map(pair => pair.join("=")).join("\n")} placeholder="X-API-Key=DOCS_API_KEY" />
-      </Field>
+      <McpRowList kind="headers" initial={Object.entries(definition.envHttpHeaders ?? {})} busy={busy} />
     </div>
   </form>;
 }
@@ -95,9 +153,33 @@ export function McpSettings() {
   const [choices, setChoices] = React.useState<McpDefinition[]>([]);
   const [ready, setReady] = React.useState(false);
   const locked = React.useRef(false);
+  const signingIn = React.useRef(false);
+  const [cancelling, setCancelling] = React.useState(false);
+  const login = editor?.mode === "login" ? editor.entry : undefined;
+  React.useEffect(() => () => {
+    if (signingIn.current) void window.codeBrainApp?.mcpSettings?.run({ action: "cancelLogin" }).catch(() => {});
+  }, []);
+  async function cancelLogin() {
+    if (cancelling) return;
+    setCancelling(true);
+    try {
+      const result = await window.codeBrainApp?.mcpSettings?.run({ action: "cancelLogin" });
+      if (!result?.ok && signingIn.current) setError(t("mcp.error.cancelFailed"));
+    } catch {
+      if (signingIn.current) setError(t("mcp.error.cancelFailed"));
+    } finally {
+      setCancelling(false);
+    }
+  }
   const resetMessages = () => { setNotice(""); setError(""); };
   const close = () => {
+    if (signingIn.current) return void cancelLogin();
     if (locked.current || (editor?.mode === "import" && importBusy === "apply")) return;
+    if (login && choices.length) {
+      resetMessages();
+      review(choices);
+      return;
+    }
     setEditor(undefined);
     setRemove(undefined);
     setChoices([]);
@@ -106,6 +188,7 @@ export function McpSettings() {
   const run = React.useCallback(async (request: McpRequest, done?: (result: Success) => void) => {
     if (locked.current) return;
     locked.current = true;
+    signingIn.current = request.action === "login";
     setBusy(request);
     setError("");
     setNotice("");
@@ -124,6 +207,7 @@ export function McpSettings() {
       setError(t("mcp.error.unavailable"));
     } finally {
       locked.current = false;
+      signingIn.current = false;
       setBusy(undefined);
     }
   }, [t]);
@@ -132,7 +216,14 @@ export function McpSettings() {
   const filtered = entries.filter(entry => entry.name.toLowerCase().includes(term));
   const editing = editor?.mode === "form" && !!editor.revision;
   const importing = editor?.mode === "import";
-  const title = t(importing ? "mcp.import" : editor?.mode === "paste" ? "mcp.paste" : editing ? "mcp.edit" : "mcp.add");
+  const title = login ? t("mcp.loginTitle", { name: login.name }) : t(importing ? "mcp.import" : editor?.mode === "paste" ? "mcp.paste" : editing ? "mcp.edit" : "mcp.add");
+  function signIn(entry: McpEntry) {
+    void run({ action: "login", name: entry.name, revision: entry.revision }, result => {
+      setNotice(result.tools === undefined ? t("mcp.loginUnverified", { name: entry.name }) : t("mcp.loggedIn", { name: entry.name, count: result.tools }));
+      if (choices.length) review(choices);
+      else setEditor(undefined);
+    });
+  }
   function review(servers: McpDefinition[]) {
     if (!servers.length) return setError(t("mcp.error.invalid"));
     setChoices(servers);
@@ -144,11 +235,15 @@ export function McpSettings() {
       setError(t("mcp.error.conflict"));
       return;
     }
-    void run({ action: "save", definition, revision: editor.revision }, () => {
+    void run({ action: "save", definition, revision: editor.revision }, result => {
       setQuery("");
       setNotice(t("mcp.saved", { name: definition.name }));
       const rest = choices.filter(item => item !== editor.definition);
-      if (rest.length) review(rest);
+      const entry = result.entries.find(item => item.name === definition.name);
+      if (entry?.oauth === "available" && !entry.disabled && canSignIn(entry)) {
+        setChoices(rest);
+        setEditor({ mode: "login", entry });
+      } else if (rest.length) review(rest);
       else { setEditor(undefined); setChoices([]); }
     });
   }
@@ -187,11 +282,18 @@ export function McpSettings() {
             {definition?.transport === "stdio" ? <Terminal aria-hidden /> : <Globe aria-hidden />}
             <div>
               <strong><bdi>{name}</bdi></strong>
-              <p>{[definition && t("mcp.transport." + definition.transport), t("mcp.source." + entry.source), t(entry.disabled ? "mcp.off" : "mcp.on")].filter(Boolean).join(" · ")}</p>
+              <p>{[definition && t("mcp.transport." + definition.transport), t("mcp.source." + entry.source), t(entry.disabled ? "mcp.off" : "mcp.on"), entry.oauth && t("mcp.oauth." + entry.oauth)].filter(Boolean).join(" · ")}</p>
               {!!entry.missing.length && <p className="cb-mcp-warning">{t("mcp.missing", { names: entry.missing.join(", ") })}</p>}
             </div>
           </div>
           {definition && <div className="cb-mcp-controls">
+            {entry.oauth === "connected" ? <Button size="sm" variant="ghost" disabled={!!busy} aria-label={t("mcp.logout") + " " + name}
+              onClick={() => void run({ action: "logout", name, revision }, () => setNotice(t("mcp.loggedOut", { name })))}>
+              {t("mcp.logout")}
+            </Button> : canSignIn(entry) && <Button size="sm" variant="outline" disabled={!!busy || entry.disabled} aria-label={t("mcp.login") + " " + name}
+              onClick={() => { resetMessages(); setEditor({ mode: "login", entry }); }}>
+              <LogIn aria-hidden />{t("mcp.login")}
+            </Button>}
             <Button size="sm" variant="outline" loading={busy?.action === "test" && busy.name === name} disabled={!!busy || !!entry.missing.length} aria-label={test + " " + name} onClick={() => void run({ action: "test", name, revision }, result => setNotice(t("mcp.tested", { name, count: result.tools ?? 0 })))}>
               {test}
             </Button>
@@ -208,13 +310,22 @@ export function McpSettings() {
     <Dialog open={!!editor} onClose={close} label={title} closeOnOverlayClick={false}
       className="custom-provider-dialog cb-mcp-dialog" overlayClassName="cb-provider-dialog-overlay">
       <header className="custom-provider-header">
-        <Cable aria-hidden />
+        {login ? <Puzzle aria-hidden /> : <Cable aria-hidden />}
         <div className="custom-provider-title"><h2 className="ui-heading" data-size="md">{title}</h2></div>
-        <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} disabled={!!busy || (importing && importBusy === "apply")} onClick={close}><X aria-hidden /></Button>
+        <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} disabled={cancelling || (!!busy && !login) || (importing && importBusy === "apply")} onClick={close}><X aria-hidden /></Button>
       </header>
       <div className="custom-provider-body">
         <div className="custom-provider-form">
-          {importing ? <LocalImportSettings onMcpImported={result => {
+          {login ? <div className="cb-mcp-login">
+            <p>{t("mcp.loginDescription", { name: login.name })}</p>
+            <div className="mcp-connect-card">
+              {error ? <Link2Off aria-hidden /> : <Link2 aria-hidden />}
+              <bdi>{login.definition?.url}</bdi>
+            </div>
+            <p className="mcp-connect-privacy ui-field-description" role="status">
+              <ShieldCheck aria-hidden />{t(busy ? "mcp.waiting" : "mcp.privacy")}
+            </p>
+          </div> : importing ? <LocalImportSettings onMcpImported={result => {
             setEditor(undefined);
             setQuery("");
             void run({ action: "list" }, () => setNotice(t("imports.result", result)));
@@ -237,14 +348,19 @@ export function McpSettings() {
                 {choices.map((item, index) => <option key={item.name} value={index}>{item.name}</option>)}
               </NativeSelect>
             </Field>}
-            <ServerForm key={editor.definition.name} definition={editor.definition} editing={editing} busy={!!busy} save={save} invalid={() => setError(t("mcp.error.headers"))} />
+            <ServerForm key={editor.definition.name} definition={editor.definition} editing={editing} busy={!!busy} save={save} invalid={() => setError(t("mcp.error.headers"))}
+              preview={definition => void run({ action: "preview", definition }, result =>
+                setNotice(result.requiresLogin ? t("mcp.signInAfterSave") : t("mcp.tested", { name: definition.name, count: result.tools ?? 0 })))} />
           </>}
         </div>
         {error && <p role="alert" className="custom-provider-rows-error custom-provider-error">{error}</p>}
         {notice && <p role="status" className="custom-provider-error">{notice}</p>}
         {!importing && <footer className="custom-provider-actions cb-provider-actions">
-          <Button size="sm" variant="ghost" disabled={!!busy} onClick={close}>{t("common.cancel")}</Button>
-          <Button size="sm" type="submit" form="cb-mcp-fields" loading={!!busy}>{t(editor?.mode === "paste" ? "mcp.review" : "mcp.save")}</Button>
+          <Button size="sm" variant="ghost" disabled={cancelling || (!!busy && !login)} onClick={close}>{t(login && busy ? "mcp.cancelLogin" : "common.cancel")}</Button>
+          {login ? <Button size="sm" loading={!!busy} disabled={!!busy || cancelling} onClick={() => signIn(login)}>
+            <ExternalLink aria-hidden />{t(error ? "mcp.retry" : "mcp.continue")}
+          </Button> : <Button size="sm" type="submit" form="cb-mcp-fields" disabled={!!busy} loading={!!busy && busy.action !== "preview"}>{t(editor?.mode === "paste" ? "mcp.review" : "mcp.save")}</Button>}
+          {editor?.mode === "form" && <Button size="sm" variant="outline" type="submit" value="preview" form="cb-mcp-fields" style={{ order: -1, marginInlineEnd: "auto" }} loading={busy?.action === "preview"} disabled={!!busy}>{t("mcp.test")}</Button>}
         </footer>}
       </div>
     </Dialog>
