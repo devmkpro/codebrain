@@ -18,6 +18,15 @@ async function connect(bridge = {}) {
 }
 const value = result => JSON.parse(result.content[0].text);
 describe("compact tool discovery for clients caching tools/list", () => {
+  it("queries a protected API through tool_invoke when the client cached an older catalog", async () => {
+    const accessSecretHttpGet = vi.fn(async () => ({ ok: true, status: 200, body: '{"zones":[]}' }));
+    const { client } = await connect({ accessSecretHttpGet });
+    const args = { name: "OPTICK_TRADE", url: "https://optick-trade.com/v1/zones", auth: "bearer" };
+    const result = await client.callTool({ name: "tool_invoke", arguments: { name: "access_secret_http_get", arguments: args } });
+    expect(value(result)).toEqual({ ok: true, status: 200, body: '{"zones":[]}' });
+    expect(accessSecretHttpGet).toHaveBeenCalledWith(args);
+  });
+
   it("lists exact coordination names without loading every tool schema", async () => {
     const { client } = await connect();
     const result = value(await client.callTool({ name: "enable_tool_group", arguments: { group: "coordination" } }));

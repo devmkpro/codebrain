@@ -437,6 +437,9 @@ describe("ACP: transporte com tráfego real do Gemini CLI", () => {
     await until(() => proc.sent.some((msg) => msg.method === "session/load"), "session/load");
     expect(proc.sent.find((msg) => msg.method === "session/load")!.params).toEqual({ sessionId: "old-1", cwd: CWD, mcpServers: [] });
     expect((await pending).sessionId).toBe("old-1");
+    await transport.send({ text: "Continue a consulta", messageId: "resumed" });
+    expect(proc.sent.find((msg) => msg.method === "session/prompt")?.params.prompt[0].text)
+      .toBe(withInstructions("Continue a consulta", "x"));
     // Chunks chegam antes da resposta do session/load numa retomada real.
     const replay = setup(rows, { resumeSessionId: "old-2" });
     const started = replay.transport.start();
@@ -453,6 +456,8 @@ describe("ACP: transporte com tráfego real do Gemini CLI", () => {
     ]);
     expect(replay.events.some((event) => event.type === "message-delta")).toBe(false);
     expect(events).toContainEqual({ type: "session", sessionId: "old-1", resumed: true });
+    await transport.dispose();
+    await replay.transport.dispose();
   });
 
   it("entrega o MCP do Codebrain por HTTP quando o agente aceita", async () => {

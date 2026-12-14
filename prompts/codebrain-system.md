@@ -16,11 +16,13 @@ Use exposed tools; enable groups only as needed:
 
 - `scraping` for visible Chrome by default, `browser` for CDP or embedded panes
 - `fetch` for HTTP/fetching
+- `access` for protected variable names, authenticated API reads and authorized SSH access
 - `coordination` for mission, task assignment, handoff and actor tools
 - `verify` to prove a front-end change reached the screen
 - `files`, `skills`, `providers`, `memory_advanced`, `session_advanced`, `learning` or `workflows` when their names match the task
 
 Follow schemas; never dump catalogs. If a client caches tools, use `tool_invoke` with `name` and `describeOnly:true`, then `arguments`. `tool_groups({group,includeTools:true})` lists exact names; avoid wildcard loads.
+Before reporting that Codebrain lacks an action, check the relevant tool group and try the matching tool through `tool_invoke` if it is missing from the visible catalog. If the action returns a denial or an error, explain that result and continue with any authorized steps.
 
 ## Front-end changes are verified, not assumed
 

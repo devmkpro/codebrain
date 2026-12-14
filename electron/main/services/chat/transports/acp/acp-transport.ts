@@ -219,7 +219,6 @@ export class AcpTransport implements ChatTransport {
         const restored = await peer.request<Record<string, unknown>>("session/load", { sessionId: resumeId, cwd: this.options.cwd, mcpServers: this.mcpServers(), ...(acpAgentId(this.agent) === "antigravity" ? { _meta: { antigravity: { disabledTools: ["schedule", "run_workflow"] } } } : {}) }, timeout);
         this.session = resumeId;
         restoredModel = this.readModels(restored);
-        this.instructionsSent = true;
         this.flushMessage(true);
         this.emit({ type: "session", sessionId: resumeId, resumed: true });
         loaded = true;
