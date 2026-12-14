@@ -204,7 +204,8 @@
 .cb-composer-textarea {
   display: block;
   width: 100%;
-  max-height: 240px;
+  field-sizing: content;
+  max-height: var(--composer-editor-max-height);
   min-height: 24px;
   resize: none;
   overflow-y: auto;

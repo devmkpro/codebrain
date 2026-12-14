@@ -1182,13 +1182,6 @@ function ConversationComposer({
     return () => cancelAnimationFrame(frame);
   }, [pane.id]);
 
-  React.useLayoutEffect(() => {
-    const element = textarea.current;
-    if (!element) return;
-    element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 240)}px`;
-  }, [draft]);
-
   const addFiles = async (list: FileList | File[]) => {
     const next: DraftFile[] = [];
     for (const file of Array.from(list)) {
