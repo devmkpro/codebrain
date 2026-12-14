@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.8",
+    "date": "14/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Consulte APIs HTTPS pelo nome de uma variável protegida. Após aprovação do destino, o Codebrain envia a credencial e retorna a resposta protegida ao agente."
+      },
+      {
+        "kind": "fix",
+        "text": "Conversas ACP retomadas recebem instruções para encontrar ferramentas mesmo com o catálogo em cache. As instruções de descoberta respeitam os limites de tamanho do chat."
+      }
+    ]
+  },
+  {
     "version": "3.1.7",
     "date": "14/12/2026",
     "highlights": [

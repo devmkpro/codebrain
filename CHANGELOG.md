@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.8] — 2026-12-14
+
+### Features
+
+- Consulte APIs HTTPS pelo nome de uma variável protegida. Após aprovação do destino, o Codebrain envia a credencial e retorna a resposta protegida ao agente.
+
+### Fixes
+
+- Conversas ACP retomadas recebem instruções para encontrar ferramentas mesmo com o catálogo em cache. As instruções de descoberta respeitam os limites de tamanho do chat.
+
 ## [3.1.7] — 2026-12-14
 
 ### Features
