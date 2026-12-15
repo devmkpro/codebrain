@@ -2,6 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.15] — 2026-12-15
+
+### Fixes
+
+- Durante uma resposta, o chat atualiza só o trecho em andamento. O histórico completo é carregado ao abrir a conversa e quando uma mensagem é salva.
+- Claude Code libera o processo após dez minutos de inatividade quando não há trabalho pendente. Gemini e Antigravity também liberam processos ociosos quando permitem retomar a sessão.
+- O painel de desempenho separa a memória residente do Electron, dos agentes e dos demais processos filhos no Windows e no Linux.
+
 ## [3.1.14] — 2026-12-14
 
 ### Fixes

@@ -14,6 +14,24 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.15",
+    "date": "15/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Durante uma resposta, o chat atualiza só o trecho em andamento. O histórico completo é carregado ao abrir a conversa e quando uma mensagem é salva."
+      },
+      {
+        "kind": "fix",
+        "text": "Claude Code libera o processo após dez minutos de inatividade quando não há trabalho pendente. Gemini e Antigravity também liberam processos ociosos quando permitem retomar a sessão."
+      },
+      {
+        "kind": "fix",
+        "text": "O painel de desempenho separa a memória residente do Electron, dos agentes e dos demais processos filhos no Windows e no Linux."
+      }
+    ]
+  },
+  {
     "version": "3.1.14",
     "date": "14/12/2026",
     "highlights": [
