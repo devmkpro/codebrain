@@ -92,7 +92,7 @@ export interface ChatDeps {
   conversation?: (args: { paneId: string; limit: number }) => { ok: boolean; messages?: MailboxRow[] } | undefined;
   /** Abre o turno no rastreador do PTY, para o fallback sem sessão nativa. */
   beginTurn?: (args: { paneId: string; parentId?: string; workspace?: string }) => void;
-  emitUpdated: (paneId: string) => void;
+  emitUpdated: (paneId: string, liveOnly?: boolean) => void;
   emitState: (state: ChatAgentState) => void;
   /** Tecla Enter no PTY, sem colar texto ("Press Enter to continue"). */
   pressEnter?: (paneId: string) => void;
@@ -364,16 +364,7 @@ export class ChatService {
       if (!echoed) messages.push(sent);
     }
 
-    // C1.6: resposta ainda chegando pelo transporte, até a sessão nativa gravar o turno.
-    const liveSteps = [...runtime.liveSteps.values()];
-    const liveItems = [...runtime.live.values()].filter((item) => !item.final || !messages.some((message) => message.role === "agent" && message.createdAt >= item.createdAt - 2_000 && sameText(message.text, item.text)));
-    liveItems.forEach((item, index) => {
-      const last = index === liveItems.length - 1;
-      messages.push({ id: `live:${item.id}`, paneId, role: "agent", text: item.text, createdAt: item.createdAt, source: "native", streaming: true, ...(item.thinking ? { thinking: true } : {}), ...(last && liveSteps.length ? { steps: liveSteps } : {}) });
-    });
-    if (!liveItems.length && liveSteps.length) {
-      messages.push({ id: `live:steps:${paneId}`, paneId, role: "agent", text: "", createdAt: runtime.lastDeliveryAt || this.now(), source: "native", streaming: true, steps: liveSteps });
-    }
+    messages.push(...this.liveHistory(paneId, messages));
 
     messages.sort((left, right) => left.createdAt - right.createdAt);
     // Conversa aberta por outro agente: "<nome> iniciou este tópico.", como no OpenBot.
@@ -402,6 +393,20 @@ export class ChatService {
     if (runtime.loginSessionId) this.deps.loginSessions?.stop(runtime.loginSessionId);
     runtime.loginSessionId = undefined;
     runtime.login = undefined;
+  }
+
+  liveHistory(paneId: string, persisted: ChatMessage[] = []): ChatMessage[] {
+    const runtime = this.runtime(paneId);
+    const steps = [...runtime.liveSteps.values()];
+    const items = [...runtime.live.values()].filter(item => !item.final || !persisted.some(message =>
+      message.role === "agent" && message.createdAt >= item.createdAt - 2_000 && sameText(message.text, item.text)));
+    if (!items.length && steps.length) {
+      return [{ id: `live:steps:${paneId}`, paneId, role: "agent", text: "", createdAt: runtime.lastDeliveryAt || this.now(), source: "native", streaming: true, steps }];
+    }
+    return items.map((item, index) => ({
+      id: `live:${item.id}`, paneId, role: "agent", text: item.text, createdAt: item.createdAt, source: "native", streaming: true,
+      ...(item.thinking ? { thinking: true } : {}), ...(index === items.length - 1 && steps.length ? { steps } : {}),
+    }));
   }
 
   private awaiting(paneId: string, rows: MailboxRow[]): ChatAwaitingReply[] {
@@ -893,7 +898,7 @@ export class ChatService {
         item.final = true;
         runtime.live.set(key, item);
         if (!event.thinking) runtime.preview = previewOf(event.text);
-        this.deps.emitUpdated(paneId);
+        this.deps.emitUpdated(paneId, true);
         return;
       }
       case "step":
@@ -971,7 +976,7 @@ export class ChatService {
   private throttledUpdate(paneId: string, runtime: PaneRuntime, now: number): void {
     if (now - runtime.lastUpdateAt < 250) return;
     runtime.lastUpdateAt = now;
-    this.deps.emitUpdated(paneId);
+    this.deps.emitUpdated(paneId, true);
   }
 
   /** C1.6: o CLI tem protocolo, mas ele não abriu. Mensagens não vão ao TUI. */

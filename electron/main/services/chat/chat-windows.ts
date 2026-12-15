@@ -22,10 +22,10 @@ export class ChatWindows {
     const opened = win;
     win.once('closed', () => { if (this.windows.get(paneId) === opened) this.windows.delete(paneId); });
   }
-  send(paneId: string, channel: 'chat:updated' | 'chat:state' | 'pane:added', value: unknown): void {
+  send(paneId: string, channel: 'chat:updated' | 'chat:state' | 'pane:added', ...args: unknown[]): void {
     const win = this.windows.get(paneId);
     if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
-    try { win.webContents.send(channel, value); } catch { /* window closed concurrently */ }
+    try { win.webContents.send(channel, ...args); } catch { /* window closed concurrently */ }
   }
 }
 export interface ChatWindowPane {

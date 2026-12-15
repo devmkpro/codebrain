@@ -109,7 +109,10 @@ export function createChatService(ctx: AppContext, logins?: LoginSessions, chatW
     saveMessage: (row) => ctx.memoryStore?.saveAgentMessage?.(row),
     conversation: (args) => ctx.memoryStore?.getAgentConversation?.(args),
     beginTurn: (args) => ctx.conversationTurns.begin(args),
-    emitUpdated: (paneId) => { safeSend(ctx, "chat:updated", paneId); chatWindows?.send(paneId, "chat:updated", paneId); },
+    emitUpdated: (paneId, liveOnly) => {
+      safeSend(ctx, "chat:updated", paneId, liveOnly);
+      chatWindows?.send(paneId, "chat:updated", paneId, liveOnly);
+    },
     emitState: (state) => { void maskState(ctx, state).then((masked) => { safeSend(ctx, "chat:state", masked); chatWindows?.send(masked.paneId, "chat:state", masked); }).catch(() => {}); },
     emitLogin: (login) => safeSend(ctx, "chat:loginRequired", login),
     onLoginCleared: () => { void cliLoginStatuses(ctx).then((statuses) => safeSend(ctx, "chat:loginStatus", statuses)).catch(() => {}); },
@@ -288,10 +291,11 @@ export function registerChatHandlers(ctx: AppContext): void {
     chat.respondApproval(String(args?.paneId ?? ""), String(args?.id ?? ""), String(args?.optionId ?? "")),
   );
 
-  ipcMain.handle("chat:history", async (_event, args: { paneId?: string; limit?: number }) => {
+  ipcMain.handle("chat:history", async (_event, args: { paneId?: string; limit?: number; liveOnly?: boolean }) => {
     const paneId = typeof args?.paneId === "string" ? args.paneId : "";
     if (!paneId) return { ok: false, messages: [], transcript: "none", error: "paneId é obrigatório" };
     try {
+      if (args.liveOnly === true) return { ok: true, liveOnly: true, transcript: "none", messages: chat.liveHistory(paneId) };
       const result = chat.history(paneId, args?.limit);
       return { ok: true, ...result, messages: await maskMessages(ctx, result.messages) };
     } catch (error) {

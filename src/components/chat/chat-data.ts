@@ -183,28 +183,46 @@ export function useChatHistory(paneId: string | null, workspace?: string, cliLab
   const [state, setState] = React.useState<{ paneId: string | null; view: HistorySnapshot }>(() => ({ paneId, view: (paneId && historyCache.get(paneId)) || EMPTY_HISTORY }));
   const [page, setPage] = React.useState({ paneId, limit: HISTORY_PAGE });
   const limit = page.paneId === paneId ? page.limit : HISTORY_PAGE;
-  const runRef = React.useRef<() => void>(() => {});
+  const runRef = React.useRef<(liveOnly?: boolean) => void>(() => {});
   const reload = React.useCallback(() => runRef.current(), []);
 
   React.useEffect(() => {
     if (!paneId) return;
     let cancelled = false;
     let running = false;
-    let dirty = false;
+    let pending: "live" | "full" | undefined;
     const commit = (change: (current: HistorySnapshot) => HistorySnapshot) => {
       if (cancelled) return;
-      const next = change(historyCache.get(paneId) ?? EMPTY_HISTORY);
+      const current = historyCache.get(paneId) ?? EMPTY_HISTORY;
+      const next = change(current);
+      if (next === current) return;
       if (!next.error) remember(paneId, next);
       setState({ paneId, view: next });
     };
     // Uma leitura por vez: avisos que chegam durante ela viram uma só leitura depois.
-    const run = async () => {
+    const run = async (liveOnly = false) => {
       if (running) {
-        dirty = true;
+        if (!liveOnly || pending !== "full") pending = liveOnly ? "live" : "full";
         return;
       }
       running = true;
       try {
+        const bridge = chatBridge();
+        const current = historyCache.get(paneId);
+        if (liveOnly && bridge && current && !current.loading) {
+          const result = await bridge.history({ paneId, liveOnly: true }).catch(() => null);
+          if (result?.ok && result.liveOnly) {
+            commit(view => {
+              const previousLive = view.messages.filter(message => message.streaming);
+              const live = reconcileMessages(previousLive, result.messages);
+              if (live === previousLive || (!live.length && !previousLive.length)) return view;
+              const history = view.messages.filter(message => !message.streaming && message.status !== "queued");
+              const queued = view.messages.filter(message => message.status === "queued");
+              return { ...view, messages: [...history, ...live].sort((a, b) => a.createdAt - b.createdAt).concat(queued) };
+            });
+            return;
+          }
+        }
         const prefetched = limit === HISTORY_PAGE ? prefetching.get(paneId) : undefined;
         const read = () => fetchHistory(paneId, limit, workspace, cliLabel);
         const result = await (prefetched ? prefetched.catch(read) : read());
@@ -213,13 +231,14 @@ export function useChatHistory(paneId: string | null, workspace?: string, cliLab
         commit((current) => ({ ...current, loading: false, error: error instanceof Error ? error.message : String(error) }));
       } finally {
         running = false;
-        if (dirty && !cancelled) {
-          dirty = false;
-          void run();
+        if (pending && !cancelled) {
+          const next = pending;
+          pending = undefined;
+          void run(next === "live");
         }
       }
     };
-    runRef.current = () => void run();
+    runRef.current = (liveOnly) => void run(liveOnly);
     void run();
     return () => {
       cancelled = true;
@@ -231,8 +250,8 @@ export function useChatHistory(paneId: string | null, workspace?: string, cliLab
     const bridge = chatBridge();
     const subscribe = bridge?.onUpdated ?? legacyConversation()?.onUpdated;
     if (typeof subscribe !== "function") return;
-    return subscribe((updated: string) => {
-      if (updated === paneId) reload();
+    return subscribe((updated: string, liveOnly?: boolean) => {
+      if (updated === paneId) runRef.current(liveOnly);
     });
   }, [paneId, reload]);
 

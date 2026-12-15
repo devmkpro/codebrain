@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatAgentState, ChatMessage } from "../../types/chat";
 import { RouterProvider, __resetRouter } from "../../lib/router";
@@ -9,7 +9,7 @@ import { useProvidersStore } from "../../stores/providers-store";
 import { resetCliLoginCache } from "../cli-login/use-cli-login";
 import type { Agent } from "../../types/agents";
 import { useChatViewStore } from "./chat-view-store";
-import { __resetChatBridge, agentStatus, chatDrafts, fromLegacyMessage, shortTime, useChatStatesStore } from "./chat-data";
+import { __resetChatBridge, agentStatus, chatDrafts, fromLegacyMessage, shortTime, useChatHistory, useChatStatesStore } from "./chat-data";
 import { AwaitingReplies, ChatView, cliProductName, withAttachments } from "./ChatView";
 import { normalizeAddress } from "./AgentBrowserPanel";
 import { parseBlocks, MarkdownText } from "./MarkdownText";
@@ -82,6 +82,29 @@ describe("MarkdownText", () => {
 });
 
 describe("chat-data", () => {
+  it("refreshes only the live reply during streaming and loads durable history on completion", async () => {
+    installBridge([]);
+    const bridge = (window as any).codeBrainApp.chat;
+    const sent: ChatMessage = { id: "u", paneId: "p1", role: "user", text: "Pergunta", createdAt: 1, source: "mailbox" };
+    const live: ChatMessage = { id: "live:r", paneId: "p1", role: "agent", text: "Resposta", createdAt: 2, source: "native", streaming: true };
+    let durable: ChatMessage[] = [sent];
+    let notify: ((paneId: string, liveOnly?: boolean) => void) | undefined;
+    bridge.onUpdated.mockImplementation((callback: typeof notify) => { notify = callback; return () => {}; });
+    bridge.history.mockImplementation(async ({ liveOnly }: { liveOnly?: boolean }) =>
+      liveOnly ? { ok: true, liveOnly, messages: [live] } : { ok: true, messages: durable, transcript: "native" });
+    const { result } = renderHook(() => useChatHistory("p1"));
+    await waitFor(() => expect(result.current.messages).toEqual([sent]));
+    await act(async () => { notify?.("p2", true); });
+    expect(bridge.history).toHaveBeenCalledTimes(1);
+    await act(async () => { notify?.("p1", true); });
+    expect(result.current.messages).toEqual([sent, live]);
+    expect(bridge.history).toHaveBeenLastCalledWith({ paneId: "p1", liveOnly: true });
+    durable = [sent, { ...live, id: "persisted:r", streaming: false }];
+    await act(async () => { notify?.("p1"); });
+    expect(result.current.messages).toEqual(durable);
+    expect(bridge.history).toHaveBeenCalledTimes(3);
+  });
+
   it("evento de sessão vira linha curta e nunca mostra o nome cru nem o id", () => {
     const event = fromLegacyMessage("hihX16Qu", { id: 1, type: "session_started", from_pane: "hihX16Qu", content: "Sessão iniciada · claude", created_at: 10 }, "Claude Code");
     expect(event).toMatchObject({ role: "system", text: "Claude Code iniciado" });

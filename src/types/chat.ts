@@ -225,6 +225,7 @@ export interface ChatProtocolFailure {
 }
 
 export interface ChatHistoryResult {
+  liveOnly?: boolean;
   ok: boolean;
   messages: ChatMessage[];
   transcript: ChatTranscriptKind;
@@ -257,7 +258,7 @@ export interface ChatBridge {
   requestRuntimeChange: (args: ChatRuntimeChange) => Promise<ChatRuntimeChangeResult>;
   openWindow: (args: { paneId: string }) => Promise<{ ok: boolean; error?: string }>;
   windowInfo: (args: { paneId: string }) => Promise<{ id: string; agent?: string; label?: string; cwd?: string; workspacePath?: string; providerId?: string; model?: string } | null>;
-  history: (args: { paneId: string; limit?: number }) => Promise<ChatHistoryResult>;
+  history: (args: { paneId: string; limit?: number; liveOnly?: boolean }) => Promise<ChatHistoryResult>;
   send: (args: { paneId: string; text: string; replyTo?: string }) => Promise<ChatSendResult>;
   cancelQueued: (args: { paneId: string; id: string }) => Promise<{ ok: boolean; error?: string }>;
   /** Anexos da conversa: só caminhos que aparecem no histórico do pane. */
@@ -267,7 +268,7 @@ export interface ChatBridge {
   interrupt: (args: { paneId: string }) => Promise<{ ok: boolean; error?: string }>;
   state: (args: { paneId: string }) => Promise<ChatAgentState>;
   states: () => Promise<ChatAgentState[]>;
-  onUpdated: (callback: (paneId: string) => void) => () => void;
+  onUpdated: (callback: (paneId: string, liveOnly?: boolean) => void) => () => void;
   onState: (callback: (state: ChatAgentState) => void) => () => void;
   onLoginRequired: (callback: (login: ChatLoginRequired) => void) => () => void;
   /** C4: executa uma ação do cartão de login no PTY do agente. */

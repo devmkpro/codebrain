@@ -425,6 +425,26 @@ describe("ChatService state", () => {
 });
 
 describe("ChatService structured transport (C1.6)", () => {
+  it("serves live updates for concurrent agents without rereading their stored conversations", () => {
+    const conversation = vi.fn(() => ({ ok: true, messages: [] }));
+    const { chat, emitUpdated, tick } = setup({ conversation });
+    const ids = Array.from({ length: 24 }, (_, i) => `${["codex", "claude", "acp"][i % 3]}-${i}`);
+    for (const paneId of ids) chat.onStructured(paneId, { type: "turn-started", turnId: paneId });
+    conversation.mockClear();
+    for (let n = 0; n < 8; n++) {
+      tick(250);
+      for (const paneId of ids) {
+        chat.onStructured(paneId, { type: "message-delta", itemId: "response", text: "." });
+        expect(chat.liveHistory(paneId)).toMatchObject([{ text: ".".repeat(n + 1), streaming: true }]);
+      }
+    }
+    expect(conversation).not.toHaveBeenCalled();
+    expect(emitUpdated).toHaveBeenCalledWith(ids[0], true);
+    chat.onStructured(ids[0], { type: "turn-completed", turnId: ids[0], status: "completed" });
+    expect(chat.liveHistory(ids[0])).toEqual([]);
+    expect(emitUpdated).toHaveBeenLastCalledWith(ids[0]);
+  });
+
   it("reports structured Antigravity replies without the terminal warning, but retains it for PTY", () => {
     const pane = () => ({ agent: "antigravity", cwd: "/w", name: "Gemini" });
     const acp = setup({ pane, structured: () => ({ kind: "acp", restart: vi.fn(), respondApproval: vi.fn() }) });

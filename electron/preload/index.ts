@@ -269,7 +269,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     listImportedHistory: () => ipcRenderer.invoke("chat:imported-list"),
     readImportedHistory: (args: { id: string }) => ipcRenderer.invoke("chat:imported-read", args),
     chooseClaudeHistory: (args: { provider: "claude" | "openclaude" | "codex" }) => ipcRenderer.invoke("chat:imported-choose", args),
-    history: (args: { paneId: string; limit?: number }) => ipcRenderer.invoke("chat:history", args),
+    history: (args: { paneId: string; limit?: number; liveOnly?: boolean }) => ipcRenderer.invoke("chat:history", args),
     send: (args: { paneId: string; text: string; replyTo?: string }) => ipcRenderer.invoke("chat:send", args),
     attachmentPreview: (args: { paneId: string; path: string }) => ipcRenderer.invoke("chat:attachmentPreview", args),
     attachmentAction: (args: { paneId: string; path: string; action: "open" | "reveal" }) => ipcRenderer.invoke("chat:attachmentAction", args),
@@ -299,8 +299,8 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     windowInfo: (args: { paneId: string }) => ipcRenderer.invoke("chat:windowInfo", args),
     state: (args: { paneId: string }) => ipcRenderer.invoke("chat:state", args),
     states: () => ipcRenderer.invoke("chat:states"),
-    onUpdated: (callback: (paneId: string) => void) => {
-      const handler = (_evt: unknown, paneId: string) => callback(paneId);
+    onUpdated: (callback: (paneId: string, liveOnly?: boolean) => void) => {
+      const handler = (_evt: unknown, paneId: string, liveOnly?: boolean) => callback(paneId, liveOnly);
       ipcRenderer.on("chat:updated", handler);
       return () => ipcRenderer.off("chat:updated", handler);
     },
