@@ -81,6 +81,10 @@ export class CodexAppServerTransport implements ChatTransport {
     this.policy = codexPolicy(options.folderAccess, autoApprove(options), options.cwd);
   }
 
+  get pid(): number | undefined {
+    return this.process?.pid;
+  }
+
   get busy(): boolean {
     return this.turnPending || this.turnId !== null;
   }

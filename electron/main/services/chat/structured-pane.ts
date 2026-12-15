@@ -127,7 +127,7 @@ export class StructuredPane implements StructuredHandle {
   }
 
   get pid(): number | undefined {
-    return undefined;
+    return this.transport.pid;
   }
 
   get kind(): ChatTransport["kind"] {

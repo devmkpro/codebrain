@@ -1,7 +1,8 @@
-import { ipcMain, Notification, shell } from "electron";
+import { app, ipcMain, Notification, shell } from "electron";
 import type { AppContext } from "../context";
 import { getEnhancedProviders } from "../services/providers";
 import { getTokenTracker } from "../services/token-tracker";
+import { createProcessMemorySampler, summarizeProcessMemory } from "../services/process-memory";
 
 export function registerMiscHandlers(ctx: AppContext): void {
   ipcMain.on("notify", (_event, title: string, body: string) => {
@@ -45,29 +46,15 @@ export function registerMiscHandlers(ctx: AppContext): void {
     toolCount: ctx.mcpServerInfo?.listToolNames().length ?? 0,
   }));
 
-  // Performance HUD snapshot — RSS + CPU per pane
+  const sampleProcessMemory = createProcessMemorySampler();
   ipcMain.handle("diagnostics:perfSnap", async () => {
-    const mem = process.memoryUsage();
-    const electronRssMB = Math.round(mem.rss / 1024 / 1024);
-    const panes = ctx.ptyManager.list();
-    // Collect per-pane process info where available
-    const paneSnaps = panes.map((p: any) => {
-      const pid = ctx.ptyManager.getPid?.(p.paneId) ?? null;
-      return {
-        paneId: p.paneId,
-        agent: p.agent ?? "agent",
-        pid,
-        rssMB: 0, // real RSS needs OS-level query per PID; approximate with 0 for now
-        cpu: 0,
-      };
-    });
-    return {
-      totalRssMB: electronRssMB,
-      electronRssMB,
-      panesRssMB: 0,
-      paneCount: panes.length,
-      panes: paneSnaps,
-    };
+    const panes = ctx.ptyManager.list().map(pane => ({
+      paneId: pane.paneId, agent: pane.agent ?? "agent", model: ctx.paneConfigs.get(pane.paneId)?.model,
+      pid: ctx.ptyManager.getPid(pane.paneId) ?? null,
+    }));
+    const metrics = new Map(app.getAppMetrics().map(metric => [metric.pid, metric.memory.workingSetSize]));
+    if (!metrics.has(process.pid)) metrics.set(process.pid, process.memoryUsage().rss / 1024);
+    return summarizeProcessMemory(process.pid, metrics, await sampleProcessMemory(), panes);
   });
 
   // Feature 8: Token tracking IPC handlers

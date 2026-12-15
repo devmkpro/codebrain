@@ -126,6 +126,7 @@ export interface TransportActionResult {
 }
 
 export interface ChatTransport {
+  readonly pid?: number;
   readonly kind: ChatTransportKind;
   readonly agent: string;
   /** O que este transporte oferece; o chat-service junta com o resto do C1.2. */

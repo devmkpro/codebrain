@@ -1,17 +1,19 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 interface PaneSnap {
   paneId: string;
   agent: string;
+  model?: string | null;
   pid: number | null;
-  rssMB: number;
-  cpu: number;
+  rssMB: number | null;
 }
 
 interface PerfSnap {
   totalRssMB: number;
   electronRssMB: number;
   panesRssMB: number;
+  otherRssMB: number;
+  processTreeAvailable: boolean;
   paneCount: number;
   panes: PaneSnap[];
 }
@@ -22,46 +24,46 @@ interface PerfHUDProps {
 
 export function PerfHUD({ visible }: PerfHUDProps) {
   const [snap, setSnap] = useState<PerfSnap | null>(null);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-
   useEffect(() => {
-    if (!visible) {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      return;
-    }
+    if (!visible) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function poll() {
       try {
         const result = await window.codeBrainApp?.diagnostics?.perfSnap?.();
-        if (result) setSnap(result);
+        if (result && !cancelled) setSnap(result);
       } catch {
         // fallback: use basic snapshot
         try {
           const basic = await window.codeBrainApp?.diagnostics?.snapshot?.();
-          if (basic?.memory) {
+          if (basic?.memory && !cancelled) {
             const rssMB = Math.round((basic.memory as any).rss / 1024 / 1024);
             setSnap({
               totalRssMB: rssMB,
               electronRssMB: rssMB,
               panesRssMB: 0,
+              otherRssMB: 0,
+              processTreeAvailable: false,
               paneCount: (basic as any).panes?.length ?? 0,
               panes: ((basic as any).panes ?? []).map((p: any) => ({
                 paneId: p.paneId,
                 agent: p.agent ?? "agent",
                 pid: null,
-                rssMB: 0,
-                cpu: 0,
+                rssMB: null,
               })),
             });
           }
         } catch { /* ignore */ }
+      } finally {
+        if (!cancelled) timer = setTimeout(poll, 5_000);
       }
     }
 
     poll();
-    intervalRef.current = setInterval(poll, 2000);
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      cancelled = true;
+      clearTimeout(timer);
     };
   }, [visible]);
 
@@ -84,33 +86,33 @@ export function PerfHUD({ visible }: PerfHUDProps) {
 
       {/* Total RSS */}
       <div className="flex items-center justify-between mb-1.5 pb-1.5 border-b border-white/5">
-        <span className="text-slate-400">RSS Total</span>
+        <span className="text-slate-400">{snap.processTreeAvailable ? "RSS somado" : "RSS parcial"}</span>
         <span className={`font-bold text-[11px] ${rssColor}`}>
-          {snap.totalRssMB} MB
+          {snap.totalRssMB} MiB
         </span>
       </div>
 
       {/* Breakdown */}
       <div className="flex gap-3 text-[9px] text-slate-500 mb-2">
-        <span>electron <span className="text-slate-400">{snap.electronRssMB}MB</span></span>
-        <span>panes <span className="text-slate-400">{snap.paneCount}</span></span>
+        <span>electron <span className="text-slate-400">{snap.electronRssMB} MiB</span></span>
+        <span>agentes <span className="text-slate-400">{snap.processTreeAvailable ? `${snap.panesRssMB} MiB` : "–"}</span></span>
+        <span>outros <span className="text-slate-400">{snap.processTreeAvailable ? `${snap.otherRssMB} MiB` : "–"}</span></span>
       </div>
 
       {/* Per-pane list */}
       {snap.panes.length > 0 && (
         <div className="space-y-0.5">
           <div className="text-[9px] text-slate-600 mb-1 uppercase tracking-widest">Por Pane</div>
-          {snap.panes.slice(0, 8).map(p => (
+          {[...snap.panes].sort((a, b) => (b.rssMB ?? -1) - (a.rssMB ?? -1)).slice(0, 8).map(p => (
             <div
               key={p.paneId}
-              className={`flex items-center justify-between ${p.rssMB > 300 ? "text-amber-400" : "text-slate-400"}`}
+              className={`flex items-center justify-between ${(p.rssMB ?? 0) > 300 ? "text-amber-400" : "text-slate-400"}`}
             >
-              <span className="truncate max-w-[140px]">
-                {p.agent}·<span className="text-slate-600">{p.paneId.slice(0, 6)}</span>
+              <span className="truncate max-w-[155px]" title={p.model ?? p.agent}>
+                {p.agent} · <span className="text-slate-500">{p.model ?? p.paneId.slice(0, 6)}</span>
               </span>
               <span className="shrink-0 ml-1">
-                {p.rssMB > 0 ? `${p.rssMB}MB` : "–"}
-                {p.cpu > 0 && <span className="text-slate-500"> · {p.cpu.toFixed(1)}%</span>}
+                {p.rssMB === null ? "–" : `${p.rssMB} MiB`}
               </span>
             </div>
           ))}

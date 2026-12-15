@@ -642,8 +642,10 @@ export interface CodebrainApp {
       totalRssMB: number;
       electronRssMB: number;
       panesRssMB: number;
+      otherRssMB: number;
+      processTreeAvailable: boolean;
       paneCount: number;
-      panes: Array<{ paneId: string; agent: string; pid: number | null; rssMB: number; cpu: number }>;
+      panes: Array<{ paneId: string; agent: string; model?: string | null; pid: number | null; rssMB: number | null }>;
     }>;
   };
   tokens: {
