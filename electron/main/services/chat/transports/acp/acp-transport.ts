@@ -28,12 +28,14 @@ export interface AcpTransportDeps {
   now?: () => number;
   clientVersion?: string;
   startTimeoutMs?: number;
+  idleReleaseMs?: number;
   /** Lê uma imagem anexada (base64). */
   readFile?: (file: string) => Buffer;
 }
 
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const IDLE_RELEASE_MS = 10 * 60_000;
 
 interface MessageBuffer {
   id: string;
@@ -81,10 +83,17 @@ export class AcpTransport implements ChatTransport {
   private needsLogin = false;
   private availableModels: string[] = [];
   private modelConfigId: string | undefined;
+  private chosenModel: string | undefined;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  private resumeAfterIdle: string | null = null;
 
   constructor(private readonly options: TransportStartOptions, private readonly deps: AcpTransportDeps = {}) {
     this.agent = options.agent;
     this.capabilities.folderRestriction = acpFolderRestriction(options.agent);
+  }
+
+  get pid(): number | undefined {
+    return this.process?.pid;
   }
 
   get busy(): boolean {
@@ -92,7 +101,7 @@ export class AcpTransport implements ChatTransport {
   }
 
   get sessionId(): string | null {
-    return this.session;
+    return this.session ?? this.resumeAfterIdle;
   }
 
   get modelIds(): readonly string[] {
@@ -134,8 +143,45 @@ export class AcpTransport implements ChatTransport {
   }
 
   start(): Promise<{ sessionId: string | null }> {
-    this.starting ??= this.open();
+    if (this.disposed) return Promise.reject(new Error("Conversa encerrada."));
+    this.starting ??= this.open().then(result => {
+      this.scheduleIdleRelease();
+      return result;
+    }).catch(error => {
+      this.disconnect();
+      throw error;
+    });
     return this.starting;
+  }
+
+  private scheduleIdleRelease(): void {
+    clearTimeout(this.idleTimer);
+    const harness = acpAgentId(this.agent);
+    if ((harness !== "gemini" && harness !== "antigravity") || !this.canReleaseIdleProcess()) return;
+    this.idleTimer = setTimeout(() => {
+      if (!this.canReleaseIdleProcess() || !this.session) return;
+      this.resumeAfterIdle = this.session;
+      this.session = null;
+      this.instructionsSent = false;
+      this.disconnect();
+    }, this.deps.idleReleaseMs ?? IDLE_RELEASE_MS);
+    this.idleTimer.unref?.();
+  }
+
+  private canReleaseIdleProcess(): boolean {
+    return this.capabilities.resume && Boolean(this.session) && !this.disposed && !this.busy &&
+      !this.needsLogin && !this.permissions.size && ![...this.steps.values()].some(step => step.status === "running");
+  }
+
+  private disconnect(): void {
+    clearTimeout(this.idleTimer);
+    const proc = this.process;
+    this.process = null;
+    this.peer?.close();
+    this.peer = null;
+    this.starting = null;
+    if (proc?.shutdown) proc.shutdown();
+    else proc?.kill();
   }
 
   private mcpServers(): unknown[] {
@@ -158,6 +204,7 @@ export class AcpTransport implements ChatTransport {
       throw new Error("Configuração ACP personalizada inválida.");
     }
     const support: AcpSupport = custom ? { supported: true, command: custom.command, args: custom.args } : await detectAcpSupport(this.options.agent, this.options.executable, this.deps.support);
+    if (this.disposed) throw new Error("Conversa encerrada.");
     if (!support.supported || !support.command) {
       const message = support.reason === "not-installed" ? "O CLI não está instalado." : `Esta versão do CLI não tem modo ACP${support.detail ? ` (${support.detail})` : ""}.`;
       this.emit({ type: "error", message });
@@ -167,18 +214,20 @@ export class AcpTransport implements ChatTransport {
     // OpenBot keeps Antigravity ACP state separate from its interactive CLI.
     const spawn = this.deps.spawn ?? (custom ? spawnProcessWithoutShell : spawnProcess);
     const env = { ...process.env, ...(acpAgentId(this.agent) === "mistral" ? { VIBE_ENABLE_TELEMETRY: "false", VIBE_EXPERIMENTAL_ENABLE_MODEL_CATALOG: "true" } : {}), ...(acpAgentId(this.agent) === "cline" ? { CLINE_SESSION_BACKEND_MODE: "local", CLINE_NO_AUTO_UPDATE: "1" } : {}), ...(acpAgentId(this.agent) === "copilot" ? { COPILOT_AUTO_UPDATE: "false" } : {}), ...(antigravity ? { WSL_DISTRO_NAME: "OpenBot", AGY_CLI_DISABLE_AUTO_UPDATE: "true" } : {}), ...(this.options.env ?? {}) };
-    const args = [...(support.args ?? []), ...(antigravity ? [`--gemini-dir=${antigravityGeminiHome(env)}`, `--app-data-dir=${ANTIGRAVITY_APP_DATA}`] : []), ...acpFolderArgs(this.options.agent, this.options.folderAccess, os.homedir()), ...(this.options.model && this.flavor.modelFlag ? [this.flavor.modelFlag, this.options.model] : []), ...(this.options.extraArgs ?? [])];
+    const model = this.chosenModel ?? this.options.model;
+    const args = [...(support.args ?? []), ...(antigravity ? [`--gemini-dir=${antigravityGeminiHome(env)}`, `--app-data-dir=${ANTIGRAVITY_APP_DATA}`] : []), ...acpFolderArgs(this.options.agent, this.options.folderAccess, os.homedir()), ...(model && this.flavor.modelFlag ? [this.flavor.modelFlag, model] : []), ...(this.options.extraArgs ?? [])];
     const kiro = acpAgentId(this.agent) === "kiro" || Boolean(custom && isKiroAcpCommand(custom.command, custom.args));
     const proc = spawn(support.command, args, { cwd: this.options.cwd, env: kiro ? kiroProcessEnv(env) : env });
     this.process = proc;
     const peer = new JsonRpcPeer(proc.streams, {
       jsonrpcField: true,
-      onNotification: (method, params) => this.onNotification(method, params),
+      onNotification: (method, params) => { if (this.process === proc) this.onNotification(method, params); },
       onRequest: (request) => this.onRequest(request.method, String(request.id), request.params),
     });
     this.peer = peer;
     proc.streams.onClose((code) => {
-      if (this.disposed) return;
+      if (this.disposed || this.process !== proc) return;
+      clearTimeout(this.idleTimer);
       if (this.turnId) this.finishTurn("failed", `O ${this.agent} encerrou durante o turno.`);
       this.cancelPermissions();
       this.emit({ type: "exit", code });
@@ -210,7 +259,8 @@ export class AcpTransport implements ChatTransport {
 
   private async openSession(timeout = 90_000): Promise<{ sessionId: string | null }> {
     const peer = this.peer!;
-    const resumeId = this.options.resumeSessionId;
+    const resumeId = this.resumeAfterIdle ?? this.options.resumeSessionId;
+    if (this.resumeAfterIdle && !this.capabilities.resume) throw new Error("O CLI não pode retomar a sessão preservada.");
     if (resumeId && this.capabilities.resume) {
       let restoredModel: string | undefined;
       let loaded = false;
@@ -224,6 +274,7 @@ export class AcpTransport implements ChatTransport {
         loaded = true;
       } catch (error) {
         if (this.loginError(error)) return { sessionId: null };
+        if (this.resumeAfterIdle) throw error;
         this.emit({ type: "warning", message: `Não foi possível retomar a conversa anterior: ${errorText(error)}` });
       } finally {
         this.replaying = false;
@@ -231,6 +282,7 @@ export class AcpTransport implements ChatTransport {
       }
       if (loaded) {
         await this.applyModel(restoredModel);
+        this.resumeAfterIdle = null;
         return { sessionId: resumeId };
       }
     }
@@ -270,21 +322,28 @@ export class AcpTransport implements ChatTransport {
   }
 
   async setModel(model: string): Promise<void> {
+    if (!this.peer && this.resumeAfterIdle) await this.start();
+    clearTimeout(this.idleTimer);
     const sessionId = this.session;
     const peer = this.peer;
     if (!peer || !sessionId) throw new Error("A conversa ainda não está pronta.");
     const configId = this.modelConfigId;
-    if (configId) {
-      await peer.request("session/set_config_option", { sessionId, configId, value: model }, 20_000);
-    } else if (this.availableModels.includes(model)) {
-      await peer.request("session/set_model", { sessionId, modelId: model }, 20_000);
-    } else {
-      throw new Error("Este modelo não está disponível para troca nesta conversa.");
+    try {
+      if (configId) {
+        await peer.request("session/set_config_option", { sessionId, configId, value: model }, 20_000);
+      } else if (this.availableModels.includes(model)) {
+        await peer.request("session/set_model", { sessionId, modelId: model }, 20_000);
+      } else {
+        throw new Error("Este modelo não está disponível para troca nesta conversa.");
+      }
+      this.chosenModel = model;
+    } finally {
+      this.scheduleIdleRelease();
     }
   }
 
   private async applyModel(current: string | undefined): Promise<void> {
-    const model = this.options.model?.trim();
+    const model = this.chosenModel ?? this.options.model?.trim();
     const flavor = this.flavor;
     if (!model || flavor.modelFlag || !this.peer) return;
     if (current === model) return;
@@ -444,10 +503,12 @@ export class AcpTransport implements ChatTransport {
     const usage = acpUsage(result);
     if (usage) this.emit(usage);
     this.emit({ type: "turn-completed", turnId, status, ...(error ? { error } : {}) });
+    this.scheduleIdleRelease();
   }
 
   async send(input: TransportSendInput): Promise<void> {
     await this.start();
+    clearTimeout(this.idleTimer);
     if (!this.peer || this.peer.isClosed) throw new Error(`O ${this.agent} não está aberto.`);
     if (this.busy) throw new Error(`O ${this.agent} ainda está respondendo. A mensagem espera na fila.`);
     if (!this.session) {
@@ -528,8 +589,7 @@ export class AcpTransport implements ChatTransport {
     this.disposed = true;
     this.cancelPermissions();
     if (this.peer && this.session && this.turnId) this.peer.notify("session/cancel", { sessionId: this.session });
-    this.peer?.close();
-    this.process?.kill();
+    this.disconnect();
     this.hub.clear();
   }
 }

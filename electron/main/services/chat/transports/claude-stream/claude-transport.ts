@@ -43,7 +43,7 @@ const DROP_FLAGS = new Set(["-p", "--print", "--input-format", "--output-format"
 const VALUE_FLAGS = new Set(["--input-format", "--output-format", "--permission-prompt-tool"]);
 const IMAGE_TYPES: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-const IDLE_RELEASE_MS = 60 * 60 * 1000;
+const IDLE_RELEASE_MS = 10 * 60 * 1000;
 /** Ferramentas cujo agendamento vive dentro do processo. */
 const SCHEDULING_TOOLS = new Set(["CronCreate", "ScheduleWakeup"]);
 
@@ -144,6 +144,10 @@ export class ClaudeStreamTransport implements ChatTransport {
     // bypassPermissions/dontAsk não perguntam nada; os demais modos perguntam pelo cartão.
     this.askPermissions = !(options.extraArgs ?? []).includes("--dangerously-skip-permissions") && mode !== "bypassPermissions" && mode !== "dontAsk";
     this.session = flagValue(options.extraArgs ?? [], "--session-id", "--resume", "-r") ?? options.resumeSessionId ?? null;
+  }
+
+  get pid(): number | undefined {
+    return this.process?.pid;
   }
 
   get busy(): boolean {

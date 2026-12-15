@@ -36,6 +36,38 @@ const sessionOf = (name: string) => loadFixture(name).find((row) => row.dir === 
 
 beforeEach(() => clearAcpSupportCache());
 
+it.each(["gemini", "antigravity"])("releases an idle %s process and resumes the same native session", async agent => {
+  vi.useFakeTimers();
+  const initialized = { protocolVersion: 1, agentCapabilities: { loadSession: true } };
+  const first = new ReplayProcess([], { fallback: { initialize: initialized, "session/new": { sessionId: "kept-session" } } });
+  const second = new ReplayProcess([], { fallback: { initialize: initialized, "session/load": {}, "session/prompt": { stopReason: "end_turn" } } });
+  const spawn = vi.fn().mockReturnValueOnce(first).mockReturnValueOnce(second);
+  const transport = new AcpTransport({ paneId: "p", agent, cwd: CWD, instructions: "Regras atuais" }, { support, spawn, idleReleaseMs: 100 });
+  const events: TransportEvent[] = [];
+  transport.onEvent(event => events.push(event));
+  try {
+    await transport.start();
+    await transport.send({ messageId: "first", text: "Primeiro turno" });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(transport.busy).toBe(true);
+    const prompt = first.sent.find(message => message.method === "session/prompt")!;
+    first.push({ id: prompt.id, result: { stopReason: "end_turn" } });
+    await vi.advanceTimersByTimeAsync(101);
+    expect(transport.sessionId).toBe("kept-session");
+    expect(events.some(event => event.type === "exit")).toBe(false);
+    await transport.send({ messageId: "next", text: "Retome a conversa" });
+    expect(spawn).toHaveBeenCalledTimes(2);
+    expect(second.sent.find(message => message.method === "session/load")?.params.sessionId).toBe("kept-session");
+    expect(second.sent.some(message => message.method === "session/new")).toBe(false);
+    expect(second.sent.find(message => message.method === "session/prompt")?.params.prompt[0].text)
+      .toBe(withInstructions("Retome a conversa", "Regras atuais"));
+  } finally {
+    await transport.dispose();
+    vi.useRealTimers();
+  }
+});
+
 describe("ACP: detecção por CLI", () => {
   it("aplica o modelo escolhido ao retomar uma sessão ACP", async () => {
     const { transport, proc } = setup([], { agent: "copilot", resumeSessionId: "anterior", model: "modelo-novo", requireModel: true }, {

@@ -254,12 +254,12 @@ describe("idle release", () => {
     expect(fakes[0].args.join(" ")).toContain("--session-id s-1");
   });
 
-  it("closes after one idle hour and resumes the same conversation and model", async () => {
+  it("closes after ten idle minutes and resumes the same conversation and model", async () => {
     const { fakes, transport, events } = lazySetup();
     await transport.start();
     await transport.send({ text: "oi", messageId: "m1" });
     finish(fakes[0]);
-    await vi.advanceTimersByTimeAsync(HOUR - 1);
+    await vi.advanceTimersByTimeAsync(10 * 60_000 - 1);
     expect(fakes[0].killed).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(fakes[0].killed).toBe(true);
