@@ -293,6 +293,34 @@
   padding-block: var(--openbot-space-3);
 }
 
+.usage-rail-panel .usage-rail-ended {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--openbot-space-2);
+  padding-block: var(--openbot-space-2);
+  color: var(--openbot-text-secondary);
+  white-space: normal;
+}
+
+.usage-rail-panel .usage-rail-ended svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+/* Sessão caída: ponto de aviso no anel, visível sem passar o ponteiro. */
+.window-rail-provider[data-session-ended]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--openbot-warning);
+  pointer-events: none;
+}
+
 .usage-rail-panel .account-usage-windows {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;

@@ -1,3 +1,4 @@
+import { DensityPicker } from '../../components/shell/DensityPicker';
 import { AccessPage } from "../../pages/access/AccessPage";
 import { CustomAcpSettings } from "../../components/settings/CustomAcpSettings";
 import { McpSettings } from "../../components/settings/McpSettings";
@@ -622,6 +623,9 @@ export function SettingsPage() {
             </Row>
             <Row label={t('settings.general.lightTheme')} description={t('settings.general.lightThemeHint')}>
               <Toggle enabled={theme === 'light'} onChange={v => setTheme(v ? 'light' : 'dark')} />
+            </Row>
+            <Row label={t('shell.density.label')} description={t('shell.density.hint')}>
+              <DensityPicker />
             </Row>
             <Divider />
 

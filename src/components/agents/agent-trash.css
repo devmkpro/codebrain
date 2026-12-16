@@ -1,0 +1,51 @@
+/* Lixeira de agentes e conversas. */
+.cb-trash {
+  display: flex; width: min(720px, calc(100vw - 40px)); max-width: none; min-height: calc(400px * var(--cb-d)); max-height: min(680px, calc(100dvh - 56px)); flex-direction: column; overflow: hidden; padding: 0;
+  border: 1px solid var(--openbot-border); border-radius: 22px; background: var(--openbot-bg-surface); color: var(--openbot-text-primary);
+}
+.cb-trash-head { display: flex; align-items: flex-start; gap: calc(6px * var(--cb-d)); padding: calc(20px * var(--cb-d)) calc(18px * var(--cb-d)) calc(18px * var(--cb-d)) calc(24px * var(--cb-d)); border-bottom: 1px solid var(--openbot-border); }
+.cb-trash-head > div { flex: 1; min-width: 0; }
+.cb-trash-head h2 { margin: 0; font-size: calc(21px * var(--cb-f)); font-weight: 700; letter-spacing: -0.015em; }
+.cb-trash-head p { margin: 3px 0 0; color: var(--openbot-text-muted); font-size: calc(13.5px * var(--cb-f)); }
+.cb-trash-note { margin: 0; padding: calc(10px * var(--cb-d)) calc(24px * var(--cb-d)); background: color-mix(in srgb, var(--openbot-success) 14%, transparent); font-size: calc(13.5px * var(--cb-f)); }
+.cb-trash-note[data-tone="error"] { background: color-mix(in srgb, var(--openbot-danger) 16%, transparent); }
+.cb-trash-body { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: calc(22px * var(--cb-d)); overflow: auto; padding: calc(18px * var(--cb-d)) calc(14px * var(--cb-d)) calc(20px * var(--cb-d)); }
+.cb-trash-body h3 { display: flex; align-items: center; gap: calc(8px * var(--cb-d)); margin: 0 0 6px; padding-inline: calc(10px * var(--cb-d)); font-size: calc(13.5px * var(--cb-f)); font-weight: 600; }
+.cb-trash-body h3 span { color: var(--openbot-text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.cb-trash-body ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+
+.cb-trash-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 104px auto; align-items: center; gap: calc(14px * var(--cb-d)); padding: calc(10px * var(--cb-d)); border-radius: 16px; }
+.cb-trash-row:is(:hover, :focus-within) { background: var(--openbot-bg-control-hover); }
+.cb-trash-face { position: relative; display: grid; height: 48px; place-items: center; }
+.cb-trash-face > svg:last-child:not(:first-child) { position: absolute; inset-inline-end: 1px; bottom: 1px; width: 18px; height: 18px; padding: 3px; border-radius: 50%; background: var(--openbot-bg-control-active); color: var(--openbot-text-secondary); }
+.cb-trash-copy { display: grid; min-width: 0; gap: 2px; }
+.cb-trash-copy strong { overflow: hidden; font-size: calc(14.5px * var(--cb-f)); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.cb-trash-copy > span { display: flex; min-width: 0; gap: calc(12px * var(--cb-d)); color: var(--openbot-text-muted); font-size: calc(12.5px * var(--cb-f)); }
+.cb-trash-copy > span > span { display: inline-flex; overflow: hidden; align-items: center; gap: calc(5px * var(--cb-d)); text-overflow: ellipsis; white-space: nowrap; }
+.cb-trash-copy svg { flex: none; width: 12px; height: 12px; }
+.cb-trash-row time { display: grid; gap: calc(6px * var(--cb-d)); color: var(--openbot-text-secondary); font-size: calc(12px * var(--cb-f)); font-variant-numeric: tabular-nums; }
+.cb-trash-row time > i { display: block; height: 4px; overflow: hidden; border-radius: 4px; background: var(--openbot-bg-control-active); }
+.cb-trash-row time > i > i { display: block; height: 100%; border-radius: inherit; background: var(--openbot-text-muted); transform-origin: left; }
+.cb-trash-row time[data-soon] { color: var(--openbot-warning); }
+.cb-trash-row time[data-soon] > i > i { background: var(--openbot-warning); }
+.cb-trash-actions { display: flex; align-items: center; gap: 2px; }
+.cb-trash-purge.ui-button:hover:not(:disabled) { color: var(--openbot-danger-text, var(--openbot-danger)); }
+
+.cb-trash-empty { display: grid; margin: auto; justify-items: center; gap: calc(6px * var(--cb-d)); color: var(--openbot-text-muted); font-size: calc(13.5px * var(--cb-f)); text-align: center; }
+.cb-trash-empty strong { margin-top: calc(12px * var(--cb-d)); color: var(--openbot-text-primary); font-size: calc(17px * var(--cb-f)); font-weight: 650; }
+.cb-trash-empty p { max-width: 42ch; margin: 0; line-height: 1.45; }
+
+/* Nada para guardar: o agente cochila. */
+.cb-trash-nap { position: relative; display: block; }
+.cb-trash-nap > .agent-avatar[data-mood="asleep"] { opacity: 1; }
+.cb-trash-nap > i { position: absolute; inset: 4px -6px auto auto; color: var(--openbot-text-secondary); font: 800 20px/1 var(--openbot-font-sans); opacity: 0; animation: cb-trash-z 3.6s ease-out infinite; }
+.cb-trash-nap > i::before { content: "z"; }
+.cb-trash-nap > i:nth-of-type(2) { font-size: 26px; animation-delay: 1.2s; }
+.cb-trash-nap > i:nth-of-type(3) { font-size: 32px; animation-delay: 2.4s; }
+@keyframes cb-trash-z { 0% { opacity: 0; transform: translate(-12px, 14px) scale(0.5); } 25%, 60% { opacity: 1; } 100% { opacity: 0; transform: translate(26px, -46px) rotate(12deg); } }
+.reduced-motion .cb-trash-nap > i { display: none; }
+
+@media (max-width: 640px) {
+  .cb-trash-row { grid-template-columns: 48px minmax(0, 1fr) auto; }
+  .cb-trash-row time { display: none; }
+}

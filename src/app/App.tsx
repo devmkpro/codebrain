@@ -19,8 +19,6 @@ import { AuthGate } from "../components/auth/AuthGate";
 import { useNotificationsStore } from "../stores/notifications-store";
 // WorkspaceTabs moved into AppShell/AppHeader
 import { AppShell } from "../components/ui/AppShell";
-import { WhatsNewModal, LATEST_RELEASE_VERSION } from "../components/navigation/WhatsNewModal";
-import { useWhatsNewStore } from "../stores/whats-new-store";
 import { DetachedPaneView } from "../components/terminal/DetachedPaneView";
 import { ingestMissionPane } from "../components/missions/mission-association";
 import { reconcileStartupMissions } from "../lib/startup-missions";
@@ -43,9 +41,17 @@ export function App() {
     const root = document.documentElement;
     root.classList.toggle("light", theme === "light");
     root.classList.toggle("reduced-motion", reducedAnimations);
+    root.classList.toggle("agents-animated", !reducedAnimations);
     root.classList.toggle("no-backdrop-blur", disableBackdropBlur);
     void window.codeBrainApp?.app?.setWindowTheme?.(theme).catch(() => {});
   }, [theme, reducedAnimations, disableBackdropBlur]);
+  // Janela escondida não precisa animar: poupa CPU e GPU com agentes trabalhando.
+  React.useEffect(() => {
+    const sync = () => document.documentElement.toggleAttribute("data-openbot-ambient-motion-paused", document.hidden);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, []);
   if (CHAT_WINDOW_PANE_ID) return <AuthGate><ChatWindowView paneId={CHAT_WINDOW_PANE_ID} /></AuthGate>;
   // Detached pane mode: render a single terminal in its own window
   if (DETACHED_PANE_ID) {
@@ -235,10 +241,6 @@ export function App() {
   const increaseAppZoom = useTerminalSettings(s => s.increaseAppZoom);
   const decreaseAppZoom = useTerminalSettings(s => s.decreaseAppZoom);
   const resetAppZoom = useTerminalSettings(s => s.resetAppZoom);
-  const whatsNewShown = useWhatsNewStore(s => s.shown);
-  const whatsNewShow = useWhatsNewStore(s => s.show);
-  const whatsNewDismiss = useWhatsNewStore(s => s.dismiss);
-  const whatsNewShouldShow = useWhatsNewStore(s => s.shouldShow);
   const [appVersion, setAppVersion] = React.useState(null);
   React.useEffect(() => {
     // Clamp zoom to sane range — guard against bad persisted values
@@ -256,13 +258,7 @@ export function App() {
   React.useEffect(() => {
     window.codeBrainApp?.app?.version().then(v2 => {
       setAppVersion(v2);
-      if (whatsNewShouldShow(LATEST_RELEASE_VERSION)) {
-        whatsNewShow();
-      }
     }).catch(() => {});
-  }, []);
-  const closeWhatsNew = React.useCallback(() => {
-    whatsNewDismiss(LATEST_RELEASE_VERSION);
   }, []);
   const activeWorkspacePath = activeTab?.workspacePath ?? workspace ?? undefined;
   const handleAddPane = React.useCallback(() => {
@@ -356,8 +352,6 @@ export function App() {
         <UpdateNotificationBanner />
         <LocalImportNotice />
         <AppShell
-          whatsNewOpen={whatsNewShown}
-          closeWhatsNew={closeWhatsNew}
           appVersion={appVersion}
           workspaceToast={workspaceToast}
         />

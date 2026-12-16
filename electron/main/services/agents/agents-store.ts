@@ -97,6 +97,11 @@ function normalizeBackups(value: unknown): AgentModelChoice[] {
     .map((item) => ({ providerId: typeof item.providerId === "string" ? item.providerId : null, model: item.model as string }));
 }
 
+function validConversation(item: any): boolean {
+  return typeof item?.paneId === "string" && AGENT_ID.test(item.paneId) && Number.isFinite(item.createdAt) &&
+    (item.workspacePath === null || (typeof item.workspacePath === "string" && isAbsolutePath(item.workspacePath)));
+}
+
 /** Preenche o que falta sem tocar nos campos desconhecidos (migração aditiva). */
 export function normalizeStoredAgent(raw: Record<string, unknown>, now: number): StoredAgent {
   const id = typeof raw.id === "string" && raw.id ? raw.id : newAgentId();
@@ -122,10 +127,10 @@ export function normalizeStoredAgent(raw: Record<string, unknown>, now: number):
     // C6.1 (FAZ TUDO 2): hosts do cofre concedidos ao agente.
     accessHostIds: Array.isArray(raw.accessHostIds) ? [...new Set(raw.accessHostIds.filter((s): s is string => typeof s === "string" && ACCESS_HOST_ID.test(s)))].slice(0, 100) : [],
     notificationsMuted: raw.notificationsMuted === true,
-    conversations: Array.isArray(raw.conversations) ? raw.conversations.filter((item) =>
-      typeof item?.paneId === "string" && AGENT_ID.test(item.paneId) && Number.isFinite(item.createdAt) &&
-      (item.workspacePath === null || (typeof item.workspacePath === "string" && isAbsolutePath(item.workspacePath))),
-    ).map((item) => ({ ...item })) : [],
+    conversations: Array.isArray(raw.conversations) ? raw.conversations.filter(validConversation).map((item) => ({ ...item })) : [],
+    removedConversations: Array.isArray(raw.removedConversations)
+      ? raw.removedConversations.filter(validConversation).map((item) => ({ ...item, deletedAt: Number.isFinite(item.deletedAt) ? item.deletedAt : now }))
+      : [],
     templateId: typeof raw.templateId === "string" ? raw.templateId : null,
     createdAt: typeof raw.createdAt === "number" ? raw.createdAt : now,
     updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : now,
@@ -278,8 +283,13 @@ export class AgentsService {
   private purgeTrash(): boolean {
     const data = this.data!;
     const cutoff = this.now() - AGENT_TRASH_MS;
+    let expired = false;
+    for (const agent of data.agents) {
+      const alive = (agent.removedConversations ?? []).filter((item) => item.deletedAt > cutoff);
+      if (alive.length !== (agent.removedConversations ?? []).length) { agent.removedConversations = alive; expired = true; }
+    }
     const kept = data.trash.filter((item) => item.deletedAt > cutoff);
-    if (kept.length === data.trash.length) return false;
+    if (kept.length === data.trash.length) return expired;
     data.trash = kept;
     return true;
   }
@@ -322,12 +332,16 @@ export class AgentsService {
   }
 
   listTrash(): AgentTrashEntry[] {
-    const { trash } = this.load();
+    const { agents, trash } = this.load();
     const now = this.now();
-    return trash
-      .filter((item) => item.deletedAt + AGENT_TRASH_MS > now)
-      .sort((a, b) => b.deletedAt - a.deletedAt)
-      .map(({ id, name, workspacePath, deletedAt }) => ({ id, name, workspacePath, expiresAt: deletedAt + AGENT_TRASH_MS }));
+    const removed: AgentTrashEntry[] = trash.map(({ id, name, title, avatar, workspacePath, conversations, deletedAt }) => ({
+      id, name, title, avatar, workspacePath, conversationCount: conversations?.length ?? 0, expiresAt: deletedAt + AGENT_TRASH_MS,
+    }));
+    for (const agent of agents) for (const chat of agent.removedConversations ?? []) removed.push({
+      id: chat.paneId, name: chat.title ?? "", avatar: agent.avatar, workspacePath: chat.workspacePath,
+      conversationOf: { agentId: agent.id, agentName: agent.name }, expiresAt: chat.deletedAt + AGENT_TRASH_MS,
+    });
+    return removed.filter((item) => item.expiresAt > now).sort((a, b) => b.expiresAt - a.expiresAt);
   }
 
   get(id: string): Agent | null {
@@ -372,6 +386,7 @@ export class AgentsService {
       ...structuredClone(source),
       id: copyId,
       conversations: [],
+      removedConversations: [],
       name: `${source.name.slice(0, AGENT_LIMITS.name - suffix.length)}${suffix}`,
       avatar: { ...source.avatar },
       createdAt: now,
@@ -410,11 +425,59 @@ export class AgentsService {
     return { ok: true, agent: this.view(stored) };
   }
 
+  /** Apaga de vez itens que já estão na lixeira (agentes por id, conversas por paneId). */
+  purge(ids?: string[]): { ok: boolean } {
+    const data = this.load();
+    const gone = (id: string) => !ids || ids.includes(id);
+    data.trash = data.trash.filter((item) => !gone(item.id));
+    for (const agent of data.agents) agent.removedConversations = (agent.removedConversations ?? []).filter((chat) => !gone(chat.paneId));
+    this.commit();
+    return { ok: true };
+  }
+
+  renameConversation(agentId: string, paneId: string, title: string): AgentResult {
+    const agent = this.load().agents.find((item) => item.id === agentId);
+    const chat = agent?.conversations?.find((item) => item.paneId === paneId);
+    if (!agent || !chat) return { ok: false, error: "Esta conversa não existe mais." };
+    const clean = title.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, AGENT_LIMITS.conversationTitle);
+    if (clean) chat.title = clean;
+    else delete chat.title;
+    this.commit();
+    return { ok: true, agent: this.view(agent) };
+  }
+
+  /** Reversível: a conversa vai para a lixeira por 7 dias. */
+  removeConversation(agentId: string, paneId: string): AgentResult {
+    const agent = this.load().agents.find((item) => item.id === agentId);
+    const chat = agent?.conversations?.find((item) => item.paneId === paneId);
+    if (!agent || !chat) return { ok: false, error: "Esta conversa não existe mais." };
+    agent.conversations = agent.conversations!.filter((item) => item !== chat);
+    agent.removedConversations = [{ ...chat, deletedAt: this.now() }, ...(agent.removedConversations ?? [])];
+    this.purgeTrash();
+    this.commit([paneId]);
+    return { ok: true, agent: this.view(agent) };
+  }
+
+  restoreConversation(agentId: string, paneId: string): AgentResult {
+    const agent = this.load().agents.find((item) => item.id === agentId);
+    this.purgeTrash();
+    const chat = agent?.removedConversations?.find((item) => item.paneId === paneId);
+    if (!agent || !chat) return { ok: false, error: "Esta conversa não pode mais ser restaurada." };
+    const { deletedAt: _deletedAt, ...restored } = chat;
+    agent.removedConversations = agent.removedConversations!.filter((item) => item !== chat);
+    // A lista é da mais nova para a mais antiga: volta ao lugar de antes.
+    agent.conversations = [...(agent.conversations ?? []), restored].sort((a, b) => b.createdAt - a.createdAt);
+    this.commit();
+    return { ok: true, agent: this.view(agent) };
+  }
+
   attachPane(agentId: string, paneId: string, workspacePath?: string): { ok: boolean; error?: string } {
     if (typeof paneId !== "string" || !AGENT_ID.test(paneId)) return { ok: false, error: "Sessão inválida." };
     const { agents, trash } = this.load();
     const agent = agents.find((item) => item.id === agentId);
     if (!agent) return { ok: false, error: "Este agente não existe mais." };
+    // Uma abertura que terminou depois de a conversa ser apagada não a traz de volta.
+    if (agent.removedConversations?.some((chat) => chat.paneId === paneId)) return { ok: false, error: "Esta conversa foi apagada." };
     const assigned = [...agents, ...trash].find((item) => item.conversations?.some((chat) => chat.paneId === paneId));
     if (assigned && assigned.id !== agentId) return { ok: false, error: "Esta conversa já pertence a outro agente." };
     if (!assigned) {

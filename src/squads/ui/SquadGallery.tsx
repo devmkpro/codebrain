@@ -2,10 +2,12 @@
 /* Galeria e página no padrão de packages/ui/src/features/marketplace/MarketplaceAgents.tsx
    (cabeçalho, busca, "Seus …", vitrine em cartões e grupos por categoria). */
 import React from "react";
-import { ChevronRight, Search, Users } from "lucide-react";
+import { ChevronRight, Plus, Search, Users } from "lucide-react";
 import { useActiveProject } from "../use-squad-installer";
+import { blankSquad } from "../custom";
 import { useText } from "../i18n";
 import type { SquadCategory, SquadView } from "../types";
+import { useSquadUi } from "./squad-ui-store";
 import { SquadCard, useLivePaneIds, useSquadCatalog } from "./parts";
 
 export interface SquadGalleryProps {
@@ -65,7 +67,9 @@ function matches(squad: SquadView, query: string): boolean {
 
 /** Conteúdo da página Squads (rota /squads), dentro do PageHeader. */
 export function SquadLibrary() {
-  const { t, formatNumber } = useText();
+  const text = useText();
+  const { t, formatNumber } = text;
+  const create = () => useSquadUi.getState().openInstall(blankSquad(text));
   const { ready, custom } = useSquadCatalog();
   const { workspace } = useActiveProject();
   const live = useLivePaneIds();
@@ -93,6 +97,10 @@ export function SquadLibrary() {
                 onChange={(event) => setQuery(event.target.value)}
               />
             </label>
+            <button type="button" className="ui-button ui-button-variant-default ui-button-size-default" onClick={create}>
+              <Plus aria-hidden="true" />
+              {t("squads.page.create")}
+            </button>
           </div>
         </header>
         <div className="marketplace-stack">
@@ -132,6 +140,11 @@ export function SquadLibrary() {
                     </h4>
                   </div>
                   <div className="squad-card-grid">
+                    <button type="button" className="squad-create-card" aria-label={t("squads.page.createCard")} onClick={create}>
+                      <span aria-hidden="true"><Plus /></span>
+                      <strong>{t("squads.page.createCard")}</strong>
+                      <small>{t("squads.page.createHint")}</small>
+                    </button>
                     {found.map((squad) => (
                       <SquadCard key={squad.id} squad={squad} workspace={workspace} live={live} />
                     ))}

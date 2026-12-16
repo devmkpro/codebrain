@@ -1,4 +1,5 @@
 ﻿import React from "react";
+import { hasMod, isMac } from "@/lib/platform";
 import { nanoid } from "nanoid";
 import { X$1 } from "../../stores/providers-store";
 import { usePushToTalk, spawnedPaneIds, openWebLink } from "../../stores/voice-store";
@@ -288,16 +289,18 @@ export function TerminalPane({
         if (e.key === "Backspace") return write("");
         if (e.key === "Delete") return write("\x1Bd");
       }
-      if (e.key === "F5" || (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "r") {
+      // Ctrl+R vai para o shell: é a busca no histórico do bash e do zsh.
+      if (e.key === "F5") {
         e.preventDefault();
         return false;
       }
       // Allow Ctrl/Cmd + zoom keys to propagate to window (font size change)
       // Covers: Ctrl+=, Ctrl++, Ctrl+Shift+=, Ctrl+Shift++ (teclado ABNT2), Ctrl+-, Ctrl+_, Ctrl+0
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
+      if (hasMod(e) && !e.altKey && (e.key === "=" || e.key === "+" || e.key === "-" || e.key === "_" || e.key === "0")) {
         return false; // prevent xterm from consuming, let window handler fire
       }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "v") {
+      // No Mac, copiar e colar são Cmd+C e Cmd+V; o Ctrl continua sendo do shell.
+      if (hasMod(e) && !e.altKey && e.key.toLowerCase() === "v") {
         e.preventDefault();
         (window.codeBrainApp?.app.readFromClipboard() ?? Promise.resolve("")).then(text => {
           if (!text) return;
@@ -314,13 +317,15 @@ export function TerminalPane({
         }).catch(() => { });
         return false;
       }
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "c") {
+      if (hasMod(e) && !e.altKey && e.key.toLowerCase() === "c") {
         const sel = term.getSelection();
         if (sel) {
           e.preventDefault();
           window.codeBrainApp?.app.copyToClipboard(sel);
           return false;
         }
+        // Ctrl+Shift+C é "copiar" no Linux: sem seleção, não pode interromper o processo.
+        if (e.shiftKey || isMac()) { e.preventDefault(); return false; }
       }
       return true;
     });

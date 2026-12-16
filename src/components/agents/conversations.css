@@ -1,0 +1,81 @@
+/* Conversas de um agente: filhas da linha dele na barra lateral e lista no topo do chat. */
+.cb-threads { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.cb-threads > li { min-width: 0; }
+.sidebar .cb-threads { position: relative; margin: 2px 4px 8px 27px; padding-inline-start: calc(14px * var(--cb-d)); }
+.sidebar .cb-threads::before { position: absolute; inset-block: 2px 14px; inset-inline-start: 0; width: 1px; background: var(--openbot-border); content: ""; }
+.sidebar-compact .cb-threads, .sidebar-compact .cb-threads-toggle { display: none; }
+
+.cb-thread { position: relative; display: flex; align-items: center; border-radius: 8px; }
+.cb-thread:hover { background: var(--openbot-bg-control-hover); }
+.cb-thread[data-active] { background: var(--openbot-bg-control-active); }
+.cb-thread-open {
+  display: grid; flex: 1; grid-template-columns: 7px minmax(0, 1fr) auto; align-items: center; gap: calc(8px * var(--cb-d));
+  min-width: 0; min-height: calc(30px * var(--cb-d)); padding: calc(5px * var(--cb-d)) calc(8px * var(--cb-d)); border: 0; border-radius: inherit; background: none;
+  color: var(--openbot-text-secondary); font: inherit; font-size: var(--openbot-text-sm); text-align: start; cursor: pointer;
+}
+.cb-thread[data-active] .cb-thread-open { color: var(--openbot-text-primary); font-weight: 500; }
+:is(.cb-thread-open, .cb-thread-more, .cb-conversation-picker, .cb-thread-actions button, .cb-thread-edit button, .cb-threads-toggle):focus-visible { outline: 2px solid var(--openbot-accent); outline-offset: -2px; }
+.cb-thread-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-thread-detail { color: var(--openbot-text-muted); font-size: calc(11px * var(--cb-f)); font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cb-thread-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--openbot-border-strong); }
+.cb-thread[data-active] .cb-thread-dot { background: var(--openbot-accent); }
+.cb-thread:is([data-status="working"], [data-status="starting"]) .cb-thread-dot { background: #7c6cf6; animation: cb-thread-pulse 1.3s ease-in-out infinite; }
+.cb-thread:is([data-status="waiting"], [data-status="login"]) .cb-thread-dot { background: #f5a524; }
+.cb-thread[data-status="failed"] .cb-thread-dot { background: var(--openbot-danger); }
+@keyframes cb-thread-pulse { 50% { opacity: 0.35; transform: scale(1.5); } }
+.reduced-motion .cb-thread-dot { animation: none !important; }
+
+.cb-thread-actions { position: absolute; inset-inline-end: 4px; display: flex; gap: 2px; opacity: 0; pointer-events: none; }
+.cb-thread:is(:hover, :focus-within) .cb-thread-actions { opacity: 1; pointer-events: auto; }
+.cb-thread:is(:hover, :focus-within) .cb-thread-detail { visibility: hidden; min-width: 48px; }
+.cb-thread-actions button, .cb-thread-edit button {
+  display: grid; width: 24px; height: 24px; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--openbot-text-muted); cursor: pointer;
+}
+.cb-thread-actions button:hover, .cb-thread-edit button:hover { background: var(--openbot-bg-control-active); color: var(--openbot-text-primary); }
+.cb-thread-actions button[data-danger]:hover { color: var(--openbot-danger); }
+.cb-thread-actions button:disabled { opacity: 0.4; cursor: default; }
+.cb-thread-actions svg, .cb-thread-edit svg, .cb-thread-more svg { width: 13px; height: 13px; }
+.cb-thread-edit { display: flex; flex: 1; align-items: center; min-width: 0; padding-inline-end: calc(4px * var(--cb-d)); }
+.cb-thread-edit input {
+  flex: 1; min-width: 0; height: 30px; padding: 0 calc(8px * var(--cb-d)); border: 1px solid var(--openbot-accent); border-radius: 8px; outline: 0;
+  background: var(--openbot-bg-surface); color: var(--openbot-text-primary); font: inherit; font-size: var(--openbot-text-sm);
+}
+.cb-thread-more {
+  display: flex; align-items: center; gap: calc(6px * var(--cb-d)); width: 100%; min-height: calc(28px * var(--cb-d)); padding: calc(4px * var(--cb-d)) calc(8px * var(--cb-d)); border: 0; border-radius: 8px;
+  background: none; color: var(--openbot-text-muted); font: inherit; font-size: var(--openbot-text-sm); text-align: start; cursor: pointer;
+}
+.cb-thread-more:hover { background: var(--openbot-bg-control-hover); color: var(--openbot-text-primary); }
+
+/* Contador na linha do agente: abre e fecha a lista. */
+.cb-threads-toggle {
+  position: absolute; inset-inline-end: 8px; bottom: 9px; display: inline-flex; align-items: center; gap: 2px; height: 18px; padding: 0 calc(4px * var(--cb-d)) 0 calc(6px * var(--cb-d));
+  border: 0; border-radius: 9px; background: var(--openbot-bg-control-active); color: var(--openbot-text-secondary);
+  font: 600 10.5px/1 var(--openbot-font-sans); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.cb-threads-toggle:hover { color: var(--openbot-text-primary); }
+.cb-threads-toggle[data-waiting] { background: #f5a524; color: #221600; }
+.cb-threads-toggle svg { width: 11px; height: 11px; transition: transform 160ms ease; }
+.cb-threads-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+.sidebar:not(.sidebar-compact) .sidebar-agent-item[data-threads] .agent-row-preview { padding-inline-end: calc(40px * var(--cb-d)); }
+
+/* Topo do chat. */
+.cb-conversation-picker {
+  display: inline-flex; flex: 0 20 auto; align-items: center; gap: calc(6px * var(--cb-d)); min-width: 64px; max-width: clamp(120px, 24cqw, 320px); height: var(--openbot-control-sm);
+  padding: 0 calc(6px * var(--cb-d)) 0 calc(8px * var(--cb-d)); border: 0; border-radius: 8px; background: none; color: var(--openbot-text-secondary); font: inherit; font-size: var(--openbot-text-sm); cursor: pointer;
+}
+.cb-conversation-picker:is(:hover, [aria-expanded="true"]) { background: var(--openbot-bg-control-active); color: var(--openbot-text-primary); }
+.cb-conversation-picker > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-conversation-picker > b { flex: none; min-width: 18px; padding: 2px calc(5px * var(--cb-d)); border-radius: 9px; background: var(--openbot-bg-control-active); font-size: calc(10.5px * var(--cb-f)); font-weight: 600; line-height: 14px; text-align: center; }
+.cb-conversation-picker > svg { flex: none; width: 13px; height: 13px; }
+.cb-conversation-panel {
+  position: fixed; z-index: 900; width: min(340px, calc(100vw - 16px)); max-height: min(440px, calc(100vh - 80px)); overflow: auto; padding: calc(8px * var(--cb-d));
+  border: 1px solid var(--openbot-border); border-radius: 14px; background: var(--openbot-bg-surface); box-shadow: 0 18px 50px rgb(0 0 0 / 34%);
+  animation: cb-conversation-in 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cb-conversation-panel > header { padding: calc(4px * var(--cb-d)) calc(8px * var(--cb-d)) calc(8px * var(--cb-d)); color: var(--openbot-text-muted); font-size: calc(12px * var(--cb-f)); }
+.cb-conversation-panel .cb-thread-open { min-height: calc(36px * var(--cb-d)); }
+@keyframes cb-conversation-in { from { opacity: 0; transform: translateY(-4px); } }
+.reduced-motion .cb-conversation-panel { animation: none; }
+
+/* Acima do compositor: o aviso não pode tampar o botão de enviar. */
+.cb-undo-toast.ui-toaster { margin-bottom: calc(128px * var(--cb-d)); }

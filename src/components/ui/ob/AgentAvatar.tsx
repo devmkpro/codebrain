@@ -17,6 +17,7 @@ import {
   eyeLayout,
   silhouettePath,
 } from "./agent-avatar";
+import { AvatarActivityScene, type AvatarActivity } from "./AvatarActivity";
 import { cx } from "./utils";
 import { useT } from "../../../i18n/runtime";
 
@@ -88,6 +89,8 @@ export interface AgentAvatarProps extends Omit<React.HTMLAttributes<HTMLSpanElem
    * fogo atrás do corpo. Vale para o desenho e para a foto.
    */
   heat?: AvatarHeat;
+  /** O que o agente está fazendo agora: mãos, objeto e olhar animados. Só no desenho, não na foto. */
+  activity?: AvatarActivity | null;
 }
 
 /* Gradientes do fogo. Hex fixo pelo mesmo motivo do corpo: o avatar é igual
@@ -197,6 +200,7 @@ export function AgentAvatar({
   indicator = null,
   indicatorLabel,
   heat = 0,
+  activity = null,
   className,
   style,
   ...props
@@ -250,6 +254,7 @@ export function AgentAvatar({
   const hoverExpression = hoverFace(seed, profile.expression);
   const shown: AvatarExpressionId =
     expression ??
+    (activity === "done" ? "heureux" : activity === "wait" ? "attentif" : null) ??
     (hovered && motion !== "idle" && mood === "idle" ? hoverExpression : null) ??
     presentation.expression ??
     profile.expression;
@@ -272,7 +277,8 @@ export function AgentAvatar({
       data-mood={mood}
       data-style={profile.style}
       data-breathe={breathe}
-      data-rings={presentation.rings && !paused ? "" : undefined}
+      data-rings={presentation.rings && !paused && !activity ? "" : undefined}
+      data-activity={activity ?? undefined}
       {...heatAttrs}
       aria-hidden={indicatorLabel ? undefined : "true"}
       onPointerEnter={() => setHovered(true)}
@@ -305,6 +311,7 @@ export function AgentAvatar({
             </linearGradient>
           </defs>
         ) : null}
+        <g className="agent-avatar-figure">
         {flames ? (
           <>
             <FireDefs id={fireId} heat={flames.heat} />
@@ -321,11 +328,20 @@ export function AgentAvatar({
           ) : null}
         </g>
         <g className="bloub-avatar-face" fill="var(--openbot-logo-eye, #040007)">
-          {eyes.map((item, index) => (
-            <path key={index} d={item.path} transform={item.transform} />
-          ))}
+          <g className="agent-avatar-gaze">
+            <g className="agent-avatar-blink">
+              {activity === "done" ? (
+                /* Olhos sorrindo: nenhuma expressão de olho aberto lê como comemoração. */
+                <path d="M-46 4Q-30-28-14 4M14 4Q30-28 46 4" fill="none" stroke="var(--openbot-logo-eye, #040007)" strokeWidth={12} strokeLinecap="round" />
+              ) : eyes.map((item, index) => (
+                <path key={index} d={item.path} transform={item.transform} />
+              ))}
+            </g>
+          </g>
         </g>
         {glyph ? <CodebrainGlyph /> : null}
+        </g>
+        {activity ? <AvatarActivityScene activity={activity} color={fill} /> : null}
         {flames ? <FireFront flames={flames} /> : null}
       </svg>
       {indicator ? <AvatarIndicator kind={indicator} label={indicatorLabel} /> : null}

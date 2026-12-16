@@ -19,24 +19,26 @@ import {
   Store,
   Timer,
   Trash2,
+  Trophy,
   Users,
 } from "lucide-react";
 import { useT } from "@/i18n";
 import { navigate, useRouter } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
-import { applyDensity, useShellStore, type Density } from "../../stores/shell-store";
+import { DENSITIES, applyDensity, useShellStore,  } from "../../stores/shell-store";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { CodebrainMark } from "../ui/AppLogo";
 import { ActionMenu, type ActionMenuItem } from "../ui/ob/ActionMenu";
 import { Tooltip } from "../ui/ob/Tooltip";
 import { AgentAvatar } from "../ui/ob/AgentAvatar";
 import { usePaletteStore } from "../../stores/palette-store";
-import { useWhatsNewStore } from "../../stores/whats-new-store";
+import { useTourStore } from "../../stores/tour-store";
 import { pathBasename } from "../panes/pane-identity";
 import { McpRouteStatus } from "./McpRouteStatus";
 import { RailUsage } from "./RailUsage";
 import { openProjectFolder, sameWorkspace } from "./WorkspaceSidebar";
 import { closeExclusivePanels, useShellPanels } from "./use-shell-panels";
+import { unlockedIds, useAgentProgressStore } from "../../stores/agent-progress-store";
 import { navigateHome } from "./shell-navigation";
 import { useAgentsUi } from "../agents/use-agents";
 
@@ -44,9 +46,9 @@ import { useAgentsUi } from "../agents/use-agents";
    Agentes, Terminais, Tarefas, Uso, Biblioteca e "Mais"; embaixo, MCP e
    Configurações. Cada botão abre uma página ou um painel que já existia. */
 
-export const HOME_PAGES = ["/settings", "/uso", "/squads", "/memoria", "/tarefas", "/rotinas", "/skills", "/findings", "/acessos"] as const;
+export const HOME_PAGES = ["/settings", "/uso", "/squads", "/memoria", "/tarefas", "/rotinas", "/skills", "/findings", "/acessos", "/progresso"] as const;
 
-function goPage(path: string, query?: Record<string, string>) {
+export function goPage(path: string, query?: Record<string, string>) {
   closeExclusivePanels();
   useAgentsUi.getState().closeNewAgent();
   (useNavStore.getState() as any).goHome();
@@ -106,7 +108,8 @@ const MENU_BUTTON = "ui-button ui-button-variant-ghost window-rail-button";
 function RailHelp() {
   const t = useT();
   const items: ActionMenuItem[] = [
-    { id: "news", label: t("shell.help.whatsNew"), icon: <Gift aria-hidden />, onSelect: () => useWhatsNewStore.getState().show() },
+    { id: "news", label: t("shell.help.whatsNew"), icon: <Gift aria-hidden />, onSelect: () => useTourStore.getState().show("news") },
+    { id: "tour", label: t("shell.help.tour"), icon: <Sparkles aria-hidden />, onSelect: () => useTourStore.getState().show("welcome") },
     { id: "commands", label: t("shell.help.commands"), icon: <Command aria-hidden />, onSelect: () => usePaletteStore.getState().openPalette() },
   ];
   return (
@@ -158,7 +161,17 @@ function RailProject() {
   );
 }
 
-const DENSITIES: Density[] = ["compact", "normal", "comfortable"];
+/** Troféu com ponto quando há conquista ainda não vista. */
+function RailProgress({ current }: { current: boolean }) {
+  const t = useT();
+  const fresh = useAgentProgressStore((state) => unlockedIds(state).some((id) => !state.seen.includes(id)));
+  return (
+    <RailButton label={t(fresh ? "shell.rail.progressNew" : "progress.title")} current={current} onClick={() => goPage("/progresso")}>
+      <Trophy aria-hidden />
+      {fresh && <span className="window-rail-dot" aria-hidden />}
+    </RailButton>
+  );
+}
 
 export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }) {
   const t = useT();
@@ -183,12 +196,13 @@ export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }
     { id: "ssh", label: t("shell.more.ssh"), icon: <Server aria-hidden />, checked: page("/acessos") || undefined, onSelect: () => goPage("/acessos") },
     { id: "agent-trash", label: t("agents.trash.title"), icon: <Trash2 aria-hidden />, onSelect: () => useAgentsUi.getState().setTrashOpen(true) },
     { id: "workspaces", label: t("shell.more.projects"), icon: <FolderOpen aria-hidden />, checked: page("/workspaces") || undefined, onSelect: () => goPage("/workspaces") },
-    {
-      id: "density",
-      label: t("shell.more.density", { value: t(`shell.density.${density}`) }),
+    ...DENSITIES.map((value): ActionMenuItem => ({
+      id: `density-${value}`,
+      label: t("shell.more.density", { value: t(`shell.density.${value}`) }),
       icon: <Rows3 aria-hidden />,
-      onSelect: () => setDensity(DENSITIES[(DENSITIES.indexOf(density) + 1) % DENSITIES.length]),
-    },
+      checked: density === value || undefined,
+      onSelect: () => setDensity(value),
+    })),
   ];
 
   return (
@@ -209,6 +223,7 @@ export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }
         <RailButton label={t("shell.rail.usage")} current={page("/uso")} onClick={() => goPage("/uso")}>
           <ChartLine aria-hidden />
         </RailButton>
+        <RailProgress current={page("/progresso")} />
         <ActionMenu
           label={t("shell.rail.more")}
           align="start"

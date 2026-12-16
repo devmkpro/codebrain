@@ -1,3 +1,4 @@
+import { shortcutLabel } from "@/lib/platform";
 import React, { useEffect, useState } from "react";
 
 interface PaneSnap {
@@ -81,7 +82,7 @@ export function PerfHUD({ visible }: PerfHUDProps) {
       {/* Title */}
       <div className="flex items-center justify-between mb-2">
         <span className="text-[9px] font-semibold tracking-widest text-slate-500 uppercase">Perf HUD</span>
-        <span className="text-[9px] text-slate-600">Ctrl+Shift+M</span>
+        <span className="text-[9px] text-slate-600">{shortcutLabel("Ctrl", "Shift", "M")}</span>
       </div>
 
       {/* Total RSS */}

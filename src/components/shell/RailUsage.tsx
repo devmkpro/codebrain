@@ -3,13 +3,15 @@
    Os dados são as cotas de conta que a Central já lê (accounts:list). */
 import React from "react";
 import { createPortal } from "react-dom";
-import { ChartArea, RefreshCw } from "lucide-react";
+import { ChartArea, LogIn, RefreshCw } from "lucide-react";
 import { useFormat, useT } from "@/i18n";
 import type { AccountStatus } from "../../types/electron";
 import type { CliLoginStatus } from "../../types/chat";
 import { useCliLogin } from "../cli-login/use-cli-login";
 import { ProviderLogo, cliLogoVariant } from "../cli-login/ProviderLogo";
 import { cliDisplayName } from "../cli-login/LoginCard";
+import { LoginDialog } from "../cli-login/LoginDialog";
+import { Button, Toaster } from "../ui/ob";
 
 const REFRESH_MS = 60_000;
 const OPEN_DELAY = 120;
@@ -39,7 +41,7 @@ export function accountRemaining(account: Pick<AccountStatus, "windows">, now: n
 
 export interface UsageRing {
   cli: string;
-  accounts: Array<Pick<AccountStatus, "id" | "label" | "locked" | "windows">>;
+  accounts: Array<Pick<AccountStatus, "id" | "label" | "locked" | "windows" | "isDefault" | "sessionEnded">>;
   remaining: number | null;
 }
 
@@ -52,7 +54,7 @@ export function includeConnectedRings(rings: UsageRing[], statuses: readonly Cli
     const cli = status.agent === "gemini-cli" ? "gemini" : status.agent;
     if (hiddenUsage.has(cli) || cli.startsWith("custom-acp:") || cli === "antigravity" || status.state !== "signed-in" || shown.has(cli)) continue;
     shown.add(cli);
-    result.push({ cli, remaining: null, accounts: [{ id: `login:${cli}`, label: cliDisplayName(cli), locked: false, windows: [] }] });
+    result.push({ cli, remaining: null, accounts: [{ id: `login:${cli}`, label: cliDisplayName(cli), locked: false, isDefault: true, windows: [] }] });
   }
   return result;
 }
@@ -62,7 +64,8 @@ export function includeConnectedRings(rings: UsageRing[], statuses: readonly Cli
 export function usageRings(accounts: readonly AccountStatus[], now: number): UsageRing[] {
   const groups = new Map<string, AccountStatus[]>();
   for (const account of accounts) {
-    if (account.loggedIn) groups.set(account.cli, [...(groups.get(account.cli) ?? []), account]);
+    // A que caiu continua no trilho: sumir esconderia que é preciso entrar de novo.
+    if (account.loggedIn || account.sessionEnded) groups.set(account.cli, [...(groups.get(account.cli) ?? []), account]);
   }
   return [...groups].map(([cli, list]) => {
     if (list[0].modelGroup) {
@@ -70,7 +73,7 @@ export function usageRings(accounts: readonly AccountStatus[], now: number): Usa
       return { cli, accounts: list, remaining: known.length ? Math.min(...known) : null };
     }
     const sorted = [...list].sort(
-      (a, b) => Number(b.locked) - Number(a.locked) || (accountRemaining(b, now) ?? -1) - (accountRemaining(a, now) ?? -1),
+      (a, b) => Number(Boolean(a.sessionEnded)) - Number(Boolean(b.sessionEnded)) || Number(b.locked) - Number(a.locked) || (accountRemaining(b, now) ?? -1) - (accountRemaining(a, now) ?? -1),
     );
     return { cli, accounts: sorted, remaining: accountRemaining(sorted[0], now) };
   });
@@ -91,9 +94,10 @@ interface RingActions {
   refreshing: boolean;
   onRefresh: () => void;
   onOpenUsage: () => void;
+  onLogin: (cli: string) => void;
 }
 
-function UsageCard({ ring, now, refreshing, onRefresh, onOpenUsage }: RingActions) {
+function UsageCard({ ring, now, refreshing, onRefresh, onOpenUsage, onLogin }: RingActions) {
   const t = useT();
   const format = useFormat();
   const several = ring.accounts.length > 1;
@@ -129,7 +133,18 @@ function UsageCard({ ring, now, refreshing, onRefresh, onOpenUsage }: RingAction
                 {account.locked && ` · ${t("shell.usage.current")}`}
               </div>
             )}
-            {windows.length === 0 ? (
+            {account.sessionEnded ? (
+              <div className="usage-rail-ended" role="status">
+                <span>{t("shell.usage.ended")}</span>
+                {/* O login do app entra na conta padrão do CLI. */}
+                {account.isDefault && (
+                  <Button size="sm" onClick={() => onLogin(ring.cli)}>
+                    <LogIn aria-hidden="true" />
+                    {t("shell.usage.signIn")}
+                  </Button>
+                )}
+              </div>
+            ) : windows.length === 0 ? (
               <span className="usage-rail-unavailable" role="status">{t(refreshing ? "shell.usage.loading" : "shell.usage.unknown")}</span>
             ) : (
               <div className="usage-rail-meters">
@@ -200,8 +215,10 @@ function RailUsageRing(props: RingActions) {
 
   const name = cliDisplayName(ring.cli);
   const { remaining } = ring;
-  const label =
-    remaining === null
+  const ended = ring.accounts[0]?.sessionEnded === true;
+  const label = ended
+    ? t("shell.usage.ringEnded", { name })
+    : remaining === null
       ? t("shell.usage.ringUnknown", { name })
       : t("shell.usage.ring", { name, percent: format.number(remaining / 100, { style: "percent" }) });
 
@@ -212,6 +229,7 @@ function RailUsageRing(props: RingActions) {
         type="button"
         className="ui-button ui-button-variant-ghost window-rail-button window-rail-usage window-rail-provider"
         data-provider={cliLogoVariant(ring.cli)}
+        data-session-ended={ended ? "" : undefined}
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -250,6 +268,10 @@ function RailUsageRing(props: RingActions) {
                   close();
                   props.onOpenUsage();
                 }}
+                onLogin={(cli) => {
+                  close();
+                  props.onLogin(cli);
+                }}
               />
             </div>
           </div>,
@@ -261,6 +283,7 @@ function RailUsageRing(props: RingActions) {
 
 /** Anéis de uso do plano no trilho, um por CLI conectado. */
 export function RailUsage({ onOpenUsage }: { onOpenUsage: () => void }) {
+  const t = useT();
   const { statuses } = useCliLogin();
   const [accounts, setAccounts] = React.useState<AccountStatus[]>([]);
   const [now, setNow] = React.useState(() => Date.now());
@@ -297,6 +320,23 @@ export function RailUsage({ onOpenUsage }: { onOpenUsage: () => void }) {
   }, [refresh]);
 
   const rings = includeConnectedRings(usageRings(accounts, now), statuses);
+  const ended = accounts.find((account) => account.sessionEnded && account.isDefault);
+  const endedId = ended?.id;
+  const [loginCli, setLoginCli] = React.useState<string | null>(null);
+  const [dismissed, setDismissed] = React.useState<string | null>(null);
+  // Entrou de novo: a próxima queda volta a avisar.
+  React.useEffect(() => { if (!endedId) setDismissed(null); }, [endedId]);
+  // Login feito fora do app (terminal): percebe ao voltar para a janela.
+  React.useEffect(() => {
+    if (!endedId) return;
+    const onFocus = () => void refresh();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [endedId, refresh]);
+  const closeLogin = React.useCallback(() => {
+    setLoginCli(null);
+    void refresh();
+  }, [refresh]);
   const missingClaude = accounts.some(account => account.cli === "claude" && account.loggedIn && accountRemaining(account, now) === null);
   React.useEffect(() => {
     if (!missingClaude) return;
@@ -312,8 +352,23 @@ export function RailUsage({ onOpenUsage }: { onOpenUsage: () => void }) {
   return (
     <>
       {rings.map((ring) => (
-        <RailUsageRing key={ring.cli} ring={ring} now={now} refreshing={refreshing} onRefresh={() => void refresh()} onOpenUsage={onOpenUsage} />
+        <RailUsageRing key={ring.cli} ring={ring} now={now} refreshing={refreshing} onRefresh={() => void refresh()} onOpenUsage={onOpenUsage} onLogin={setLoginCli} />
       ))}
+      {ended && ended.id !== dismissed && !loginCli && createPortal(
+        <Toaster
+          entries={[{
+            id: `session-ended-${ended.id}`,
+            type: "warning",
+            title: t("shell.usage.endedTitle", { name: cliDisplayName(ended.cli) }),
+            description: t("shell.usage.endedDescription"),
+            action: { label: t("shell.usage.signIn"), onClick: () => setLoginCli(ended.cli) },
+          }]}
+          onDismiss={() => setDismissed(ended.id)}
+          closeButton
+        />,
+        document.body,
+      )}
+      {loginCli && <LoginDialog agent={loginCli} open onClose={closeLogin} />}
     </>
   );
 }

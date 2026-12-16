@@ -10,6 +10,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { getHarness } from "./spawn/cli-registry";
 import { collectClaudeUsage, readCodexRateLimits, type UsageWindow } from "./account-usage";
+import { claudeSessionEnded } from "./claude-session";
 import { readAntigravityQuota, readCodexLiveLimits, type QuotaGroup } from "./live-quota";
 
 interface AccountCliSpec {
@@ -22,6 +23,8 @@ interface AccountCliSpec {
   credentialFiles: readonly string[];
   /** A conta padrão guarda o token no Keychain do macOS, não em arquivo. */
   defaultUsesKeychain?: boolean;
+  /** O arquivo existe, mas a sessão dentro dele caiu. */
+  sessionEnded?: (credentialFile: string) => boolean;
   collectUsage?: (configDir: string) => Promise<UsageWindow[]>;
   /** Maior quando a leitura abre um processo do CLI. */
   usageTtlMs?: number;
@@ -42,6 +45,7 @@ const ACCOUNT_CLI_SPECS = {
     configDirEnv: "CLAUDE_CONFIG_DIR",
     credentialFiles: [".credentials.json"],
     defaultUsesKeychain: true,
+    sessionEnded: (file) => claudeSessionEnded(file),
     collectUsage: (configDir) => collectClaudeUsage(configDir),
   },
   codex: {
@@ -73,6 +77,8 @@ export interface AccountStatus extends Omit<CliAccount, "cli"> {
   modelGroup?: boolean;
   locked: boolean;
   loggedIn: boolean;
+  /** Já esteve conectada e o login caiu; diferente de nunca ter entrado. */
+  sessionEnded?: boolean;
   windows: UsageWindow[];
   usedPct: number | null;
 }
@@ -227,10 +233,22 @@ export function accountSkillDirs(): { cli: AccountCli; dir: string }[] {
   }));
 }
 
+const inKeychain = (account: CliAccount): boolean =>
+  Boolean(account.isDefault && specOf(account.cli).defaultUsesKeychain && process.platform === "darwin");
+
+const presentCredentials = (account: CliAccount): string[] =>
+  specOf(account.cli)
+    .credentialFiles.map((file) => path.join(account.configDir, file))
+    .filter((file) => fs.existsSync(file));
+
 export function isLoggedIn(account: CliAccount): boolean {
-  const spec = specOf(account.cli);
-  if (account.isDefault && spec.defaultUsesKeychain && process.platform === "darwin") return true;
-  return spec.credentialFiles.some((file) => fs.existsSync(path.join(account.configDir, file)));
+  if (inKeychain(account)) return true;
+  const { sessionEnded } = specOf(account.cli);
+  return presentCredentials(account).some((file) => !sessionEnded?.(file));
+}
+
+export function isSessionEnded(account: CliAccount): boolean {
+  return !isLoggedIn(account) && presentCredentials(account).length > 0;
 }
 
 // ── Uso ─────────────────────────────────────────────────────────────────────
@@ -245,7 +263,11 @@ function refreshUsage(): Promise<void> {
   if (refreshing) return refreshing;
   refreshing = (async () => {
     for (const account of listAccounts()) {
-      if (!isLoggedIn(account)) continue;
+      if (!isLoggedIn(account)) {
+        // Sem sessão a leitura antiga não vale, e o novo login consulta na hora.
+        usageCache.delete(account.id);
+        continue;
+      }
       const cached = usageCache.get(account.id);
       const missingClaude = account.cli === "claude" && cached && usedPctOf(cached.windows) === null;
       const ttl = missingClaude ? 15_000 : specOf(account.cli).usageTtlMs ?? USAGE_TTL_MS;
@@ -313,6 +335,7 @@ export async function listAccountStatus(): Promise<AccountStatus[]> {
       ...account,
       locked: locked[account.cli] === account.id,
       loggedIn: isLoggedIn(account),
+      sessionEnded: isSessionEnded(account),
       windows,
       usedPct: usedPctOf(windows),
     };

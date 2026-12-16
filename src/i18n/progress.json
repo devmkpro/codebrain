@@ -1,6 +1,6 @@
 {
   "generatedBy": "src/i18n/no-hardcoded-text.test.ts",
-  "totalFindings": 655,
+  "totalFindings": 564,
   "strictDirs": [
     "components/ui/ob",
     "i18n",
@@ -21,7 +21,7 @@
     {
       "area": "components/ui",
       "files": 14,
-      "findings": 92,
+      "findings": 76,
       "strict": false
     },
     {
@@ -33,13 +33,7 @@
     {
       "area": "components/missions",
       "files": 3,
-      "findings": 52,
-      "strict": false
-    },
-    {
-      "area": "components/workspace",
-      "files": 4,
-      "findings": 38,
+      "findings": 51,
       "strict": false
     },
     {
@@ -49,39 +43,27 @@
       "strict": false
     },
     {
-      "area": "components/recipe",
-      "files": 1,
-      "findings": 29,
-      "strict": false
-    },
-    {
-      "area": "views",
-      "files": 8,
-      "findings": 21,
-      "strict": false
-    },
-    {
       "area": "components/operations",
       "files": 1,
       "findings": 19,
       "strict": false
     },
     {
-      "area": "components/terminal",
+      "area": "components/workspace",
       "files": 2,
-      "findings": 18,
+      "findings": 19,
       "strict": false
     },
     {
-      "area": "components/remote",
-      "files": 1,
-      "findings": 11,
+      "area": "views",
+      "files": 7,
+      "findings": 17,
       "strict": false
     },
     {
-      "area": "components/palette",
-      "files": 1,
-      "findings": 7,
+      "area": "components/terminal",
+      "files": 3,
+      "findings": 16,
       "strict": false
     },
     {
@@ -104,7 +86,7 @@
     },
     {
       "area": "components/onboarding",
-      "files": 1,
+      "files": 2,
       "findings": 3,
       "strict": false
     },
@@ -127,18 +109,6 @@
       "strict": false
     },
     {
-      "area": "components/navigation",
-      "files": 2,
-      "findings": 1,
-      "strict": false
-    },
-    {
-      "area": "components/session",
-      "files": 5,
-      "findings": 1,
-      "strict": false
-    },
-    {
       "area": "(raiz)",
       "files": 1,
       "findings": 0,
@@ -146,13 +116,13 @@
     },
     {
       "area": "components/agents",
-      "files": 5,
+      "files": 9,
       "findings": 0,
       "strict": true
     },
     {
       "area": "components/chat",
-      "files": 17,
+      "files": 18,
       "findings": 0,
       "strict": true
     },
@@ -169,20 +139,38 @@
       "strict": false
     },
     {
+      "area": "components/navigation",
+      "files": 1,
+      "findings": 0,
+      "strict": false
+    },
+    {
+      "area": "components/palette",
+      "files": 1,
+      "findings": 0,
+      "strict": false
+    },
+    {
       "area": "components/projects",
       "files": 1,
       "findings": 0,
       "strict": true
     },
     {
+      "area": "components/session",
+      "files": 4,
+      "findings": 0,
+      "strict": false
+    },
+    {
       "area": "components/shell",
-      "files": 9,
+      "files": 10,
       "findings": 0,
       "strict": true
     },
     {
       "area": "components/ui/ob",
-      "files": 16,
+      "files": 17,
       "findings": 0,
       "strict": true
     },
@@ -200,19 +188,19 @@
     },
     {
       "area": "pages",
-      "files": 13,
+      "files": 15,
       "findings": 0,
       "strict": true
     },
     {
       "area": "squads",
-      "files": 5,
+      "files": 4,
       "findings": 0,
       "strict": true
     },
     {
       "area": "stores",
-      "files": 27,
+      "files": 23,
       "findings": 0,
       "strict": false
     }

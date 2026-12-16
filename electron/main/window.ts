@@ -85,7 +85,7 @@ export function createWindow(): BrowserWindow {
     backgroundColor: "#000000",
     ...(nativeWindowsFrame ? {} : {
       titleBarStyle: "hidden",
-      titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+      titleBarOverlay: { color: "#1a1a1a", symbolColor: "#94a3b8", height: 38 },
       trafficLightPosition: { x: 14, y: 14 },
       frame: false,
     }),
@@ -138,11 +138,10 @@ export function createWindow(): BrowserWindow {
       return;
     }
 
-    // Ctrl+R / Cmd+R → Block reload in production
-    if (cmdOrCtrl && input.key === "r" && !input.shift && !input.alt) {
-      if (!is.dev) {
-        event.preventDefault();
-      }
+    // Recarregar só existe em dev, com Shift: Ctrl+R é a busca no histórico do shell.
+    if (is.dev && cmdOrCtrl && input.shift && !input.alt && input.key.toLowerCase() === "r") {
+      win.webContents.reload();
+      event.preventDefault();
       return;
     }
 
@@ -158,12 +157,7 @@ export function createWindow(): BrowserWindow {
       return;
     }
 
-    // Ctrl+W / Cmd+W → Close window
-    if (cmdOrCtrl && input.key === "w" && !input.shift && !input.alt) {
-      win.close();
-      event.preventDefault();
-      return;
-    }
+    // Ctrl+W / Cmd+W encerra a conversa, e quem cuida disso é o renderer (ação pane.close).
 
     // Ctrl+M / Cmd+M → Minimize window
     if (cmdOrCtrl && input.key === "m" && !input.shift && !input.alt) {
@@ -212,7 +206,7 @@ export function createDetachedPaneWindow(paneId: string, workspacePath: string):
     backgroundColor: "#000000",
     ...(nativeWindowsFrame ? {} : {
       titleBarStyle: "hidden",
-      titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+      titleBarOverlay: { color: "#1a1a1a", symbolColor: "#94a3b8", height: 38 },
       trafficLightPosition: { x: 14, y: 14 },
       frame: false,
     }),
@@ -256,7 +250,8 @@ export function createChatWindow(paneId: string): BrowserWindow {
     ...(nativeWindowsFrame ? {} : {
       titleBarStyle: "hidden",
       frame: false,
-      titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+      trafficLightPosition: { x: 14, y: 14 },
+      titleBarOverlay: { color: "#1a1a1a", symbolColor: "#94a3b8", height: 38 },
     }),
     webPreferences: { preload: path.join(__dirname, "../preload/index.js"), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true },
   });

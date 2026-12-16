@@ -5,16 +5,20 @@ import { useT } from "@/i18n";
 import type { ChatStep } from "../../types/chat";
 
 /** Verbo do passo, como no AgentSteps do OpenBot ("Rodou um comando · ls"). */
-const STEP_VERBS: Record<string, string> = {
+export const STEP_VERBS: Record<string, string> = {
   Bash: "chat.steps.tool.command", PowerShell: "chat.steps.tool.command", shell: "chat.steps.tool.command", command: "chat.steps.tool.command",
   Write: "chat.steps.tool.write", Edit: "chat.steps.tool.edit", MultiEdit: "chat.steps.tool.edit", NotebookEdit: "chat.steps.tool.edit",
   Read: "chat.steps.tool.read", Grep: "chat.steps.tool.search", Glob: "chat.steps.tool.search",
   WebFetch: "chat.steps.tool.web", WebSearch: "chat.steps.tool.webSearch", Task: "chat.steps.tool.task", Agent: "chat.steps.tool.task", TodoWrite: "chat.steps.tool.todo",
 };
 
-export function stepLabel(step: ChatStep, t: ReturnType<typeof useT>): string {
+export function stepVerb(step: ChatStep, t: ReturnType<typeof useT>): string {
   const key = STEP_VERBS[step.name];
-  const verb = key ? t(step.status === "running" ? key.replace(".tool.", ".running.") : key) : step.name;
+  return key ? t(step.status === "running" ? key.replace(".tool.", ".running.") : key) : step.name;
+}
+
+export function stepLabel(step: ChatStep, t: ReturnType<typeof useT>): string {
+  const verb = stepVerb(step, t);
   return step.summary ? `${verb} · ${step.summary}` : verb;
 }
 

@@ -6,7 +6,7 @@
    instaladas nos CLIs e `codeBrainApp.skill` (registryIndex,
    installFromRegistry, uninstallSkill, sync) para o marketplace. */
 import React from "react";
-import { Check, ChevronRight, Download, Package, Sparkles } from "lucide-react";
+import { Blocks, Check, Download, Package, Palette, Rocket, ScanSearch, Sparkles, Users } from "lucide-react";
 import { SlidingTabs } from "../../components/ui/ob/SlidingTabs";
 import { Switch } from "../../components/ui/ob/Switch";
 import { notify } from "../../lib/notify";
@@ -68,6 +68,19 @@ export function isBuiltinSkill(skill: CatalogSkill): boolean {
   return Boolean(skill.builtin) || skill.name.startsWith("cb-");
 }
 
+const MARKS: Array<[RegExp, React.ComponentType<{ "aria-hidden"?: boolean }>]> = [
+  [/design|showcase|site|ui|front|image|brand|copy/i, Palette], [/deploy|publish|release|ssh|server|safe/i, Rocket],
+  [/finding|bug|cause|review|evidence|test|qa/i, ScanSearch], [/pilot|worker|agent|squad|team/i, Users],
+  [/mcp|ipc|tool|api|pane|build|cli/i, Blocks],
+];
+
+/** Figura da skill: o assunto escolhe o ícone, o nome escolhe a cor. */
+function SkillMark({ name }: { name: string }) {
+  const Icon = MARKS.find(([pattern]) => pattern.test(name))?.[1] ?? Sparkles;
+  const hue = [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 6, 0);
+  return <span className="cb-skill-mark" data-hue={hue} aria-hidden="true"><Icon aria-hidden /></span>;
+}
+
 function InstalledTab() {
   const text = useText();
   const { t } = text;
@@ -114,38 +127,29 @@ function InstalledTab() {
             </div>
             {list.error && <ErrorLine message={t("skills.loadFailed")} onRetry={() => void list.reload()} />}
             {list.loading && list.data.length === 0 && <p className="ob-state">{t("pages.loading")}</p>}
-            {shown.length > 0 && (
-              <section className="ob-group" aria-labelledby="skills-installed">
-                <h2 id="skills-installed" className="ob-group-title">
-                  {t("skills.installed.count", { count: shown.length })}
+            {[
+              { id: "mine", skills: shown.filter((skill) => !isBuiltinSkill(skill)) },
+              { id: "builtin", skills: shown.filter(isBuiltinSkill) },
+            ].map((group) => group.skills.length > 0 && (
+              <section key={group.id} className="ob-group" aria-labelledby={`skills-${group.id}`}>
+                <h2 id={`skills-${group.id}`} className="ob-group-title">
+                  {t(`skills.group.${group.id}`)}
+                  <span className="ob-group-count">{group.skills.length}</span>
                 </h2>
-                <ul className="ob-rows">
-                  {shown.map((skill) => (
+                <ul className="cb-skill-grid">
+                  {group.skills.map((skill) => (
                     <li key={skill.name}>
-                      <button type="button" className="ui-button ui-button-variant-ghost ob-row" aria-pressed={openName === skill.name} onClick={() => setOpenName(skill.name)}>
-                        <span className="ob-row-icon">
-                          <Sparkles aria-hidden="true" />
-                        </span>
-                        <span className="ob-row-copy">
-                          <span className="ob-row-title">{skill.name}</span>
-                          <span className="ob-row-meta">{skill.description || (skill.installedIn ?? []).map((install) => cliName(install.cli)).join(", ")}</span>
-                        </span>
-                        <span className="ob-row-trailing">
-                          {skill.disabled ? (
-                            <span className="ob-tone" data-tone="muted">
-                              {t("skills.off")}
-                            </span>
-                          ) : isBuiltinSkill(skill) ? (
-                            <span>{t("skills.builtin")}</span>
-                          ) : null}
-                          <ChevronRight aria-hidden="true" />
-                        </span>
+                      <button type="button" className="cb-skill-card" data-off={skill.disabled ? "" : undefined} aria-pressed={openName === skill.name} onClick={() => setOpenName(skill.name)}>
+                        <SkillMark name={skill.name} />
+                        <strong>{skill.name}</strong>
+                        {skill.description && <p>{skill.description}</p>}
+                        <small>{skill.disabled ? t("skills.off") : [...new Set((skill.installedIn ?? []).map((install) => cliName(install.cli)))].join(" · ")}</small>
                       </button>
                     </li>
                   ))}
                 </ul>
               </section>
-            )}
+            ))}
             {!list.loading && list.data.length > 0 && shown.length === 0 && (
               <div className="ob-empty" role="status">
                 <p className="ob-empty-body">{t("pages.noMatch")}</p>

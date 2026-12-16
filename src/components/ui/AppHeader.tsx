@@ -1,3 +1,4 @@
+import { hasMod } from "@/lib/platform";
 import React from 'react';
 import { nanoid } from 'nanoid';
 import {
@@ -67,7 +68,7 @@ function useModals() {
 function useModalShortcuts() {
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.ctrlKey && e.shiftKey && e.key === 'M') {
+      if (hasMod(e) && e.shiftKey && e.key.toLowerCase() === 'm') {
         e.preventDefault();
         useModalsStore.getState().togglePerfHUD();
       }

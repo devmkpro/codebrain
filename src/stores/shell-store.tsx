@@ -12,18 +12,22 @@ import { appStorage } from "./persist-storage";
    ═══════════════════════════════════════════════════════════════════════════ */
 
 export type Density = "compact" | "normal" | "comfortable";
+export const DENSITIES: readonly Density[] = ["compact", "normal", "comfortable"];
 
 interface ShellState {
   railCollapsed: boolean;
   density: Density;
   hiddenSshAccessIds: string[];
   sshPanelWidth: number | null;
+  /** Painel do agente ao lado da conversa, recolhido pelo usuário. */
+  sidekickHidden: boolean;
 
   toggleRail: () => void;
   setRailCollapsed: (value: boolean) => void;
   setDensity: (value: Density) => void;
   setSshAccessHidden: (id: string, hidden: boolean) => void;
   setSshPanelWidth: (width: number) => void;
+  setSidekickHidden: (value: boolean) => void;
 }
 
 export const useShellStore = create<ShellState>()(
@@ -33,6 +37,7 @@ export const useShellStore = create<ShellState>()(
       density: "normal",
       hiddenSshAccessIds: [],
       sshPanelWidth: null,
+      sidekickHidden: false,
 
       toggleRail: () => set((state) => ({ railCollapsed: !state.railCollapsed })),
       setRailCollapsed: (value) => set({ railCollapsed: value }),
@@ -43,6 +48,7 @@ export const useShellStore = create<ShellState>()(
           : state.hiddenSshAccessIds.filter((item) => item !== id),
       })),
       setSshPanelWidth: (sshPanelWidth) => set({ sshPanelWidth }),
+      setSidekickHidden: (sidekickHidden) => set({ sidekickHidden }),
     }),
     { name: "codebrain.shell", storage: appStorage },
   ),
@@ -51,9 +57,8 @@ export const useShellStore = create<ShellState>()(
 /**
  * Aplica a densidade no elemento raiz.
  *
- * `data-density` reescala a grade de células inteira em `base.css` — uma
- * variável, e cada linha, menu e campo acompanha. É o tipo de coisa que só é
- * barata porque o layout se apoia em token em vez de altura fixa.
+ * `data-density` muda `--cb-d` (espaço e altura) e `--cb-f` (letra) em
+ * `styles/density.css`; páginas, conversa, menus e controles usam as duas.
  */
 export function applyDensity(density: Density): void {
   const root = document.documentElement;

@@ -101,6 +101,26 @@ describe("RailUsage", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("avisa que a sessão caiu e abre o login com um clique", async () => {
+    const ended = account("claude-default", "claude", null, null, { loggedIn: false, sessionEnded: true, isDefault: true, windows: [] });
+    const startLogin = vi.fn(async () => ({ id: "l1", agent: "claude", status: "running" }));
+    const list = vi.fn(async () => ({ ok: true, accounts: [ended] }));
+    (window as any).codeBrainApp = { accounts: { list }, chat: { startLogin, stopLogin: vi.fn(async () => ({ ok: true })), onLoginSession: () => () => {} } };
+    render(<RailUsage onOpenUsage={() => {}} />);
+    expect(await screen.findByText("Sessão do Claude Code encerrada")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Claude Code: sessão encerrada" })).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Entrar" })); });
+    expect(startLogin).toHaveBeenCalledWith({ agent: "claude" });
+    expect(screen.queryByText("Sessão do Claude Code encerrada")).toBeNull();
+  });
+
+  it("conta que nunca entrou não gera aviso", async () => {
+    const never = account("claude-default", "claude", null, null, { loggedIn: false, isDefault: true, windows: [] });
+    (window as any).codeBrainApp = { accounts: { list: async () => ({ ok: true, accounts: [never] }) } };
+    await act(async () => { render(<RailUsage onOpenUsage={() => {}} />); });
+    expect(screen.queryByText(/encerrada/)).toBeNull();
+  });
+
   it("sem a ponte, o trilho fica sem anéis", () => {
     const { container } = render(<RailUsage onOpenUsage={() => {}} />);
     expect(container.querySelector("button")).toBeNull();

@@ -408,6 +408,33 @@ describe("Configurações do agente", () => {
     expect(useAgentsStore.getState().agents.map((a) => a.name)).toEqual(["Backend", "Backend (cópia)"]);
   });
 
+  it("separa agentes e conversas na lixeira, restaura a conversa e só apaga de vez depois de confirmar", async () => {
+    const expiresAt = Date.now() + 2 * 86_400_000 - 1_000;
+    const agentItem = { id: "a1", name: "Rascunho", title: "Testa compras", workspacePath: "C:/proj", expiresAt };
+    const talk = { id: "p9", name: "Corrigir o scroll", workspacePath: "C:/proj", expiresAt, conversationOf: { agentId: "a2", agentName: "Davi" } };
+    let items: unknown[] = [agentItem, talk];
+    const restoreConversation = vi.fn(async () => { items = [agentItem]; return { ok: true }; });
+    const purge = vi.fn(async () => { items = []; return { ok: true }; });
+    const before = useAgentsStore.getState();
+    useAgentsStore.setState({ listTrash: async () => items, restoreConversation, purge } as never);
+    try {
+      useAgentsUi.getState().setTrashOpen(true);
+      render(<AgentTrashDialog />);
+      expect(await screen.findByRole("region", { name: /^Conversas/ })).toBeTruthy();
+      expect(screen.getAllByText("2 dias")).toHaveLength(2);
+      fireEvent.click(screen.getByRole("button", { name: "Restaurar Corrigir o scroll" }));
+      expect(await screen.findByText("“Corrigir o scroll” voltou para as conversas de Davi.")).toBeTruthy();
+      expect(restoreConversation).toHaveBeenCalledWith("a2", "p9");
+      fireEvent.click(screen.getByRole("button", { name: "Apagar Rascunho de vez" }));
+      expect(purge).not.toHaveBeenCalled();
+      fireEvent.click(await screen.findByRole("button", { name: "Apagar de vez" }));
+      expect(await screen.findByText("A lixeira está vazia")).toBeTruthy();
+      expect(purge).toHaveBeenCalledWith(["a1"]);
+    } finally {
+      useAgentsStore.setState({ listTrash: before.listTrash, restoreConversation: before.restoreConversation, purge: before.purge });
+    }
+  });
+
   it("restaura um agente da lixeira quando o aviso de desfazer já sumiu", async () => {
     const agent = await seed();
     await useAgentsUi.getState().removeWithUndo(agent.id);

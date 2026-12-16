@@ -1,3 +1,4 @@
+import { rememberWindowTheme } from "../window-theme";
 import { BrowserWindow, ipcMain, app } from "electron";
 import type { AppContext } from "../context";
 
@@ -28,13 +29,14 @@ export function registerAppHandlers(ctx: AppContext): void {
   // The Chromium title-bar overlay is native, so CSS theme tokens do not
   // reach minimize/maximize/close. Keep it in sync with the renderer theme.
   ipcMain.handle("app:set-window-theme", (event, theme: "dark" | "light") => {
+    rememberWindowTheme(theme);
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win.isDestroyed()) return false;
     const light = theme === "light";
     win.setBackgroundColor(light ? "#ececef" : "#000000");
     if (process.platform === "linux") {
       win.setTitleBarOverlay({
-        color: light ? "#f7f7fa" : "#0c0c14",
+        color: light ? "#f5f5f6" : "#1a1a1a",
         symbolColor: light ? "#3d3d52" : "#94a3b8",
         height: 38,
       });

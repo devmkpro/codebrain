@@ -108,14 +108,13 @@ const historyCache = new Map<string, HistorySnapshot>();
 /** Rascunho de cada agente, para não se perder ao trocar de conversa. */
 export const chatDrafts = new Map<string, string>();
 
-export function cachedTopicPreview(paneId: string): string {
-  const messages = historyCache.get(paneId)?.messages;
-  if (!messages) return "";
-  for (let index = messages.length - 1; index >= 0; index--) {
-    const message = messages[index];
+/** Nome de uma conversa: a primeira linha do primeiro pedido. */
+export function topicTitle(messages: readonly ChatMessage[]): string {
+  for (const message of messages) {
     if (message.role !== "user" && message.role !== "peer") continue;
     const text = message.text.trim().split("\n", 1)[0].trim();
-    if (!text || /^@(?:[A-Za-z]:[\\/]|\/)/.test(text)) continue;
+    // Anexo sozinho ou só pontuação não identifica a conversa.
+    if (!/[\p{L}\p{N}]/u.test(text) || /^@(?:[A-Za-z]:[\\/]|\/)/.test(text)) continue;
     const chars = Array.from(text.slice(0, 100));
     return chars.length > 46 ? chars.slice(0, 45).join("") + "…" : text;
   }
@@ -339,6 +338,36 @@ export function agentStatus(pane: { status?: unknown; exitCode?: number | null }
   if (raw === "booting" || raw === "waking") return "starting";
   if ((pane as any)?.live === "thinking" || (pane as any)?.live === "running") return "working";
   return "idle";
+}
+
+/**
+ * Um agente, uma linha: as conversas abertas do mesmo agente viram uma só, a
+ * que está na tela ou a que mais precisa da pessoa. As outras ficam na lista
+ * de conversas. O lugar é o da primeira, para nada pular.
+ */
+export function onePanePerAgent<T extends { id: string; status?: unknown; exitCode?: number | null; activitySince?: number }>(
+  panes: T[],
+  ownerOf: (pane: T) => { id: string; workspacePath?: string | null } | undefined,
+  states: Record<string, ChatAgentState | undefined>,
+  activePaneId: string | null,
+): T[] {
+  const groups = new Map<string, T[]>();
+  for (const pane of panes) {
+    const key = ownerOf(pane)?.id ?? `pane:${pane.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), pane]);
+  }
+  const weight = (pane: T) => {
+    if (pane.id === activePaneId) return 0;
+    const kind = agentStatus(pane, states[pane.id]);
+    return kind === "waiting" || kind === "login" ? 1 : kind === "working" || kind === "starting" ? 2 : kind === "exited" ? 4 : 3;
+  };
+  const at = (pane: T) => states[pane.id]?.lastActivityAt ?? pane.activitySince ?? 0;
+  return [...groups.values()].map((group) => {
+    if (group.length === 1) return group[0];
+    const best = [...group].sort((a, b) => weight(a) - weight(b) || at(b) - at(a))[0];
+    const home = ownerOf(best)?.workspacePath;
+    return home ? { ...best, workspacePath: home } : best;
+  });
 }
 
 export function agentStatusLabel(kind: AgentStatusKind): string {

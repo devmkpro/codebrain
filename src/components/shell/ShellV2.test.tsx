@@ -50,14 +50,14 @@ describe("ShellV2", () => {
     Object.assign(window, { codeBrainApp: { agents: { listTrash, list: async () => [], onChanged: () => () => {} } } });
     try {
       render(<ShellV2 appVersion={null} />);
-      fireEvent.click(screen.getByRole("button", { name: "Lixeira de agentes" }));
-      const dialog = screen.getByRole("dialog", { name: "Lixeira de agentes" });
-      expect(await within(dialog).findByText("Nenhum agente disponível para restaurar.")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Lixeira" }));
+      const dialog = screen.getByRole("dialog", { name: "Lixeira" });
+      expect(await within(dialog).findByText("A lixeira está vazia")).toBeTruthy();
       fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
-      expect(screen.queryByRole("dialog", { name: "Lixeira de agentes" })).toBeNull();
+      expect(screen.queryByRole("dialog", { name: "Lixeira" })).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Mais" }));
-      fireEvent.click(await screen.findByRole("menuitem", { name: "Lixeira de agentes" }));
-      expect(await screen.findByRole("dialog", { name: "Lixeira de agentes" })).toBeTruthy();
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Lixeira" }));
+      expect(await screen.findByRole("dialog", { name: "Lixeira" })).toBeTruthy();
       expect(listTrash).toHaveBeenCalledTimes(2);
     } finally {
       __resetAgentsStore();
@@ -236,7 +236,7 @@ describe("ShellV2", () => {
     expect(screen.getByTestId("terminal-third-ssh")).toBeTruthy();
   });
 
-  it("em Configurações a navegação da página ocupa o lugar da barra lateral", () => {
+  it("em Configurações a navegação da página ocupa o lugar da barra lateral", async () => {
     const { container } = render(<ShellV2 appVersion={null} />);
     act(() => {
       nav().goHome();
@@ -244,7 +244,7 @@ describe("ShellV2", () => {
     });
     const frame = container.querySelector(".app-frame") as HTMLElement;
     expect(frame.className).toContain("app-frame-sidebar-closed");
-    expect(screen.getByTestId("settings")).toBeTruthy();
+    expect(await screen.findByTestId("settings")).toBeTruthy();
   });
 
   it("escolhe a conversa pelo pane ativo, depois pelo projeto, depois o primeiro", () => {

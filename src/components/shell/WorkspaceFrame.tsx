@@ -1,4 +1,5 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+import { isMac } from "@/lib/platform";
 import React from "react";
 import { t } from "@/i18n";
 
@@ -146,7 +147,7 @@ export function WorkspaceFrame({ rail, sidebar, sidebarClosed, compact = false, 
     }
   }, [width]);
 
-  const platform = typeof navigator !== "undefined" && /mac/i.test(navigator.platform) ? " app-frame-platform-darwin" : "";
+  const platform = isMac() ? " app-frame-platform-darwin" : "";
 
   return (
     <div

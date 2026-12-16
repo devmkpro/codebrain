@@ -139,11 +139,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-avatar[data-breathe] .bloub-avatar-svg,
-  .agent-avatar[data-breathe] > img,
-  .agent-avatar[data-rings]::before,
-  .agent-avatar[data-rings]::after,
-  .agent-avatar-motion-hover .bloub-avatar-svg {
+  :root:not(.agents-animated) .agent-avatar[data-breathe] .bloub-avatar-svg,
+  :root:not(.agents-animated) .agent-avatar[data-breathe] > img,
+  :root:not(.agents-animated) .agent-avatar[data-rings]::before,
+  :root:not(.agents-animated) .agent-avatar[data-rings]::after,
+  :root:not(.agents-animated) .agent-avatar-motion-hover .bloub-avatar-svg {
     animation: none;
     transition: none;
   }
@@ -296,11 +296,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-avatar[data-heat] :is(.agent-avatar-flame, .agent-avatar-fire-glow) {
+  :root:not(.agents-animated) .agent-avatar[data-heat] :is(.agent-avatar-flame, .agent-avatar-fire-glow) {
     animation: none;
   }
 
-  .agent-avatar[data-heat] .agent-avatar-spark {
+  :root:not(.agents-animated) .agent-avatar[data-heat] .agent-avatar-spark {
     animation: none;
     opacity: 0.8;
   }
@@ -374,7 +374,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-heat-tag[data-heat="4"] .agent-heat-tag-icon {
+  :root:not(.agents-animated) .agent-heat-tag[data-heat="4"] .agent-heat-tag-icon {
     animation: none;
   }
 }
@@ -476,7 +476,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-avatar-indicator > span {
+  :root:not(.agents-animated) .agent-avatar-indicator > span {
     animation: none;
     opacity: 0.8;
   }

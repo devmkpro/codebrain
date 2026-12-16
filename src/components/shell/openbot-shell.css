@@ -204,6 +204,52 @@
   min-height: 0;
 }
 
+/* Sem buraco na grade: com duas colunas, o terminal que sobra ocupa a linha. */
+.cb-workspace-panel {
+  container: cb-workspace / inline-size;
+}
+
+.cb-workspace-panel-body[data-multiple] {
+  gap: 8px;
+  padding: 0 8px 8px;
+}
+
+@container cb-workspace (min-width: 664px) and (max-width: 999px) {
+  .cb-workspace-panel-body[data-multiple] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cb-ssh-terminal-cell:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+
+@container cb-workspace (min-width: 1000px) {
+  .cb-workspace-panel-body[data-multiple]:has(> :last-child:nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* O painel já diz que é SSH: no cabeçalho ficam nome, estado (ponto) e ações.
+   Tipo, pasta e estado por extenso continuam em "..." e para leitor de tela. */
+.cb-ssh-terminal-cell .cb-pane-meta,
+.cb-ssh-terminal-cell .cb-pane :is(.cb-pane-prompt, .cb-pane-foot-prompt) {
+  display: none;
+}
+
+.cb-ssh-terminal-cell [data-activity="idle"] .cb-pane-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.cb-ssh-terminal-cell .cb-pane-foot {
+  border-top-color: transparent;
+}
+
+.cb-ssh-terminal-cell .cb-pane-detach {
+  opacity: 0;
+}
+
+.cb-ssh-terminal-cell .agent-terminal-pane:is(:hover, :focus-within, [data-active="true"]) .cb-pane-detach {
+  opacity: 1;
+}
+
 .cb-panel-empty {
   margin: auto;
   padding: var(--openbot-space-6);
@@ -509,3 +555,13 @@
 .cb-project-actions { display: flex; flex: none; align-items: center; }
 .cb-project-actions .sidebar-icon-button { width: 28px; height: 28px; }
 .sidebar-compact .cb-project-entry { flex-direction: column; }
+
+.window-rail-dot {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffc24b;
+}

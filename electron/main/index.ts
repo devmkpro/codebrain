@@ -15,6 +15,7 @@ import { enrichShellPath } from "./shell-path";
 import { setupAutoUpdater, teardownAutoUpdater, isUpdateInstallRequested } from "./auto-updater";
 import { createAppContext, safeSend } from "./context";
 import { createWindow, getDetachedPaneWindow } from "./window";
+import { installAppMenu } from "./app-menu";
 import { registerAllIpcHandlers } from "./ipc/register-all";
 import { startMcpServer } from "./services/mcp";
 import { disposeCommands, hasRunningCommands } from "./services/command-runtime";
@@ -38,6 +39,9 @@ log.initialize();
 
 let appContext: ReturnType<typeof createAppContext> | undefined;
 const HEADLESS_MCP = process.argv.includes("--mcp-server") || process.argv.includes("--mcp-daemon");
+
+// As animações vêm ligadas mesmo com o Windows sem efeitos; quem quiser desliga em Configurações, Reduzir animações.
+app.commandLine.appendSwitch("force-prefers-no-reduced-motion");
 
 app.whenReady().then(async () => {
   // ConfigStore needs safeStorage to be available when it loads encrypted variables.
@@ -93,6 +97,7 @@ app.whenReady().then(async () => {
   // Refresh all workspace provider files (pre-MCP, uses fixed port default)
   refreshAllWorkspaces(ctx, undefined, codebrainRoot);
 
+  installAppMenu();
   ctx.mainWindow = createWindow();
   registerAllIpcHandlers(ctx);
   void syncProviderModels(ctx)

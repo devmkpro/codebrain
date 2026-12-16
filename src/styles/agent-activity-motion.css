@@ -1,0 +1,128 @@
+/* Movimento do agente em atividade (AvatarActivity.tsx). Só transform e
+   opacity, e só existe enquanto o avatar tem `data-activity`. A classe
+   .reduced-motion e a preferência do sistema param tudo. */
+
+.agent-avatar[data-activity] :is(.agent-avatar-figure, .agent-avatar-gaze, .agent-avatar-blink, .agent-avatar-scene, .agent-avatar-scene *) {
+  transform-box: fill-box;
+}
+
+.agent-avatar[data-activity] .agent-avatar-figure {
+  transform-origin: 50% 100%;
+  animation: aa-breathe 2.4s ease-in-out infinite;
+}
+
+/* O corpo já se mexe na figura: a respiração do avatar inteiro moveria o objeto junto. */
+.agent-avatar[data-activity] .bloub-avatar-svg { animation: none; }
+
+.agent-avatar-gaze {
+  transition: transform 320ms cubic-bezier(0.34, 1.5, 0.64, 1);
+}
+
+.agent-avatar[data-activity] .agent-avatar-blink {
+  transform-origin: center;
+  animation: aa-blink 4.2s linear infinite;
+}
+
+.agent-avatar-scene {
+  transform-origin: 50% 100%;
+  animation: aa-enter 420ms cubic-bezier(0.34, 1.5, 0.64, 1) both;
+}
+
+.aa-d1 { animation-delay: -0.6s !important; }
+.aa-d2 { animation-delay: -0.3s !important; }
+
+/* Pensando */
+.agent-avatar[data-activity="think"] .agent-avatar-figure { animation: aa-ponder 3.6s ease-in-out infinite; }
+.agent-avatar[data-activity="think"] .agent-avatar-gaze { transform: translate(12px, -18px); }
+.aa-dot { transform-origin: center; animation: aa-dot 1.5s ease-in-out infinite; }
+.aa-chin { animation: aa-chin 1.8s ease-in-out infinite; }
+
+/* Lendo */
+.agent-avatar[data-activity="read"] .agent-avatar-gaze { animation: aa-scan 2.4s ease-in-out infinite; }
+.aa-page { transform-origin: 0 50%; animation: aa-page 2.4s ease-in-out infinite; }
+.aa-flip { animation: aa-flip 2.4s ease-in-out infinite; }
+
+/* Procurando */
+.agent-avatar[data-activity="search"] .agent-avatar-figure { animation: aa-peek 2.8s ease-in-out infinite; }
+.agent-avatar[data-activity="search"] .agent-avatar-gaze { animation: aa-hunt 2.8s ease-in-out infinite; }
+.aa-lens { animation: aa-lens 2.8s ease-in-out infinite; }
+
+/* Rodando um comando */
+.agent-avatar[data-activity="run"] .agent-avatar-figure { animation: aa-bounce 0.56s ease-in-out infinite; }
+.agent-avatar[data-activity="run"] .agent-avatar-gaze { animation: aa-track 1.8s ease-in-out infinite; }
+.aa-type { transform-origin: 0 50%; animation: aa-type 1.8s steps(12) infinite; }
+.aa-caret { animation: aa-caret 0.8s steps(1) infinite; }
+.aa-tap { animation: aa-tap 0.28s ease-in-out infinite alternate; }
+.aa-tap-b { animation-delay: -0.28s; }
+
+/* Escrevendo */
+.agent-avatar[data-activity="write"] .agent-avatar-gaze { animation: aa-track 1.8s ease-in-out infinite; }
+.aa-pencil { animation: aa-pencil 1.8s ease-in-out infinite; }
+
+/* Na web */
+.agent-avatar[data-activity="web"] .agent-avatar-gaze { transform: translateY(14px); }
+.aa-meridian { transform-origin: center; animation: aa-meridian 2.4s linear infinite; }
+.aa-globe { animation: aa-float 2.4s ease-in-out infinite; }
+
+/* Delegando */
+.agent-avatar[data-activity="delegate"] .agent-avatar-gaze { animation: aa-hunt 2.4s ease-in-out infinite; }
+.aa-mini { animation: aa-hop 1.2s ease-in-out infinite; }
+.aa-pass { animation: aa-pass 2.4s ease-in-out infinite; }
+
+/* Esperando você */
+.agent-avatar[data-activity="wait"] .agent-avatar-figure { animation: aa-sway 1.8s ease-in-out infinite; }
+.aa-wave { transform-origin: 0 100%; animation: aa-wave 0.5s ease-in-out infinite alternate; }
+.aa-alert { transform-origin: center; animation: aa-alert 1.2s ease-in-out infinite; }
+
+/* Concluído: toca uma vez */
+.agent-avatar[data-activity="done"] .agent-avatar-figure { animation: aa-jump 900ms cubic-bezier(0.3, 1.3, 0.6, 1) both; }
+.aa-confetti { transform-origin: center; animation: aa-confetti 1.1s cubic-bezier(0.16, 0.8, 0.4, 1) both; }
+.aa-check { transform-origin: center; animation: aa-enter 480ms 220ms cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+
+@keyframes aa-enter { from { opacity: 0; transform: translateY(30px) scale(0.6); } }
+@keyframes aa-breathe { 50% { transform: scale(1.03, 0.965); } }
+@keyframes aa-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.08); } }
+@keyframes aa-ponder { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(6deg) scale(1.02, 0.98); } }
+@keyframes aa-dot { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 40% { opacity: 1; transform: scale(1); } }
+@keyframes aa-chin { 50% { transform: translateY(-7px); } }
+@keyframes aa-scan { 0%, 100% { transform: translate(-18px, 14px); } 45% { transform: translate(18px, 14px); } 55% { transform: translate(18px, 18px); } }
+@keyframes aa-page { 0%, 55% { transform: scaleX(1); } 100% { transform: scaleX(-1); } }
+@keyframes aa-flip { 0%, 50%, 100% { transform: none; } 75% { transform: translate(-58px, -18px); } }
+@keyframes aa-peek { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes aa-hunt { 0%, 100% { transform: translate(-16px, 4px); } 50% { transform: translate(18px, 6px); } }
+@keyframes aa-lens { 0%, 100% { transform: translate(-52px, 2px) rotate(-6deg); } 50% { transform: translate(30px, 10px) rotate(8deg); } }
+@keyframes aa-bounce { 50% { transform: translateY(-3px) scale(1.018, 0.97); } }
+@keyframes aa-track { 0%, 100% { transform: translate(-12px, 14px); } 75% { transform: translate(14px, 14px); } }
+@keyframes aa-type { 0% { transform: scaleX(0); } 75%, 100% { transform: scaleX(1); } }
+@keyframes aa-caret { 50% { opacity: 0; } }
+@keyframes aa-tap { to { transform: translateY(-13px); } }
+@keyframes aa-pencil { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(18px, -5px); } 40% { transform: translate(38px, 2px); } 60% { transform: translate(58px, -5px); } 75% { transform: translate(76px, 0); } }
+@keyframes aa-meridian { 0% { transform: scaleX(1); } 50% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+@keyframes aa-float { 50% { transform: translateY(-6px); } }
+@keyframes aa-hop { 50% { transform: translateY(-13px); } }
+@keyframes aa-pass { 0%, 100% { transform: translateX(-62px) scale(0.8); } 25% { transform: translate(-28px, -26px); } 50% { transform: translateX(62px) scale(0.8); } 75% { transform: translate(28px, -26px); } }
+@keyframes aa-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes aa-wave { from { transform: rotate(-14deg); } to { transform: rotate(20deg); } }
+@keyframes aa-alert { 50% { transform: scale(1.16); } }
+@keyframes aa-jump { 0% { transform: scale(1.1, 0.84); } 35% { transform: translateY(-44px) scale(0.94, 1.08); } 65% { transform: translateY(0) scale(1.09, 0.89); } 100% { transform: none; } }
+@keyframes aa-confetti { 0% { opacity: 0; transform: scale(0.3); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--aa-x), var(--aa-y)) rotate(260deg); } }
+
+/* Janela minimizada ou escondida: congela (App.tsx marca a raiz). */
+:root[data-openbot-ambient-motion-paused] .agent-avatar[data-activity] :is(.agent-avatar-figure, .agent-avatar-gaze, .agent-avatar-blink, .agent-avatar-scene *, .agent-avatar-flame, .agent-avatar-spark) {
+  animation-play-state: paused;
+}
+
+.reduced-motion .agent-avatar[data-activity] :is(.agent-avatar-figure, .agent-avatar-gaze, .agent-avatar-blink, .agent-avatar-scene, .agent-avatar-scene *) {
+  animation: none !important;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not(.agents-animated) .agent-avatar[data-activity] :is(.agent-avatar-figure, .agent-avatar-gaze, .agent-avatar-blink, .agent-avatar-scene, .agent-avatar-scene *) {
+    animation: none !important;
+    transition: none;
+  }
+}
+
+.reduced-motion .aa-burst { display: none; }
+@media (prefers-reduced-motion: reduce) { :root:not(.agents-animated) .aa-burst { display: none; } }

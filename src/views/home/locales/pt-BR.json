@@ -129,6 +129,7 @@
   "settings.voice.local": "Neste computador",
   "settings.voice.localHint": "Sem custo. Usa o processador e um modelo salvo no disco.",
   "settings.voice.localAutomatic": "O Codebrain baixa o Whisper no primeiro uso e transcreve no seu computador.",
+  "settings.voice.advanced": "Opções avançadas",
   "settings.voice.binary": "Programa whisper.cpp",
   "settings.voice.binaryPlaceholder": "Automático: encontra o whisper-cli instalado",
   "settings.voice.localModel": "Arquivo do modelo (.bin)",

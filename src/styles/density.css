@@ -1,0 +1,38 @@
+/* Densidade da interface. Duas réguas valem para o app todo: --cb-d para
+   espaço e altura, --cb-f para letra. "normal" é 1 e não muda nada. Os tokens
+   do OpenBot acompanham, então menus, campos e botões portados mudam junto. */
+:root { --cb-d: 1; --cb-f: 1; }
+
+:root[data-density="compact"] { --cb-d: 0.62; --cb-f: 0.92; --cb-cell: 18px; --cb-cell-sm: 16px; --cb-cell-lg: 24px; }
+:root[data-density="comfortable"] { --cb-d: 1.4; --cb-f: 1.1; --cb-cell: 26px; --cb-cell-sm: 22px; --cb-cell-lg: 32px; }
+
+:root[data-density] {
+  --openbot-text-xs: calc(12px * var(--cb-f));
+  --openbot-text-sm: calc(13px * var(--cb-f));
+  --openbot-text-md: calc(14px * var(--cb-f));
+  --openbot-text-lg: calc(15px * var(--cb-f));
+  --openbot-text-xl: calc(16px * var(--cb-f));
+  --openbot-text-2xl: calc(18px * var(--cb-f));
+  --openbot-text-3xl: calc(24px * var(--cb-f));
+  --openbot-space-1-5: calc(6px * var(--cb-d));
+  --openbot-space-2: calc(8px * var(--cb-d));
+  --openbot-space-3: calc(12px * var(--cb-d));
+  --openbot-space-4: calc(16px * var(--cb-d));
+  --openbot-space-6: calc(24px * var(--cb-d));
+  --openbot-space-8: calc(32px * var(--cb-d));
+}
+:root[data-density="compact"] { --openbot-control-md: 28px; --openbot-control-lg: 31px; --openbot-control-xl: 34px; }
+:root[data-density="comfortable"] { --openbot-control-sm: 31px; --openbot-control-md: 37px; --openbot-control-lg: 42px; --openbot-control-xl: 47px; }
+
+/* Busca e filtros das páginas têm altura própria. */
+:root[data-density="compact"] .cb-window-page :is(.ob-search > .ui-input, .marketplace-search, .ob-page-toolbar .ui-native-select, .ob-page-toolbar .ui-select-trigger) { height: 34px; border-radius: 11px; }
+:root[data-density="comfortable"] .cb-window-page :is(.ob-search > .ui-input, .marketplace-search, .ob-page-toolbar .ui-native-select, .ob-page-toolbar .ui-select-trigger) { height: 50px; }
+/* Colunas: compacta cabe mais cartões por linha, ampla dá mais ar a cada um. */
+:root[data-density="compact"] .cb-window-page .ob-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+:root[data-density="compact"] .cb-window-page .squad-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); }
+:root[data-density="compact"] .squad-stage { gap: 2px; }
+:root[data-density="compact"] .squad-stage > .agent-avatar { scale: 0.86; }
+:root[data-density="comfortable"] .cb-window-page .ob-rows { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
+:root[data-density="comfortable"] .cb-window-page .squad-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); }
+:root[data-density="comfortable"] .cb-board-who { flex-wrap: wrap; }
+:root[data-density="comfortable"] .cb-board-who > span:not([class]) { min-width: 72px; }

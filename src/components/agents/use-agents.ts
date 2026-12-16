@@ -70,6 +70,13 @@ interface PendingUndo {
   at: number;
 }
 
+export interface PendingConversationUndo {
+  agentId: string;
+  agentName: string;
+  paneId: string;
+  title: string;
+}
+
 interface AgentsUiState {
   newAgentOpen: boolean;
   /** Modelo pré-escolhido ao abrir (ex.: squads). */
@@ -77,6 +84,9 @@ interface AgentsUiState {
   settingsAgentId: string | null;
   settingsPage: AgentSettingsPage;
   pendingUndo: PendingUndo | null;
+  pendingConversation: PendingConversationUndo | null;
+  offerConversationUndo: (value: PendingConversationUndo) => void;
+  undoConversation: () => Promise<{ ok: boolean; error?: string }>;
   trashOpen: boolean;
   openNewAgent: (templateId?: string | null) => void;
   closeNewAgent: () => void;
@@ -96,6 +106,15 @@ export const useAgentsUi = create<AgentsUiState>((set, get) => ({
   settingsAgentId: null,
   settingsPage: null,
   pendingUndo: null,
+  pendingConversation: null,
+  offerConversationUndo: (pendingConversation) => set({ pendingConversation, pendingUndo: null }),
+  undoConversation: async () => {
+    const pending = get().pendingConversation;
+    if (!pending) return { ok: false };
+    const result = await useAgentsStore.getState().restoreConversation(pending.agentId, pending.paneId);
+    set({ pendingConversation: null });
+    return { ok: result.ok, error: result.error };
+  },
   trashOpen: false,
   setTrashOpen: (trashOpen) => set({ trashOpen }),
   openNewAgent: (templateId = null) => set({ newAgentOpen: true, newAgentTemplate: templateId }),
@@ -108,6 +127,7 @@ export const useAgentsUi = create<AgentsUiState>((set, get) => ({
     const result = await useAgentsStore.getState().remove(agentId);
     if (!result.ok) return { ok: false, error: result.error };
     set((state) => ({
+      pendingConversation: null,
       pendingUndo: { agent: result.agent ?? agent!, at: Date.now() },
       settingsAgentId: state.settingsAgentId === agentId ? null : state.settingsAgentId,
       settingsPage: state.settingsAgentId === agentId ? null : state.settingsPage,
@@ -121,5 +141,5 @@ export const useAgentsUi = create<AgentsUiState>((set, get) => ({
     set({ pendingUndo: null });
     return { ok: result.ok, error: result.error };
   },
-  dismissUndo: () => set({ pendingUndo: null }),
+  dismissUndo: () => set({ pendingUndo: null, pendingConversation: null }),
 }));

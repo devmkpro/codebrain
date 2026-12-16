@@ -129,6 +129,7 @@
   "settings.voice.local": "On this computer",
   "settings.voice.localHint": "Free. Uses the processor and a model saved on disk.",
   "settings.voice.localAutomatic": "Codebrain downloads Whisper the first time and transcribes on your computer.",
+  "settings.voice.advanced": "Advanced options",
   "settings.voice.binary": "whisper.cpp program",
   "settings.voice.binaryPlaceholder": "Automatic: finds the installed whisper-cli",
   "settings.voice.localModel": "Model file (.bin)",

@@ -1,12 +1,14 @@
 /**
- * Estado de login de cada CLI (contrato C4). Só verifica se a credencial
- * existe — arquivo ou variável de ambiente —, nunca lê o conteúdo dela.
+ * Estado de login de cada CLI (contrato C4). Verifica se a credencial existe —
+ * arquivo ou variável de ambiente. Só a do Claude é aberta, para saber se a
+ * sessão caiu (ver claude-session.ts); nenhum token sai do main process.
  */
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { execFile } from "node:child_process";
 import type { CliLoginStatus } from "../../../../src/types/chat";
+import { claudeSessionEnded } from "../claude-session";
 import { resolveSpawnTarget } from "./transports/shared/spawn-target";
 
 export interface LoginProbeDeps {
@@ -14,6 +16,8 @@ export interface LoginProbeDeps {
   home?: string;
   platform?: NodeJS.Platform;
   exists?: (file: string) => boolean;
+  /** O arquivo existe, mas a sessão dentro dele caiu. */
+  sessionEnded?: (agent: string, file: string) => boolean;
   /** Provider salvo no Codebrain com chave para este CLI (env do provider). */
   savedKey?: (agent: string) => boolean;
 }
@@ -74,10 +78,11 @@ export function probeCliLogin(agent: string, deps: LoginProbeDeps = {}): CliLogi
   const home = deps.home ?? os.homedir();
   const platform = deps.platform ?? process.platform;
   const exists = deps.exists ?? ((file: string) => { try { return fs.existsSync(file); } catch { return false; } });
+  const ended = deps.sessionEnded ?? ((cli: string, file: string) => cli === "claude" && claudeSessionEnded(file));
   const id = agent === "gemini-cli" ? "gemini" : agent;
   if ((KEY_ENV[id] ?? []).some((name) => Boolean(env[name]?.trim()))) return { agent: id, state: "signed-in", via: "env" };
   if (deps.savedKey?.(id)) return { agent: id, state: "signed-in", via: "codebrain" };
-  if (credentialFiles(id, env, home).some(exists)) return { agent: id, state: "signed-in", via: "file" };
+  if (credentialFiles(id, env, home).some((file) => exists(file) && !ended(id, file))) return { agent: id, state: "signed-in", via: "file" };
   if (keychainOnly(id, platform) || !credentialFiles(id, env, home).length) return { agent: id, state: "unknown" };
   return { agent: id, state: "signed-out" };
 }

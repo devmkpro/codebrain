@@ -395,6 +395,7 @@ export function fillDays(days: UsageReport["daily"], periodDays: number | null, 
 
 /** Barras por dia em SVG (o UsageChart do OpenBot sem a biblioteca de gráficos). */
 function UsageBars({ days, cost, label, emptyText, format, color }: { days: UsageReport["daily"]; cost: boolean; color: string; label: string; emptyText: string; format: (value: number) => string }) {
+  const dates = useFormat();
   const values = days.map((day) => (cost ? day.costUsd : usageTokens(day)));
   const max = Math.max(0, ...values);
   if (!days.length || max <= 0) return <p className="ui-chart-empty">{emptyText}</p>;
@@ -414,6 +415,9 @@ function UsageBars({ days, cost, label, emptyText, format, color }: { days: Usag
           );
         })}
       </svg>
+      <figcaption className="cb-usage-axis" aria-hidden>
+        {[0, Math.floor((days.length - 1) / 2), days.length - 1].filter((value, index, all) => all.indexOf(value) === index).map((index) => <span key={index}>{dates.dateTime(new Date(`${days[index]!.date}T12:00`), { day: "2-digit", month: "short" })}</span>)}
+      </figcaption>
     </figure>
   );
 }

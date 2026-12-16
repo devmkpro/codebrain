@@ -5,9 +5,8 @@
    MemoryPanel antigo. Os dados vêm da mesma ponte `codeBrainApp.memory`. */
 import React from "react";
 import { BookOpen, Brain, ChevronRight, Clock, Sparkles, StickyNote, Wrench } from "lucide-react";
-import { Select } from "../../components/ui/ob/Select";
 import { SlidingTabs } from "../../components/ui/ob/SlidingTabs";
-import { AgentAvatar } from "../../components/ui/ob/AgentAvatar";
+import { AgentFace, useAgentLookup } from "../board";
 import { notify } from "../../lib/notify";
 import { usePanesStore } from "../../stores/panes-store";
 import type { MemoryEntry, PatternEntry } from "../../stores/memory-store";
@@ -111,6 +110,13 @@ export function memoryTitle(entry: Pick<MemoryEntry, "key" | "content">): string
   return key && !key.startsWith("{") ? key.replace(/[_-]+/g, " ") : "";
 }
 
+/** O que o cartão mostra embaixo do título, sem repetir o que o título já diz. */
+export function memoryBody(entry: Pick<MemoryEntry, "content">, title: string): string {
+  const body = memorySummary(entry);
+  if (!body.startsWith(title)) return body;
+  return body.slice(title.length).replace(/^[:\s]+/, "").replace(/^./, (letter) => letter.toUpperCase());
+}
+
 function formatBytes(text: ReturnType<typeof useText>, bytes: number): string {
   const units = ["byte", "kilobyte", "megabyte", "gigabyte"];
   let value = bytes;
@@ -137,27 +143,24 @@ function MemoryRows({
 }) {
   const text = useText();
   const { t } = text;
+  const agentOf = useAgentLookup();
   return (
-    <ul className="ob-rows">
+    <ul className="cb-memory-grid">
       {entries.map((entry) => {
         const origin = memoryOrigin(entry, agentLabel);
-        const when = relative(text, entry.updated_at);
+        const agent = agentOf(origin.seed);
         const title = event ? t("memory.event.title") : memoryTitle(entry) || t("memory.untitled");
-        const preview = event ? null : memorySummary(entry);
+        const body = event ? "" : memoryBody(entry, title);
         return (
           <li key={entry.id}>
-            <button type="button" className="ui-button ui-button-variant-ghost ob-row" aria-pressed={selected === entry.id} onClick={() => onOpen(entry)}>
-              {origin.seed ? (
-                <AgentAvatar seed={origin.seed} size={28} className="ob-row-avatar" />
-              ) : (
-                <span className="ob-row-icon">{TYPE_ICON[(entry.type as MemoryType) ?? "semantic"] ?? <Brain aria-hidden="true" />}</span>
-              )}
-              <span className="ob-row-copy">
-                <span className="ob-row-title">{title}</span>
-                <span className="ob-row-meta">{[preview && preview !== title ? preview : null, origin.label || null, when].filter(Boolean).join(" · ")}</span>
-              </span>
-              <span className="ob-row-trailing">
-                <ChevronRight aria-hidden="true" />
+            <button type="button" className="cb-memory-card" data-type={entry.type} aria-pressed={selected === entry.id} onClick={() => onOpen(entry)}>
+              <span className="cb-memory-kind" aria-hidden="true">{TYPE_ICON[(entry.type as MemoryType) ?? "semantic"] ?? <Brain />}</span>
+              <strong dir="auto">{title}</strong>
+              {body && <p dir="auto">{body}</p>}
+              <span className="cb-board-who">
+                {agent && <AgentFace agent={agent} size={22} />}
+                <span>{origin.label}</span>
+                <time>{relative(text, entry.updated_at)}</time>
               </span>
             </button>
           </li>
@@ -231,18 +234,16 @@ function MemoriesTab({ active }: { active: boolean }) {
     <>
       <PageScroll>
         {empty ? (
-          <EmptyState icon={<Brain />} title={t("memory.empty.title")} body={t("memory.empty.body")} actions={<GoAgentsButton />} />
+          <EmptyState activity="read" icon={<Brain />} title={t("memory.empty.title")} body={t("memory.empty.body")} actions={<GoAgentsButton />} />
         ) : (
           <>
             <div className="ob-page-toolbar">
               <SearchField label={t("memory.search")} value={query} onChange={setQuery} />
-              <Select<"" | MemoryType>
-                size="sm"
-                aria-label={t("memory.filter.label")}
-                value={type}
-                onChange={(value) => setType(value)}
-                options={[{ value: "", label: t("memory.filter.all") }, ...TYPES.map((kind) => ({ value: kind, label: t(`memory.type.${kind}`) }))]}
-              />
+              <div className="cb-chips" role="group" aria-label={t("memory.filter.label")}>
+                {(["", ...TYPES] as const).map((kind) => (
+                  <button key={kind} type="button" aria-pressed={type === kind} onClick={() => setType(kind)}>{kind ? t(`memory.group.${kind}`) : t("memory.filter.allShort")}</button>
+                ))}
+              </div>
               <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" disabled={maintaining || !active} onClick={() => void maintain()}>
                 <Sparkles aria-hidden="true" />
                 {t("memory.maintain")}
@@ -256,7 +257,7 @@ function MemoriesTab({ active }: { active: boolean }) {
             )}
             {list.error && <ErrorLine message={t("memory.loadFailed")} onRetry={() => void list.reload()} />}
             {list.loading && list.data.length === 0 && <p className="ob-state">{t("pages.loading")}</p>}
-            {groups.map((group) => (
+            {groups.length > 0 && <div className="cb-memory-groups">{groups.map((group) => (
               <section key={group.kind} className="ob-group" aria-labelledby={`memory-group-${group.kind}`}>
                 <h2 id={`memory-group-${group.kind}`} className="ob-group-title">
                   {t(`memory.group.${group.kind}`)}
@@ -264,13 +265,10 @@ function MemoriesTab({ active }: { active: boolean }) {
                 </h2>
                 <MemoryRows entries={group.entries} selected={openId} agentLabel={agentLabel} onOpen={(entry) => setOpenId(entry.id)} />
               </section>
-            ))}
+            ))}</div>}
             {others.length > 0 && <MemoryRows entries={others} selected={openId} agentLabel={agentLabel} onOpen={(entry) => setOpenId(entry.id)} />}
             {!list.loading && shown.length === 0 && events.length > 0 && !searching && (
-              <div className="ob-empty" role="status">
-                <h2 className="ob-empty-title">{t("memory.empty.title")}</h2>
-                <p className="ob-empty-body">{t("memory.empty.body")}</p>
-              </div>
+              <EmptyState activity="read" icon={<Brain />} title={t("memory.empty.title")} body={t("memory.empty.body")} />
             )}
             {events.length > 0 && (
               <section className="ob-group" aria-label={t("memory.event.group")}>
@@ -356,7 +354,7 @@ function PatternsTab({ active }: { active: boolean }) {
     <>
       <PageScroll>
         {empty ? (
-          <EmptyState icon={<Sparkles />} title={t("memory.patterns.empty.title")} body={t("memory.patterns.empty.body")} actions={<GoAgentsButton />} />
+          <EmptyState activity="read" icon={<Sparkles />} title={t("memory.patterns.empty.title")} body={t("memory.patterns.empty.body")} actions={<GoAgentsButton />} />
         ) : (
           <>
             <div className="ob-page-toolbar">

@@ -20,6 +20,12 @@ describe("probeCliLogin", () => {
     expect(probeCliLogin("antigravity", { env: { GEMINI_HOME: "/alt" }, home: "/h", exists: files("/alt/antigravity-acp/antigravity-oauth-token") }).state).toBe("signed-in");
   });
 
+  it("a credencial do Claude com a sessão caída conta como deslogada", () => {
+    const deps = { env: {}, home: "/h", platform: "win32" as const, exists: files(".claude/.credentials.json") };
+    expect(probeCliLogin("claude", { ...deps, sessionEnded: () => true }).state).toBe("signed-out");
+    expect(probeCliLogin("claude", { ...deps, sessionEnded: () => false }).state).toBe("signed-in");
+  });
+
   it("only opens known login hosts", () => {
     expect(isAllowedLoginUrl("https://claude.ai/oauth/authorize?code=true")).toBe(true);
     expect(isAllowedLoginUrl("https://auth.openai.com/oauth/authorize")).toBe(true);

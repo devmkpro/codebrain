@@ -1,4 +1,5 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+import { hasMod, shortcutLabel } from "@/lib/platform";
 import { GitBranchPicker } from "./GitBranchPicker";
 import React from "react";
 import {
@@ -49,6 +50,8 @@ import { useCliLogin } from "../cli-login/use-cli-login";
 import { useCustomAcpAgents, useKiroModelCatalog } from "../agents/use-custom-acp";
 import { LoginDialog } from "../cli-login/LoginDialog";
 import { AgentAvatar } from "../ui/ob/AgentAvatar";
+import { AgentLevelTag, isBigReward, TurnRewardDetail, useRewardText } from "../agents/AgentLevel";
+import { progressKey, skipInterruptedTurn, useAgentProgressStore } from "../../stores/agent-progress-store";
 import { AgentHeatTagFor, HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
 import type { AvatarMood } from "../ui/ob/agent-avatar";
 import { modelShortName, paneDisplayName, pathBasename, roleLabel } from "../panes/pane-identity";
@@ -56,13 +59,13 @@ import { navigateToPane, openPaneRoute } from "../shell/shell-navigation";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
 import { VoiceSettings } from "./VoiceSettings";
 import { useAgentsUi } from "../agents/use-agents";
+import { ConversationPicker } from "../agents/Conversations";
 import { openAgent, saveQuickAgent } from "../agents/agent-launch";
 import { useAgentsStore } from "../../stores/agents-store";
 import type { Agent } from "../../types/agents";
 import {
   agentStatus,
   agentStatusLabel,
-  cachedTopicPreview,
   cancelQueuedMessage,
   chatBridge,
   chatDrafts,
@@ -77,7 +80,8 @@ import {
 import { useChatViewStore } from "./chat-view-store";
 import { MarkdownText } from "./MarkdownText";
 import { AgentSteps } from "./AgentSteps";
-import { AgentActivityIndicator } from "./AgentActivity";
+import { AgentActivityIndicator, AgentMoment, useTurnFinished } from "./AgentActivity";
+import type { AvatarActivity } from "../ui/ob/AvatarActivity";
 import { ChatSearch } from "./ChatSearch";
 import { useComposerPicker, pickerQuery, type PickerAgent } from "./ComposerPicker";
 import { MessageActions, MessageToolsContext, PinnedMark, type MessageTools } from "./MessageActions";
@@ -91,8 +95,10 @@ import { ActionMenu } from "../ui/ob/ActionMenu";
 import { AgentMessageMarker, type AgentLookup } from "./AgentMessageMarker";
 import { timelineRows } from "./timeline-rows";
 import { AgentBrowserPanel } from "./AgentBrowserPanel";
+import { ChatSidekick, useWidePanel } from "./ChatSidekick";
 import "./styles/ob-chat.css";
 import "./chat.css";
+import "./styles/chat-modern.css";
 
 /* Conversa com um agente, no desenho do ConversationView do OpenBot:
    cabeçalho com a aba do agente e o seletor de modelo, timeline, cartões de
@@ -177,40 +183,6 @@ export function openWorkspacePanel(paneId: string, panel: "files") {
 
 // ── Cabeçalho ────────────────────────────────────────────────────────────────
 
-function TopicPicker({ agent, paneId, disabled, onSelect }: { agent: Agent; paneId: string; disabled: boolean; onSelect: (id: string) => void }) {
-  const t = useT();
-  const locale = getLocale();
-  const date = React.useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }), [locale]);
-  const states = useChatStatesStore((store) => store.states);
-  const topics = agent.conversations ?? [];
-  const choices = topics.map((topic, index) => {
-    const id = topic.paneId;
-    const status = agentStatus(null, states[id]);
-    const activity = status === "idle" || status === "exited" ? "" : agentStatusLabel(status);
-    const draft = id !== paneId && chatDrafts.get(id)?.trim() ? t("chat.header.topicDraft") : "";
-    const project = pathBasename(topic.workspacePath);
-    const number = t("chat.header.topicNumber", { number: topics.length - index });
-    const createdAt = new Date(topic.createdAt);
-    const timestamp = Number.isFinite(createdAt.getTime()) ? date.format(createdAt) : "";
-    const label = [draft, activity, cachedTopicPreview(id), number, project, timestamp].filter(Boolean).join(" · ");
-    return { id, label };
-  });
-  const current = choices.find((choice) => choice.id === paneId);
-  return (
-    <select
-      className="ui-input agent-topic-picker no-drag"
-      aria-label={t("chat.header.topics")}
-      title={current?.label ?? t("chat.header.topics")}
-      value={current?.id ?? ""}
-      disabled={disabled}
-      onChange={(event) => onSelect(event.currentTarget.value)}
-    >
-      {!current && <option value="" disabled>{t("chat.header.topics")}</option>}
-      {choices.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-    </select>
-  );
-}
-
 function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: ChatPane; status: AgentStatusKind; sshPanes: ChatPane[]; chatId: string; onJump: (id: string) => void }) {
   const t = useT();
   const sidePanel = useChatViewStore((state) => state.sidePanel);
@@ -260,14 +232,10 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
               <h1 className="conversation-title-heading conversation-agent-heading" dir="auto">
                 <span className="conversation-agent-name">{name}</span>
               </h1>
+              <AgentLevelTag key={pane.id} paneId={pane.id} progressKey={savedAgent?.id ?? pane.id} />
             </button>
           </div>
-          {savedAgent && (savedAgent.conversations?.length ?? 0) > 1 && <TopicPicker
-            agent={savedAgent}
-            paneId={pane.id}
-            disabled={openingTopic || pane.opening === true}
-            onSelect={(paneId) => void openTopic(savedAgent, { paneId, showWhileOpening: true })}
-          />}
+          {savedAgent && <ConversationPicker agent={savedAgent} paneId={pane.id} disabled={openingTopic || pane.opening === true} />}
           <button type="button" className={`${ICON_BUTTON} agent-threads-new no-drag`} aria-label={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgent")} title={t(savedAgent ? "chat.header.newTopic" : "chat.header.newAgentHint")} disabled={openingTopic || pane.opening} onClick={() => savedAgent ? void openTopic(savedAgent, { newTopic: true }) : openNewAgent()}>
             {openingTopic || pane.opening ? <LoaderCircle className="animate-spin" aria-hidden /> : <Plus aria-hidden />}
           </button>
@@ -433,6 +401,35 @@ function ThinkingBlock({ text }: { text: string }) {
   );
 }
 
+const LONG_LINES = 10;
+const LONG_CHARS = 1_200;
+
+/** Saída de terminal colada: muitas linhas seguidas, sem marcação de texto. */
+function isPastedOutput(text: string): boolean {
+  const lines = text.trim().split("\n");
+  return lines.length >= LONG_LINES && !/^\s*(```|~~~|#{1,6} |[-*+] |\d+[.)] |>|\|)/m.test(text) && lines.filter((line) => !line.trim()).length <= lines.length / 8;
+}
+
+/** Mensagem do usuário. Texto longo começa recolhido, com um clique para ver tudo. */
+function UserText({ text }: { text: string }) {
+  const t = useT();
+  const [open, setOpen] = React.useState(false);
+  const long = text.length > LONG_CHARS || text.trim().split("\n").length > LONG_LINES;
+  return (
+    <>
+      <div className="cb-user-text" data-collapsed={long && !open ? "" : undefined}>
+        {isPastedOutput(text) ? <pre className="cb-pasted-output">{text.trim()}</pre> : <MarkdownText text={text} />}
+      </div>
+      {long && (
+        <button type="button" className="cb-user-text-toggle" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          {t(open ? "chat.message.showLess" : "chat.message.showAll")}
+          <ChevronRight aria-hidden />
+        </button>
+      )}
+    </>
+  );
+}
+
 /** Só redesenha quando a mensagem muda: as iguais mantêm o mesmo objeto (reconcileMessages). */
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   message,
@@ -456,6 +453,8 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   const user = message.role === "user";
   const peer = message.role === "peer";
   const time = shortTime(message.createdAt);
+  // Só o que acabou de chegar entra animado; abrir a conversa não anima o histórico.
+  const [fresh] = React.useState(() => (user || message.streaming === true) && Date.now() - message.createdAt < 4_000);
   const variant = user ? "secondary" : "muted";
   const [directing, setDirecting] = React.useState(false);
   const tools = React.useContext(MessageToolsContext);
@@ -491,7 +490,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       <div className="ui-bubble-content" data-slot="bubble-content">
         {message.quote && <ReplyContext quote={message.quote} authorName={authorName} onOpen={tools?.openQuoted?.(message)} />}
         {message.text && <div className="message-content-resize" data-chat-search-message="">
-          <MarkdownText text={message.text} />
+          {user ? <UserText text={message.text} /> : <MarkdownText text={message.text} />}
         </div>}
         {message.attachments && message.attachments.length > 0 && (
           <MessageAttachments paneId={message.paneId} attachments={message.attachments} />
@@ -502,7 +501,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
 
   return (
     <div
-      className={`ui-message message-entry ${user ? "message-entry-user" : "message-entry-agent"}${peer ? " message-entry-with-author" : ""}`}
+      className={`ui-message message-entry ${user ? "message-entry-user" : "message-entry-agent"}${peer ? " message-entry-with-author" : ""}${fresh ? " message-entry-animated" : ""}`}
       data-slot="message"
       data-align={user ? "end" : "start"}
       data-message-id={message.id}
@@ -626,9 +625,12 @@ function ConversationTimeline({
     ? state.capabilities?.steer ? "steer" : state.capabilities?.sendQueuedNow ? "interrupt" : undefined
     : undefined;
   const cards = Boolean(state?.login || state?.cliPrompt);
+  // Conversa ainda vazia: a apresentação do agente fica no topo, sem cortar.
+  const talking = React.useRef(false);
+  talking.current = cards || state?.status === "working" || messages.some((message) => message.role !== "system");
   const toLatest = React.useCallback(() => {
     const element = scroller.current;
-    if (element && follow.current) element.scrollTop = element.scrollHeight;
+    if (element && talking.current && follow.current) element.scrollTop = element.scrollHeight;
   }, [scroller]);
   // O texto que chega, as cores do código e as imagens mudam a altura sem mudar a quantidade de mensagens.
   React.useLayoutEffect(toLatest, [messages, queued.length, cards, state?.status, toLatest]);
@@ -683,6 +685,13 @@ function ConversationTimeline({
     .map((item) => ({ id: item.id, paneId: item.paneId, role: "user", text: item.text, createdAt: item.createdAt, source: "mailbox", status: "queued" }));
   // Com o turno andando, os passos ao vivo ficam no indicador do fim da conversa.
   const working = state?.status === "working" && !state.login && !state.cliPrompt && !state.approvals?.length && !state.protocolFailure;
+  const attention = Boolean(state?.login || state?.cliPrompt || state?.approvals?.length);
+  const finished = useTurnFinished(pane.id, working, state?.status === "idle");
+  const reward = useAgentProgressStore((store) => store.rewards[pane.id]);
+  const rewardText = useRewardText(reward);
+  const actor = (activity: AvatarActivity) => (
+    <HeatedAgentAvatar paneId={pane.id} agentId={agentForPane(pane)?.id} seed={avatarFor(pane).seed} color={avatarFor(pane).color} size={60} motion="always" activity={activity} />
+  );
   const liveSteps = working ? messages.flatMap((message) => (message.streaming ? message.steps ?? [] : [])) : [];
   const settled = liveSteps.length
     ? messages.flatMap((message) => (message.streaming && message.steps ? (message.text.trim() ? [{ ...message, steps: undefined }] : []) : [message]))
@@ -778,10 +787,20 @@ function ConversationTimeline({
             <AgentActivityIndicator
               key={turnStart}
               name={nameFor(pane.id)}
-              avatar={<HeatedAgentAvatar paneId={pane.id} agentId={agentForPane(pane)?.id} seed={avatarFor(pane).seed} color={avatarFor(pane).color} size={32} motion="always" mood="working" />}
+              avatar={actor}
               steps={liveSteps}
               since={turnStart}
             />
+          </div>
+        )}
+        {finished && isBigReward(reward) && (
+          <div className="virtual-chat-row virtual-chat-row-activity">
+            <AgentMoment avatar={actor("done")} text={rewardText} tone="done" state={finished}><TurnRewardDetail progressKey={progressKey(pane.id)} /></AgentMoment>
+          </div>
+        )}
+        {attention && (
+          <div className="virtual-chat-row virtual-chat-row-activity">
+            <AgentMoment avatar={actor("wait")} text={t("chat.activity.needsYou", { name: nameFor(pane.id) })} tone="wait" />
           </div>
         )}
         {state?.login && (
@@ -1329,7 +1348,7 @@ function ConversationComposer({
                 if (status === "idle") void toggleDictation(true);
               }}><AudioLines aria-hidden /></button>}
             {canStop && !hasContent ? (
-              <button type="button" className="ui-button ui-button-variant-ghost voice-button voice-button-active" aria-label={t("composer.send.stop")} title={t("composer.send.stop")} onClick={() => interruptAgent(pane.id)}>
+              <button type="button" className="ui-button ui-button-variant-ghost voice-button voice-button-active" aria-label={t("composer.send.stop")} title={t("composer.send.stop")} onClick={() => { skipInterruptedTurn(pane.id); interruptAgent(pane.id); }}>
                 <Square aria-hidden />
               </button>
             ) : (
@@ -1374,7 +1393,7 @@ function AgentShelf({ panes, activeId }: { panes: ChatPane[]; activeId: string }
         </li>
       ))}
       <li className="agent-dock-shelf-item">
-        <button type="button" className="ui-button ui-button-variant-ghost agent-dock-shelf-more" aria-label={t("chat.header.newAgent")} title={t("chat.header.newAgentHint")} onClick={() => openNewAgent()}>
+        <button type="button" className="ui-button ui-button-variant-ghost agent-dock-shelf-more" aria-label={t("chat.header.newAgent")} title={t("chat.header.newAgentHint", { shortcut: shortcutLabel("Ctrl", "T") })} onClick={() => openNewAgent()}>
           <Plus aria-hidden />
         </button>
       </li>
@@ -1472,6 +1491,7 @@ function AgentInfoPanel({ pane, state, status }: { pane: ChatPane; state?: ChatA
           <div>
             <strong title={name}>{name}</strong>
             {subtitle && <span>{subtitle}</span>}
+            <AgentLevelTag progressKey={agentForPane(pane)?.id ?? pane.id} />
             <AgentHeatTagFor paneId={pane.id} agentId={agentForPane(pane)?.id} />
           </div>
         </div>
@@ -1515,6 +1535,11 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
   const sidePanel = useChatViewStore((store) => store.sidePanel);
   const setSidePanel = useChatViewStore((store) => store.setSidePanel);
   const registered = usePaneAgent(pane);
+  const panel = React.useRef<HTMLElement>(null);
+  const wide = useWidePanel(panel);
+  const roomy = wide && !sidePanel && !pane.opening;
+  const sidekickHidden = useShellStore((store) => store.sidekickHidden);
+  const setSidekickOpen = (open: boolean) => useShellStore.getState().setSidekickHidden(!open);
   const [draft, setDraftText] = React.useState(() => chatDrafts.get(pane.id) ?? "");
   const draftRef = React.useRef(draft);
   const setDraft = React.useCallback(
@@ -1558,7 +1583,8 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
     setAttachmentDraft({ paneId: pane.id, files: [], failed: false });
     setDraggingFiles(false);
   }, [pane.id]);
-  const originalTopic = registered?.conversations?.at(-1);
+  // A primeira conversa guarda as mensagens fixadas no id do agente, mesmo depois de apagada.
+  const originalTopic = registered && [...(registered.conversations ?? []), ...(registered.removedConversations ?? [])].sort((a, b) => b.createdAt - a.createdAt).at(-1);
   const chatId = registered && (!originalTopic || originalTopic.paneId === pane.id) ? registered.id : pane.id;
   const pins = usePins(chatId);
   const togglePin = usePinsStore((store) => store.toggle);
@@ -1581,7 +1607,7 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
   }), [chatId, messages, pins, togglePin]);
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "f") return;
+      if (event.defaultPrevented || event.altKey || event.shiftKey || !hasMod(event) || event.key.toLowerCase() !== "f") return;
       if ((event.target as Element | null)?.closest?.(".xterm, [role='dialog'], .cm-editor, .monaco-editor")) return;
       event.preventDefault();
       setSearch((count) => count + 1);
@@ -1660,6 +1686,8 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
 
   return (
     <main
+      ref={panel}
+      data-sidekick={roomy && !sidekickHidden ? "" : undefined}
       className={`conversation-panel${sidePanel && sidePanel !== "ssh" ? " side-panel-docked" : sidePanel ? " side-panel-docked cb-workspace-docked" : ""}`}
       data-side-panel={sidePanel ?? undefined}
       data-dragging-files={draggingFiles ? "" : undefined}
@@ -1724,6 +1752,7 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
           </>
         }
       />
+      {roomy && <ChatSidekick pane={pane} state={state} panes={panes} messages={history.messages} open={!sidekickHidden} onOpen={setSidekickOpen} />}
       {sidePanel === "launcher" && <SidePanelLauncher pane={pane} panes={panes} sshPanes={sshPanes} />}
       {sidePanel === "agent" &&
         (registered ? (

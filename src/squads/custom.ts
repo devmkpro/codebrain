@@ -1,3 +1,4 @@
+import { nanoid } from "nanoid";
 import type { Squad } from "../stores/squads-store";
 import type { TextApi } from "./i18n";
 import { squadAvatarSeed } from "./views";
@@ -22,6 +23,7 @@ export interface CustomSquadAgent {
   tier: SquadModelTier;
   lead: boolean;
   avatarSeed: string;
+  avatarColor?: SquadAgentView["avatarColor"];
   skills: string[];
   folders: SquadFolderAccess;
   talksTo: string[];
@@ -42,6 +44,56 @@ export interface CustomSquadDraft {
 }
 
 const FALLBACK_FACE: SquadAvatarFace = { silhouette: "cercle", expression: "neutre", color: "brand" };
+
+/** Agente em branco, com os campos que já se sabe. */
+export function blankMember(id: string, base: Partial<SquadAgentView> = {}): SquadAgentView {
+  return {
+    id,
+    runtimeRole: "worker",
+    tier: "build",
+    lead: false,
+    avatar: FALLBACK_FACE,
+    skills: [],
+    folders: { mode: "workspace" },
+    talksTo: [],
+    name: "",
+    title: "",
+    description: "",
+    instructions: "",
+    avatarSeed: `squad-member:${id}`,
+    ...base,
+  };
+}
+
+/** Ponto de partida de "Criar squad": um líder pronto para dar nome. */
+export function blankSquad(text: TextApi): SquadView {
+  const id = `custom-${nanoid(10)}`;
+  return {
+    id, category: "build", name: "", tagline: "", description: "", custom: true, draft: true,
+    agents: [blankMember("lead", {
+      lead: true, runtimeRole: "orchestrator", tier: "plan", avatarSeed: `codebrain-squad:${id}:lead`,
+      name: text.t("squads.studio.leadName"), title: text.t("squads.studio.leadRole"), instructions: text.t("squads.studio.leadInstructions"),
+    })],
+  };
+}
+
+/** Time da tela → registro do squads.json. Sem id, vira uma cópia nova. */
+export function viewToRecord(squad: SquadView, models: Record<string, SquadModelOverride>, id = `custom-${nanoid(10)}`): CustomSquadRecord {
+  return {
+    id,
+    name: squad.name,
+    description: squad.custom && squad.description === squad.tagline && squad.draft ? "" : squad.description,
+    format: CUSTOM_FORMAT,
+    orchestrator: {},
+    agents: [],
+    createdAt: Date.now(),
+    members: squad.agents.map((agent) => ({
+      id: agent.id, name: agent.name.trim(), title: agent.title.trim(), instructions: agent.instructions, runtimeRole: agent.runtimeRole, tier: agent.tier,
+      lead: Boolean(agent.lead), avatarSeed: agent.avatarSeed, avatarColor: agent.avatarColor ?? null, skills: agent.skills, folders: agent.folders, talksTo: agent.talksTo,
+      ...(models[agent.id] ? { model: models[agent.id] } : {}),
+    })),
+  };
+}
 
 export function isCustomRecord(squad: unknown): squad is CustomSquadRecord {
   return Boolean(squad && typeof squad === "object" && (squad as CustomSquadRecord).format === CUSTOM_FORMAT && Array.isArray((squad as CustomSquadRecord).members));
@@ -118,6 +170,7 @@ export function draftToView(draft: CustomSquadDraft, text: TextApi): SquadView {
         description: member.title,
         instructions: member.instructions,
         avatarSeed: member.avatarSeed,
+        avatarColor: member.avatarColor ?? null,
         preferredModel: member.model,
       }),
     ),

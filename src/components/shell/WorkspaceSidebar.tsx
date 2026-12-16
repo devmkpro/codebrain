@@ -1,10 +1,11 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
+import { shortcutLabel } from "@/lib/platform";
 import React from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, ChevronDown, Clock3, Folder, FolderOpen, FolderPlus, MessageCircleQuestionMark, PanelLeft, Plus, Search, Trash2, Unlink, X } from "lucide-react";
 import type { ChatAgentState } from "../../types/chat";
 import { CODEBRAIN_PANE_DRAG_TYPE } from "../../lib/pane-drag";
-import { useRouter } from "../../lib/router";
+import { navigate, useRouter } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
 import { usePaletteStore } from "../../stores/palette-store";
 import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
@@ -15,12 +16,14 @@ import { useTeamsStore } from "../../stores/teams-store";
 import { useAgentsStore } from "../../stores/agents-store";
 import { useSidebarAgentPreferences } from "../../stores/sidebar-agent-preferences";
 import type { TeamLayout, TeamSection } from "../../types/teams";
-import { agentStatus, agentStatusLabel, prefetchChatHistory, shortTime, useChatStates, type AgentStatusKind } from "../chat/chat-data";
+import { agentStatus, agentStatusLabel, onePanePerAgent, prefetchChatHistory, shortTime, useChatStates, type AgentStatusKind } from "../chat/chat-data";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { agentForPane, agentName, avatarFor, moodFor } from "../chat/ChatView";
 import { AgentHeatTagFor, HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
 import { openAgent, type OpenAgentResult } from "../agents/agent-launch";
 import { ProjectPicker } from "../projects";
+import { TeamHud } from "../agents/Missions";
+import { ConversationList, conversationsOf } from "../agents/Conversations";
 import { useAgents, useAgentsUi } from "../agents/use-agents";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
 import { canMoveTeam, ProjectSectionMenu, TeamContextMenu } from "./TeamContextMenu";
@@ -33,6 +36,7 @@ import { ConfirmDialog } from "../ui/ob/ConfirmDialog";
 import { ensureWorkspaceUnlinked } from "../../lib/workspace-unlink";
 import type { PaneActivity } from "./pane-status";
 import { navigateToPane } from "./shell-navigation";
+import { closeExclusivePanels } from "./use-shell-panels";
 import "./openbot-sidebar.css";
 import "./openbot-sidebar-tabs.css";
 
@@ -125,9 +129,9 @@ function SidebarSearch({ compact }: { compact: boolean }) {
       >
         <Search aria-hidden />
         <span className="sidebar-search-placeholder">{t("sidebar.search.placeholder")}</span>
-        <kbd className="cb-sidebar-kbd">{t("sidebar.search.shortcut")}</kbd>
+        <kbd className="cb-sidebar-kbd">{shortcutLabel("Ctrl", "K")}</kbd>
       </button>
-      <button type="button" className={`${ICON_BUTTON} sidebar-new-button`} aria-label={t("sidebar.new.agent")} title={t("sidebar.new.agentHint")} onClick={() => openNewAgent()}>
+      <button type="button" className={`${ICON_BUTTON} sidebar-new-button`} aria-label={t("sidebar.new.agent")} title={t("sidebar.new.agentHint", { shortcut: shortcutLabel("Ctrl", "T") })} onClick={() => openNewAgent()}>
         <Plus aria-hidden />
       </button>
       <button
@@ -196,7 +200,9 @@ function SidebarAgentRow({
   onContext,
   onContextKey,
   unread = false,
+  threads,
 }: {
+  threads?: ThreadsToggle;
   pane: PaneLike;
   state?: ChatAgentState;
   active: boolean;
@@ -225,6 +231,7 @@ function SidebarAgentRow({
       data-chat-id={pane.id}
       data-unread={unread || undefined}
       data-depth={depth}
+      data-threads={threads ? "" : undefined}
       data-urgent={urgent}
       data-status={kind}
       draggable
@@ -270,20 +277,32 @@ function SidebarAgentRow({
           <X aria-hidden />
         </button>
       </span>
+      {threads && <ThreadsButton name={name} threads={threads} />}
     </div>
   );
 }
 
+interface ThreadsToggle { count: number; open: boolean; waiting: boolean; toggle: () => void }
+
+function ThreadsButton({ name, threads }: { name: string; threads: ThreadsToggle }) {
+  const t = useT();
+  const label = t(threads.open ? "agents.conversations.hide" : "agents.conversations.show", { name, count: threads.count });
+  return (
+    <button type="button" data-pane-action className="cb-threads-toggle" aria-expanded={threads.open} aria-label={label} title={label} data-waiting={(threads.waiting && !threads.open) || undefined} onClick={threads.toggle}>
+      {threads.count}<ChevronDown aria-hidden />
+    </button>
+  );
+}
 
 /** Agente salvo sem sessão aberta: clicar abre o CLI dele com as regras dele. */
-function OfflineAgentRow({ agent, onContext, onContextKey, unread = false }: { agent: Agent; onContext?: (event: React.MouseEvent<HTMLDivElement>) => void; onContextKey?: (event: React.KeyboardEvent<HTMLDivElement>) => void; unread?: boolean }) {
+function OfflineAgentRow({ agent, onContext, onContextKey, unread = false, threads }: { agent: Agent; threads?: ThreadsToggle; onContext?: (event: React.MouseEvent<HTMLDivElement>) => void; onContextKey?: (event: React.KeyboardEvent<HTMLDivElement>) => void; unread?: boolean }) {
   const t = useT();
   const opening = useChatViewStore((state) => state.openingAgent?.agentId === agent.id);
   const [error, setError] = React.useState<string | null>(null);
   const stateLabel = t("sidebar.row.offline");
   const preview = error ?? (agent.title || agent.description || stateLabel);
   return (
-    <div className="sidebar-agent-item" data-unread={unread || undefined} data-status="offline" data-agent-id={agent.id} onContextMenu={onContext} onKeyDown={onContextKey}>
+    <div className="sidebar-agent-item" data-unread={unread || undefined} data-status="offline" data-threads={threads ? "" : undefined} data-agent-id={agent.id} onContextMenu={onContext} onKeyDown={onContextKey}>
       <button
         type="button"
         className={`ui-button ui-button-variant-ghost ui-button-size-default agent-row${opening ? " agent-row-active" : ""}`}
@@ -314,6 +333,7 @@ function OfflineAgentRow({ agent, onContext, onContextKey, unread = false }: { a
           <span className="agent-row-preview" dir="auto" data-empty="">{preview}</span>
         </span>
       </button>
+      {threads && <ThreadsButton name={agent.name} threads={threads} />}
     </div>
   );
 }
@@ -581,13 +601,14 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
   const expandedHelpers = useSidebarAgentPreferences(state => state.expandedHelpers);
   const toggleHelpers = useSidebarAgentPreferences(state => state.toggleHelpers);
   const isHelper = (pane: PaneLike) => !pane.agentId && !findAgent(pane) && (Boolean(pane.parentPaneId) || pane.role === "helper");
-  const allAgentPanes = React.useMemo(() => allPanes.filter((pane) => !pane.ssh), [allPanes]);
-  const panes = allAgentPanes.filter((pane) => { const agent = findAgent(pane); return !agent || (!hidden.includes(agent.id) && !pinned.includes(agent.id)); });
-  const pinnedAgents = agents.filter((agent) => pinned.includes(agent.id) && !hidden.includes(agent.id));
-  const pinnedPanes = allAgentPanes.filter((pane) => { const agent = findAgent(pane); return agent && pinnedAgents.some((item) => item.id === agent.id); });
   const selectedPaneId = usePanesStore((state: any) => state.activePaneId) as string | null;
   const openingPaneId = useChatViewStore((state) => state.openingAgent?.paneId);
   const activePaneId = openingPaneId ?? selectedPaneId;
+  const allAgentPanes = React.useMemo(() => onePanePerAgent(allPanes.filter((pane) => !pane.ssh), (pane) => inbox.owners.get(pane.id), states, activePaneId), [allPanes, inbox.owners, states, activePaneId]);
+  const [threadsOpen, setThreadsOpen] = React.useState<Record<string, boolean>>({});
+  const panes = allAgentPanes.filter((pane) => { const agent = findAgent(pane); return !agent || (!hidden.includes(agent.id) && !pinned.includes(agent.id)); });
+  const pinnedAgents = agents.filter((agent) => pinned.includes(agent.id) && !hidden.includes(agent.id));
+  const pinnedPanes = allAgentPanes.filter((pane) => { const agent = findAgent(pane); return agent && pinnedAgents.some((item) => item.id === agent.id); });
   const tabs = useNavStore((state: any) => state.tabs) as Array<{ workspacePath: string }>;
   const activeTabIndex = useNavStore((state: any) => state.activeTabIndex) as number;
   const onHome = useNavStore((state: any) => state.onHome) as boolean;
@@ -652,7 +673,7 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
   if (!unreadOnly && panes.length === 0 && offline.length === 0 && !activeWorkspace && !layout?.sections.length && !hiddenAgents.length && !pinnedAgents.length) {
     return (
       <div className="sidebar-first-agent-state">
-        <NewAgentRow detail={t("sidebar.empty.noAgents")} />
+        <NewAgentRow detail={t("sidebar.empty.noAgents", { shortcut: shortcutLabel("Ctrl", "T") })} />
       </div>
     );
   }
@@ -682,9 +703,31 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
       },
     };
   };
-  const renderRow = (pane: PaneLike, depth = 0) => <SidebarAgentRow key={pane.id} pane={pane} state={states[pane.id]} depth={depth} active={pane.id === activePaneId} dragging={draggingPaneId === pane.id} onDragStart={(event) => startPaneDrag(event, pane)} onDragEnd={() => setDraggingPaneId(null)} onClose={() => closePane(pane.id)} unread={inbox.paneIds.has(pane.id)} {...handlers(findAgent(pane), pane)} />;
+  /** Lista de conversas do agente: aberta sozinha no agente da tela, e onde a pessoa abrir. */
+  const threadsFor = (agent: Agent | undefined, active: boolean): { toggle?: ThreadsToggle; list: React.ReactNode } => {
+    if (!agent) return { list: null };
+    const items = conversationsOf(agent, allPanes);
+    if (items.length < 2) return { list: null };
+    const open = threadsOpen[agent.id] ?? active;
+    const waiting = items.some((item) => { const kind = agentStatus(null, states[item.paneId]); return kind === "waiting" || kind === "login"; });
+    return {
+      toggle: { count: items.length, open, waiting, toggle: () => setThreadsOpen((state) => ({ ...state, [agent.id]: !open })) },
+      list: open ? <ConversationList agent={agent} activePaneId={activePaneId} /> : null,
+    };
+  };
+  const paneRow = (pane: PaneLike, depth: number, active: boolean, threads?: ThreadsToggle) => <SidebarAgentRow threads={threads} pane={pane} state={states[pane.id]} depth={depth} active={active} dragging={draggingPaneId === pane.id} onDragStart={(event) => startPaneDrag(event, pane)} onDragEnd={() => setDraggingPaneId(null)} onClose={() => closePane(pane.id)} unread={unread.includes(findAgent(pane)?.id ?? "pane:" + pane.id)} {...handlers(findAgent(pane), pane)} />;
+  const renderRow = (pane: PaneLike, depth = 0) => {
+    const agent = findAgent(pane);
+    const active = pane.id === activePaneId;
+    const { toggle, list } = threadsFor(agent, active);
+    return <React.Fragment key={agent?.id ?? pane.id}>{paneRow(pane, depth, active, toggle)}{list}</React.Fragment>;
+  };
+  const offlineRow = (agent: Agent, isUnread: boolean) => {
+    const { toggle, list } = threadsFor(agent, false);
+    return <React.Fragment key={agent.id}><OfflineAgentRow agent={agent} unread={isUnread} threads={toggle} {...handlers(agent)} />{list}</React.Fragment>;
+  };
   const renderMembers = (members: PaneLike[], saved: Agent[]) => stableAgentRows(members, saved, layout, agents).map(row =>
-    row.pane ? renderRow(row.pane, row.depth) : <OfflineAgentRow key={row.agent.id} agent={row.agent} unread={unread.includes(row.agent.id)} {...handlers(row.agent)} />
+    row.pane ? renderRow(row.pane, row.depth) : offlineRow(row.agent, unread.includes(row.agent.id))
   );
   const renderHelpers = (id: string, members: PaneLike[]) => members.length > 0 && (
     <SidebarAgentSection id={"helpers-" + id} name={t("sidebar.helpers")} count={members.length}
@@ -727,7 +770,7 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
       {unreadOnly ? <>
         {inbox.ids.length ? <button type="button" className="ui-button ui-button-variant-ghost cb-sidebar-mark-read" onClick={() => useSidebarAgentPreferences.getState().clearUnread(inbox.ids)}>{t("sidebar.unread.clear")}</button> : <p className="cb-sidebar-inbox-empty">{t("sidebar.unread.empty")}</p>}
         {inbox.panes.map(pane => renderRow(pane))}
-        {inbox.offline.map(agent => <OfflineAgentRow key={agent.id} agent={agent} unread {...handlers(agent)} />)}
+        {inbox.offline.map(agent => offlineRow(agent, true))}
       </> : <>
       {pinnedAgents.length > 0 && <SidebarAgentSection id="pinned" name={t("sidebar.menu.pinned")} count={pinnedAgents.length} waiting={0} collapsed={Boolean(collapsed.pinned)} onToggle={() => setCollapsed((state) => ({ ...state, pinned: !state.pinned }))}>
         {renderMembers(pinnedPanes, pinnedAgents.filter(agent => !pinnedPanes.some(pane => findAgent(pane)?.id === agent.id)))}
@@ -994,6 +1037,7 @@ export function WorkspaceSidebar({ appVersion: _appVersion, compact = false }: {
       <nav className="agent-list" aria-label={tab === "all" ? t("sidebar.nav.agents") : tab === "unread" ? t("sidebar.tabs.unread") : t("sidebar.nav.projects")} id="sidebar-tab-panel" role="tabpanel" aria-labelledby={`sidebar-tab-${tab}`}>
         <div className="agent-list-content">{tab === "projects" ? <SidebarProjects /> : <SidebarAgents states={states} inbox={inbox} unreadOnly={tab === "unread"} />}</div>
       </nav>
+      <TeamHud compact={compact} onOpen={() => { closeExclusivePanels(); useAgentsUi.getState().closeNewAgent(); useNavStore.getState().goHome(); navigate("/progresso"); }} />
       <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm cb-sidebar-trash" aria-label={t("agents.trash.title")} title={t("agents.trash.title")} aria-haspopup="dialog" onClick={() => useAgentsUi.getState().setTrashOpen(true)}>
         <Trash2 aria-hidden />
         {!compact && <span>{t("agents.trash.title")}</span>}

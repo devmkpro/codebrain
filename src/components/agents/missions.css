@@ -1,0 +1,94 @@
+/* Placar do time, patentes e missões. Só transform e opacity animam. */
+:root {
+  --cb-tier: #8b8f98;
+  --cb-tier-ink: #14161a;
+}
+[data-tier="starter"] { --cb-tier: #9aa1ad; --cb-tier-ink: #14161a; }
+[data-tier="bronze"] { --cb-tier: #d08a55; --cb-tier-ink: #241204; }
+[data-tier="silver"] { --cb-tier: #c9d3e0; --cb-tier-ink: #131a24; }
+[data-tier="gold"] { --cb-tier: #f0bd3e; --cb-tier-ink: #2a1c00; }
+[data-tier="diamond"] { --cb-tier: #6fd6ee; --cb-tier-ink: #04222b; }
+[data-tier="legend"] { --cb-tier: #ff7d6b; --cb-tier-ink: #2d0703; }
+
+/* Escudo da patente: o mesmo desenho em todo lugar. */
+.cb-rank {
+  display: grid;
+  width: var(--cb-rank-size, 40px);
+  height: calc(var(--cb-rank-size, 40px) * 1.1);
+  flex: none;
+  place-items: center;
+  clip-path: polygon(50% 0, 100% 18%, 100% 66%, 50% 100%, 0 66%, 0 18%);
+  background: linear-gradient(90deg, var(--cb-tier) 50%, color-mix(in srgb, var(--cb-tier) 82%, #000) 50%);
+  color: var(--cb-tier-ink);
+  font-size: calc(var(--cb-rank-size, calc(40px * var(--cb-f))) * 0.44);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.cb-rank > span { margin-top: -8%; animation: cb-rank-in 420ms cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+@keyframes cb-rank-in { from { opacity: 0; transform: scale(0.4); } }
+
+.cb-level-tag[data-tier] {
+  background: color-mix(in srgb, var(--cb-tier) 88%, transparent);
+  color: var(--cb-tier-ink);
+}
+
+/* ── Placar ──────────────────────────────────────────────────────────── */
+.cb-team-hud {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(12px * var(--cb-d));
+  margin: 6px 10px 2px;
+  border: 1px solid var(--openbot-border-strong);
+  border-radius: 16px;
+  background: var(--openbot-bg-surface);
+  padding: calc(10px * var(--cb-d)) calc(12px * var(--cb-d));
+  color: var(--openbot-text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 160ms ease, transform 160ms var(--openbot-ease-out);
+}
+.cb-team-hud:hover { background: var(--openbot-bg-control-active); }
+.cb-team-hud:active { transform: scale(0.98); }
+.cb-team-hud:focus-visible { outline: 0; box-shadow: var(--openbot-focus-ring); }
+.cb-team-hud[data-compact] { align-self: center; border: 0; background: none; padding: calc(6px * var(--cb-d)); }
+.cb-team-hud[data-compact] .cb-rank { --cb-rank-size: 32px; }
+.cb-team-hud-copy { display: grid; min-width: 0; flex: 1; gap: calc(6px * var(--cb-d)); }
+.cb-team-hud-line { display: flex; align-items: center; justify-content: space-between; gap: calc(8px * var(--cb-d)); font-size: calc(13px * var(--cb-f)); line-height: 16px; }
+.cb-team-hud-line strong { font-weight: 650; }
+.cb-team-hud-line small { overflow: hidden; color: var(--openbot-text-muted); font-size: calc(12px * var(--cb-f)); text-overflow: ellipsis; white-space: nowrap; }
+.cb-team-hud[data-ready] .cb-team-hud-line small { color: var(--openbot-text-primary); }
+.cb-team-hud .cb-level-bar { width: 100%; }
+.cb-team-hud .cb-level-bar > span, .cb-missions .cb-level-bar > span { background: var(--cb-brand, #5855e5); }
+.cb-team-hud-streak { display: inline-flex; align-items: center; gap: 3px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cb-team-hud-streak svg { width: 14px; height: 14px; fill: #ff9d42; color: #ff7a2f; }
+.cb-team-hud-dots { display: flex; gap: calc(4px * var(--cb-d)); }
+.cb-team-hud-dots i { width: 8px; height: 8px; border-radius: 3px; background: var(--openbot-bg-control-active); rotate: 45deg; }
+.cb-team-hud:hover .cb-team-hud-dots i[data-state="open"] { background: var(--openbot-border-strong); }
+.cb-team-hud-dots i[data-state="claimed"] { background: var(--openbot-success); }
+.cb-team-hud-dots i[data-state="ready"] { background: #f0bd3e; animation: cb-mission-ready 1.6s ease-in-out infinite; }
+@keyframes cb-mission-ready { 50% { transform: scale(1.45); } }
+
+/* ── Missões ─────────────────────────────────────────────────────────── */
+.cb-missions { display: grid; gap: calc(4px * var(--cb-d)); margin: 0; padding: 0; list-style: none; }
+.cb-missions > li { display: flex; min-height: calc(46px * var(--cb-d)); align-items: center; gap: calc(12px * var(--cb-d)); }
+.cb-mission-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 11px; background: var(--openbot-bg-control-active); color: var(--openbot-text-secondary); }
+.cb-mission-icon svg { width: 17px; height: 17px; }
+.cb-mission-copy { display: grid; min-width: 0; flex: 1; gap: calc(6px * var(--cb-d)); color: var(--openbot-text-primary); font-size: calc(14px * var(--cb-f)); line-height: 18px; }
+.cb-mission-copy small { color: var(--openbot-text-muted); font-size: calc(12px * var(--cb-f)); line-height: 14px; }
+.cb-missions .cb-level-bar { width: 100%; }
+.cb-mission-count { color: var(--openbot-text-muted); font-size: calc(13px * var(--cb-f)); font-variant-numeric: tabular-nums; }
+.cb-missions [data-state="ready"] .cb-mission-icon { background: #f0bd3e; color: #2a1c00; }
+.cb-missions [data-state="claimed"] .cb-mission-icon { background: var(--openbot-success); color: #06240f; animation: cb-rank-in 420ms cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+.cb-missions [data-state="claimed"] .cb-mission-copy > span { color: var(--openbot-text-muted); }
+.cb-mission-claim { height: 32px; flex: none; border: 0; border-radius: 11px; background: #f0bd3e; padding-inline: calc(12px * var(--cb-d)); color: #2a1c00; font: inherit; font-size: calc(13px * var(--cb-f)); font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; transition: transform 200ms cubic-bezier(0.34, 1.6, 0.64, 1); }
+.cb-mission-claim:hover { transform: scale(1.06); }
+.cb-mission-claim:active { transform: scale(0.94); }
+.cb-mission-claim:focus-visible { outline: 0; box-shadow: var(--openbot-focus-ring); }
+
+.reduced-motion :is(.cb-rank > span, .cb-team-hud-dots i, .cb-missions [data-state="claimed"] .cb-mission-icon) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  html:not(.agents-animated) :is(.cb-rank > span, .cb-team-hud-dots i, .cb-missions [data-state="claimed"] .cb-mission-icon) { animation: none; }
+}

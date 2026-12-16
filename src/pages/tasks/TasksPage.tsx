@@ -1,16 +1,14 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
-/* Página Tarefas no padrão de packages/ui/src/features/tasks/TasksPage.tsx:
-   seções por estado, linhas com marca, título, estado e avatar, e o painel
-   lateral da tarefa. Substitui o TasksSidebar antigo. Os dados vêm da mesma
+/* Página Tarefas: um quadro com uma coluna por estado, o agente de cada
+   tarefa em cena e o painel lateral com os detalhes. Substitui o TasksSidebar antigo. Os dados vêm da mesma
    ponte `codeBrainApp.tasks` (list, clear, onUpdated). */
 import React from "react";
-import { CheckCircle2, Circle, CircleAlert, ListTodo, LoaderCircle } from "lucide-react";
-import { AgentAvatar } from "../../components/ui/ob/AgentAvatar";
+import { ListTodo } from "lucide-react";
 import { navigateToPane } from "../../components/shell/shell-navigation";
 import { notify } from "../../lib/notify";
-import { usePanesStore } from "../../stores/panes-store";
 import { taskWorkspaceKey } from "../../stores/tasks-store";
 import type { Task } from "../../types/electron";
+import { AgentFace, Board, BoardColumn, useAgentLookup } from "../board";
 import { TaskStartForm } from "./TaskStartForm";
 import {
   DetailPanel,
@@ -34,36 +32,11 @@ export const TASK_SECTIONS = ["running", "pending", "error", "done"] as const;
 type Section = (typeof TASK_SECTIONS)[number];
 const CLOSED_SHOWN = 5;
 
-const MARK: Record<Section, React.ReactNode> = {
-  running: <LoaderCircle aria-hidden="true" className="composer-spinner" />,
-  pending: <Circle aria-hidden="true" />,
-  error: <CircleAlert aria-hidden="true" />,
-  done: <CheckCircle2 aria-hidden="true" />,
-};
-
-const TONE: Record<Section, string> = { running: "working", pending: "", error: "danger", done: "" };
+const BOARD = ["pending", "running", "error", "done"] as const;
+const TONE = { running: "accent", pending: "muted", error: "danger", done: "success" } as const;
 
 export function sectionOf(task: Pick<Task, "status">): Section {
   return (TASK_SECTIONS as readonly string[]).includes(task.status) ? (task.status as Section) : "pending";
-}
-
-interface PaneLike {
-  id: string;
-  label?: string;
-  agent?: string;
-  avatarSeed?: string;
-}
-
-function useAgentLookup() {
-  const panes = usePanesStore((state: any) => state.panes) as PaneLike[];
-  return React.useCallback(
-    (id?: string | null) => {
-      if (!id) return null;
-      const pane = panes.find((item) => item.id === id);
-      return { id, name: pane?.label || pane?.agent || id, seed: pane?.avatarSeed ?? id, live: Boolean(pane) };
-    },
-    [panes],
-  );
 }
 
 export function TasksPage() {
@@ -105,7 +78,7 @@ function ProjectTasks({ workspace, openProject }: ReturnType<typeof useActivePro
   }, [workspace, list.reload]);
 
   const shown = list.data.filter((task) => matchesQuery(query, task.label, task.name, task.description, task.result));
-  const sections = TASK_SECTIONS.map((id) => ({ id, tasks: shown.filter((task) => sectionOf(task) === id) }));
+  const sections = BOARD.map((id) => ({ id, tasks: shown.filter((task) => sectionOf(task) === id) }));
   const done = list.data.filter((task) => task.status === "done");
   const current = list.data.find((task) => task.id === selected) ?? null;
 
@@ -143,7 +116,7 @@ function ProjectTasks({ workspace, openProject }: ReturnType<typeof useActivePro
         {!workspace ? (
           <NeedsProject icon={<ListTodo />} title={t("tasks.title")} onOpen={() => void openProject()} />
         ) : !list.loading && !list.error && list.data.length === 0 ? (
-          <EmptyState icon={<ListTodo />} title={t("tasks.empty.title")} body={t("tasks.empty.body")} actions={<GoAgentsButton />} />
+          <EmptyState activity="run" icon={<ListTodo />} title={t("tasks.empty.title")} body={t("tasks.empty.body")} actions={<GoAgentsButton />} />
         ) : (
           <>
             <div className="ob-page-toolbar">
@@ -152,51 +125,54 @@ function ProjectTasks({ workspace, openProject }: ReturnType<typeof useActivePro
             </div>
             {list.error && <ErrorLine message={t("tasks.loadFailed")} onRetry={() => void list.reload()} />}
             {list.loading && list.data.length === 0 && <p className="ob-state">{t("pages.loading")}</p>}
-            {sections.map((section) => {
-              if (section.tasks.length === 0) return null;
-              const limited = section.id === "done" && !showAllDone ? section.tasks.slice(0, CLOSED_SHOWN) : section.tasks;
-              return (
-                <section key={section.id} className="tasks-page-section" data-closed={section.id === "done" ? "" : undefined} aria-labelledby={`tasks-${section.id}`}>
-                  <h2 id={`tasks-${section.id}`} className="tasks-page-section-heading">
-                    <span>{t(`tasks.section.${section.id}`)}</span>
-                    <span className="tasks-page-count">{text.formatNumber(section.tasks.length)}</span>
-                  </h2>
-                  <ul className="tasks-page-list">
+            {shown.length > 0 && <Board>
+              {sections.map((section) => {
+                const limited = section.id === "done" && !showAllDone ? section.tasks.slice(0, CLOSED_SHOWN) : section.tasks;
+                return (
+                  <BoardColumn
+                    key={section.id}
+                    id={`tasks-${section.id}`}
+                    title={t(`tasks.section.${section.id}`)}
+                    count={text.formatNumber(section.tasks.length)}
+                    tone={TONE[section.id]}
+                    closed={section.id === "done"}
+                    empty={t(`tasks.column.empty.${section.id}`)}
+                    footer={section.id === "done" && section.tasks.length > CLOSED_SHOWN && (
+                      <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm tasks-page-show-all" aria-expanded={showAllDone} onClick={() => setShowAllDone(!showAllDone)}>
+                        {showAllDone ? t("tasks.showLess") : t("tasks.showAll", { count: section.tasks.length })}
+                      </button>
+                    )}
+                  >
                     {limited.map((task) => {
                       const agent = agentOf(task.assigned_to ?? task.paneId);
+                      const running = section.id === "running";
+                      const note = section.id === "error" ? task.result : section.id === "done" ? undefined : task.description;
                       return (
                         <li key={task.id}>
                           <button
                             type="button"
-                            className="ui-button ui-button-variant-ghost tasks-page-row"
-                            data-selected={selected === task.id ? "" : undefined}
+                            className="cb-board-card"
+                            data-live={running ? "" : undefined}
                             aria-pressed={selected === task.id}
                             aria-label={t("tasks.row", { title: task.label || task.name || task.id, agent: agent?.name ?? t("tasks.agentUnknown"), status: status(task) })}
                             onClick={() => { setComposing(false); setSelected(selected === task.id ? null : task.id); }}
                           >
-                            <span className="task-list-glyph" aria-hidden="true">
-                              {MARK[sectionOf(task)]}
+                            <strong dir="auto">{task.label || task.name || task.id}</strong>
+                            {note && <p data-tone={section.id === "error" ? "danger" : undefined}>{note}</p>}
+                            <span className="cb-board-who">
+                              {agent ? <AgentFace agent={agent} size={running ? 36 : 22} activity={running ? "run" : undefined} /> : <i className="cb-board-nobody" aria-hidden />}
+                              <span>{agent?.name ?? t("tasks.agentUnknown")}</span>
+                              <time>{relative(text, task.updatedAt ?? task.createdAt)}</time>
                             </span>
-                            <span className="tasks-page-row-title" title={task.label}>
-                              {task.label || task.name || task.id}
-                            </span>
-                            <span className="tasks-page-status" data-tone={TONE[sectionOf(task)] || undefined}>
-                              {status(task)}
-                            </span>
-                            {agent ? <AgentAvatar seed={agent.seed} size={18} className="tasks-page-avatar" /> : <span />}
+                            {running && <i className="cb-board-running" aria-hidden />}
                           </button>
                         </li>
                       );
                     })}
-                  </ul>
-                  {section.id === "done" && section.tasks.length > CLOSED_SHOWN && (
-                    <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm tasks-page-show-all" aria-expanded={showAllDone} onClick={() => setShowAllDone(!showAllDone)}>
-                      {showAllDone ? t("tasks.showLess") : t("tasks.showAll", { count: section.tasks.length })}
-                    </button>
-                  )}
-                </section>
-              );
-            })}
+                  </BoardColumn>
+                );
+              })}
+            </Board>}
             {!list.loading && list.data.length > 0 && shown.length === 0 && (
               <div className="ob-empty" role="status">
                 <p className="ob-empty-body">{t("pages.noMatch")}</p>
@@ -233,7 +209,7 @@ function ProjectTasks({ workspace, openProject }: ReturnType<typeof useActivePro
         </p>
         <section className="ob-detail-section">
           <p className="ob-detail-label">{t("tasks.detail.agent")}</p>
-          <p className="ob-detail-text">{agent?.name ?? t("tasks.agentUnknown")}</p>
+          <p className="ob-detail-who">{agent && <AgentFace agent={agent} size={32} activity={sectionOf(task) === "running" ? "run" : undefined} />}{agent?.name ?? t("tasks.agentUnknown")}</p>
           {agent?.live && (
             <div className="ob-detail-actions">
               <button type="button" className="ui-button ui-button-variant-secondary ui-button-size-sm" onClick={() => navigateToPane(agent.id)}>

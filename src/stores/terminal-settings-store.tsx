@@ -104,9 +104,9 @@ export const useTerminalSettings = create(persist(combine(terminalDefaults, (set
 })), {
   name: "codebrain-app-terminal-settings",
   storage: appStorage,
-  version: 5,
+  version: 6,
   // Migrate persisted settings across versions.
-  migrate: persisted => {
+  migrate: (persisted, from) => {
     const p = { ...terminalDefaults, ...(persisted && typeof persisted === "object" ? persisted : {}) };
     if (p && typeof p.lineHeight === "number" && p.lineHeight < 1) {
       p.lineHeight = 1;
@@ -124,6 +124,8 @@ export const useTerminalSettings = create(persist(combine(terminalDefaults, (set
     if (typeof p.scrollbackSize !== "number") p.scrollbackSize = 5000;
     if (typeof p.reducedAnimations !== "boolean") p.reducedAnimations = false;
     if (typeof p.disableBackdropBlur !== "boolean") p.disableBackdropBlur = false;
+    // v6: as animações passam a vir ligadas para todo mundo; quem quiser desliga de novo.
+    if (from < 6) p.reducedAnimations = false;
     return p;
   }
 }));

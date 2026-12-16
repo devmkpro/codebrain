@@ -1,3 +1,4 @@
+import { shortcutLabel } from "@/lib/platform";
 import { ArrowUpRight, Command, Plus, SquareTerminal, Users } from "lucide-react";
 import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
 import { useModalsStore } from "../../stores/modals-store";
@@ -51,7 +52,7 @@ export function WorkspaceEmptyState() {
         </div>
 
         <footer className="workspace-start__footer">
-          <span className="workspace-start__shortcut"><Command size={13} aria-hidden="true" />Abra um agente com <kbd className="cb-kbd">Ctrl T</kbd></span>
+          <span className="workspace-start__shortcut"><Command size={13} aria-hidden="true" />Abra um agente com <kbd className="cb-kbd">{shortcutLabel("Ctrl", "T")}</kbd></span>
           <button type="button" onClick={() => openProviders("list")}>{available ? `${available} ${available === 1 ? "provedor disponível" : "provedores disponíveis"}` : "Configurar provedores"}<ArrowUpRight size={13} aria-hidden="true" /></button>
         </footer>
       </div>

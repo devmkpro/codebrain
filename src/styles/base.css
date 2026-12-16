@@ -176,7 +176,10 @@
 /* ── Movimento reduzido ──────────────────────────────────────────────────
    Preferência do SO. O toggle do app continua em `.reduced-motion`.        */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  /* `agents-animated`: a pessoa pediu no app para os agentes continuarem se movendo. */
+  *:not(.agents-animated :is(.agent-avatar, .cb-level-tag, .cb-turn-reward), .agents-animated :is(.agent-avatar, .cb-level-tag, .cb-turn-reward) *),
+  *:not(.agents-animated :is(.agent-avatar, .cb-level-tag, .cb-turn-reward))::before,
+  *:not(.agents-animated :is(.agent-avatar, .cb-level-tag, .cb-turn-reward))::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -345,16 +348,3 @@
 .cb-header  { background: var(--cb-bg-1); }
 .cb-surface { background: var(--cb-bg-0); }
 
-/* ── Densidade ───────────────────────────────────────────────────────────
-   `data-density` no <html> reescala a grade de células. Compacto empacota
-   mais agentes na tela; confortável ajuda em monitor grande.               */
-:root[data-density="compact"] {
-  --cb-cell:     18px;
-  --cb-cell-sm:  16px;
-  --cb-cell-lg:  24px;
-}
-:root[data-density="comfortable"] {
-  --cb-cell:     26px;
-  --cb-cell-sm:  22px;
-  --cb-cell-lg:  32px;
-}

@@ -70,6 +70,8 @@ export interface SquadAgentView extends SquadAgentDefinition {
   description: string;
   instructions: string;
   avatarSeed: string;
+  /** Cor escolhida à mão; sem ela, a da semente. */
+  avatarColor?: AvatarColorId | null;
   preferredModel?: { providerId: string; model: string };
 }
 
@@ -82,4 +84,6 @@ export interface SquadView {
   agents: SquadAgentView[];
   /** true para squads montados pelo usuário no assistente. */
   custom?: boolean;
+  /** true enquanto o squad está sendo criado do zero, sem registro salvo. */
+  draft?: boolean;
 }

@@ -52,7 +52,7 @@ export function AccountQuotas({ loadAccounts = defaultLoader }: { loadAccounts?:
           <QuotaOrigin account={account} />
           {account.windows.some(currentQuota) ? account.windows.filter(currentQuota).map(window => <div key={window.id} className="cb-usage-quota-row">
             <span>{t(`usage.quota.window.${window.id}`)}</span>
-            <progress max={100} value={window.usedPct!} aria-label={t(`usage.quota.window.${window.id}`)} />
+            <progress max={100} value={100 - window.usedPct!} data-level={window.usedPct! >= 90 ? "low" : window.usedPct! >= 70 ? "mid" : undefined} aria-label={t(`usage.quota.window.${window.id}`)} />
             <strong>{t("usage.codexQuota.remaining", { value: format.number((100 - window.usedPct!) / 100, { style: "percent", maximumFractionDigits: 0 }) })}</strong>
             {window.resetsAt !== null && <small>{t("usage.quota.resets", { date: format.dateTime(window.resetsAt) })}</small>}
           </div>) : <p className="cb-usage-note">{t("usage.quota.noData")}</p>}

@@ -1,358 +1,188 @@
+import { shortcutKeys } from "@/lib/platform";
 import React from "react";
 import * as Icons from "lucide-react";
-import {
-  type Action,
-  ACTION_GROUP_ORDER,
-  actionSearchFields,
-  availableActions,
-  getAction,
-  getActions,
-  getActionsVersion,
-  subscribeActions,
-} from "../../lib/actions";
+import { Search } from "lucide-react";
+import { useT } from "@/i18n";
+import { type Action, actionSearchFields, availableActions, getActions, getActionsVersion, subscribeActions } from "../../lib/actions";
 import { highlightSegments, rankItems } from "../../lib/fuzzy";
+import { useAgentsStore } from "../../stores/agents-store";
 import { usePaletteStore } from "../../stores/palette-store";
+import type { Agent } from "../../types/agents";
+import { openAgent } from "../agents/agent-launch";
+import { HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
+import { pathBasename } from "../panes/pane-identity";
+import "./palette.css";
 
-/* ═══════════════════════════════════════════════════════════════════════════
-   COMMAND PALETTE
-   ═══════════════════════════════════════════════════════════════════════════
+/* Busca (Ctrl+K): agentes, páginas e ações numa lista só. As ações vêm do
+   registro (lib/actions); os agentes, da equipe salva. Tab troca o filtro. */
 
-   Ctrl+K. Busca única sobre tudo que o app sabe fazer.
+type Filter = "all" | "agents" | "pages" | "actions";
+const FILTERS: Filter[] = ["all", "agents", "pages", "actions"];
+const RECENT_SHOWN = 4;
+const AGENTS_SHOWN = 5;
 
-   Este é o componente que resolve o problema central de descoberta do
-   Codebrain: painéis inteiros (Cron, Recipes, Memória, Histórico, Remote)
-   eram alcançáveis por um único ícone de 15px sem rótulo no header. Quem não
-   sabia que existiam não os encontrava. Agora tudo tem nome, sinônimo e
-   atalho visível — o palette também *ensina* os atalhos, mostrando-os ao lado
-   de cada ação.
+type Entry = Action & { agent?: Agent };
+interface Row { entry: Entry; indices: number[]; heading?: string }
 
-   É o primeiro componente escrito inteiramente sobre tokens: nenhum hex, e
-   por isso funciona nos dois temas sem uma linha de override.
-   ═══════════════════════════════════════════════════════════════════════════ */
+const filterOf = (entry: Entry): Filter => (entry.agent ? "agents" : entry.group === "navegação" ? "pages" : "actions");
 
-/** Lê o registro de ações reagindo a mudanças. */
-function useActions(): Action[] {
-  React.useSyncExternalStore(subscribeActions, getActionsVersion, getActionsVersion);
-  return getActions();
-}
-
-/** Ícone lucide pelo nome, ou um ponto quando o nome não existe. */
-function ActionIcon({ name }: { name?: string }) {
-  const Icon = name ? (Icons as unknown as Record<string, React.ComponentType<{ size?: number; strokeWidth?: number }>>)[name] : undefined;
-  if (!Icon) return <span className="w-[13px] shrink-0" aria-hidden />;
-  return <Icon size={13} strokeWidth={1.5} />;
-}
-
-/** Título com as letras casadas destacadas. */
-function HighlightedTitle({ text, indices }: { text: string; indices: number[] }) {
-  const segments = React.useMemo(() => highlightSegments(text, indices), [text, indices]);
-  return (
-    <>
-      {segments.map((segment, index) =>
-        segment.matched ? (
-          <span key={index} className="text-cb-accent-bright">
-            {segment.text}
-          </span>
-        ) : (
-          <span key={index}>{segment.text}</span>
-        ),
-      )}
-    </>
-  );
-}
-
-function Shortcut({ keys }: { keys: string[] }) {
-  return (
-    <span className="flex items-center gap-1 shrink-0">
-      {keys.map((key) => (
-        <kbd key={key} className="cb-kbd">
-          {key}
-        </kbd>
-      ))}
-    </span>
-  );
-}
-
-/** Uma linha da lista. */
-const Row = React.memo(function Row({
-  action,
-  indices,
-  selected,
-  onRun,
-  onHover,
-}: {
-  action: Action;
-  indices: number[];
-  selected: boolean;
-  onRun: (action: Action) => void;
-  onHover: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      onClick={() => onRun(action)}
-      onMouseMove={onHover}
-      className="cb-row w-full text-left h-cell-lg"
-      style={
-        action.dangerous && selected
-          ? ({ "--cb-rail-color": "var(--cb-danger)" } as React.CSSProperties)
-          : undefined
-      }
-    >
-      <span className={action.dangerous ? "text-cb-danger" : "text-cb-fg-2"}>
-        <ActionIcon name={action.icon} />
-      </span>
-
-      <span className="flex-1 min-w-0 flex items-baseline gap-2">
-        <span className="text-base truncate">
-          <HighlightedTitle text={action.title} indices={indices} />
-        </span>
-        {action.subtitle && (
-          <span className="text-sm text-cb-fg-2 truncate">{action.subtitle}</span>
-        )}
-      </span>
-
-      {action.shortcut && <Shortcut keys={action.shortcut} />}
-    </button>
-  );
-});
-
-/** Item achatado da lista, com cabeçalho de grupo opcional acima. */
-interface ListEntry {
-  action: Action;
-  indices: number[];
-  /** Cabeçalho a renderizar antes desta linha. */
-  heading?: string;
+function EntryMark({ entry }: { entry: Entry }) {
+  if (entry.agent) return <HeatedAgentAvatar agentId={entry.agent.id} seed={entry.agent.avatar.seed} color={entry.agent.avatar.color} size={32} motion="idle" />;
+  const Icon = (Icons as unknown as Record<string, React.ComponentType<{ "aria-hidden"?: boolean }>>)[entry.icon ?? ""] ?? Icons.Command;
+  return <span className="cb-palette-icon" data-kind={filterOf(entry)}><Icon aria-hidden /></span>;
 }
 
 export function CommandPalette() {
-  const open = usePaletteStore((state) => state.open);
-  const closePalette = usePaletteStore((state) => state.closePalette);
+  // A lista só existe com a busca aberta: fechada, não custa nada.
+  return usePaletteStore((state) => state.open) ? <PaletteDialog /> : null;
+}
+
+function PaletteDialog() {
+  const t = useT();
+  const close = usePaletteStore((state) => state.closePalette);
   const recent = usePaletteStore((state) => state.recent);
   const markUsed = usePaletteStore((state) => state.markUsed);
-
-  const actions = useActions();
+  const version = React.useSyncExternalStore(subscribeActions, getActionsVersion, getActionsVersion);
+  const agents = useAgentsStore((state) => state.agents);
   const [query, setQuery] = React.useState("");
-  const [selected, setSelected] = React.useState(0);
+  const [filter, setFilter] = React.useState<Filter>("all");
+  const [cursor, setCursor] = React.useState(0);
+  const input = React.useRef<HTMLInputElement>(null);
+  const list = React.useRef<HTMLDivElement>(null);
 
-  const inputRef = React.useRef<HTMLInputElement>(null);
-  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    input.current?.focus();
+    // Devolve o foco só se a ação escolhida não o levou para outro lugar.
+    return () => { if (before?.isConnected && document.activeElement === document.body) before.focus(); };
+  }, []);
 
-  /* Lista exibida. Sem query, agrupada por seção com os recentes no topo;
-     com query, uma lista plana ordenada por relevância — agrupar resultado de
-     busca esconde o melhor match no meio de um cabeçalho. */
-  const entries = React.useMemo<ListEntry[]>(() => {
-    const available = availableActions(actions);
+  const entries = React.useMemo<Entry[]>(() => [
+    ...agents.map((agent): Entry => ({
+      id: `agent:${agent.id}`,
+      title: agent.name,
+      subtitle: [agent.title, pathBasename(agent.workspacePath)].filter(Boolean).join(" · ") || undefined,
+      group: "agentes",
+      agent,
+      run: async () => { await openAgent(agent); },
+    })),
+    ...availableActions(getActions()),
+  ], [agents, version]);
 
-    if (query.trim()) {
-      const ranked = rankItems(query.trim(), available, {
-        primary: (action) => action.title,
-        secondary: actionSearchFields,
-      });
-      return ranked.map(({ item, indices }) => ({ action: item, indices }));
-    }
-
-    const list: ListEntry[] = [];
-
-    const recentActions = recent
-      .map((id) => getAction(id))
-      .filter((action): action is Action => Boolean(action))
-      .filter((action) => !action.enabled || action.enabled());
-
-    const recentIds = new Set(recentActions.map((action) => action.id));
-
-    recentActions.forEach((action, index) => {
-      list.push({
-        action,
-        indices: [],
-        heading: index === 0 ? "Recentes" : undefined,
-      });
+  const rows = React.useMemo<Row[]>(() => {
+    const allowed = entries.filter((entry) => filter === "all" || filterOf(entry) === filter);
+    const text = query.trim();
+    if (text) return rankItems(text, allowed, { primary: (entry) => entry.title, secondary: actionSearchFields }).map(({ item, indices }) => ({ entry: item, indices }));
+    const result: Row[] = [];
+    const used = new Set<string>();
+    const add = (heading: string, items: Entry[]) => items.forEach((entry, index) => {
+      used.add(entry.id);
+      result.push({ entry, indices: [], heading: index === 0 ? heading : undefined });
     });
-
-    for (const group of ACTION_GROUP_ORDER) {
-      const inGroup = available.filter(
-        (action) => action.group === group && !recentIds.has(action.id),
-      );
-      inGroup.forEach((action, index) => {
-        list.push({ action, indices: [], heading: index === 0 ? group : undefined });
-      });
+    if (filter === "all") add(t("palette.recent"), recent.flatMap((id) => entries.find((entry) => entry.id === id) ?? []).slice(0, RECENT_SHOWN));
+    for (const kind of ["agents", "pages", "actions"] as const) {
+      const items = allowed.filter((entry) => filterOf(entry) === kind && !used.has(entry.id));
+      add(t(`palette.filter.${kind}`), kind === "agents" && filter === "all" ? items.slice(0, AGENTS_SHOWN) : items);
     }
+    return result;
+  }, [entries, filter, query, recent, t]);
 
-    return list;
-  }, [actions, query, recent]);
-
-  /* Reabrir sempre começa limpo: um palette que lembra a busca anterior faz o
-     usuário apagar texto antes de pesquisar. */
+  const selected = Math.min(cursor, Math.max(0, rows.length - 1));
   React.useEffect(() => {
-    if (open) {
-      setQuery("");
-      setSelected(0);
-      // Foco direto: o input já está montado quando este efeito roda, porque
-      // a mesma renderização que ligou `open` também criou o diálogo.
-      //
-      // Nada de requestAnimationFrame aqui — rAF não dispara enquanto a
-      // página não está compondo quadros (janela minimizada, ocluída ou em
-      // segundo plano), e o palette abriria sem foco justamente nesses casos.
-      inputRef.current?.focus();
-    }
-  }, [open]);
+    list.current?.querySelector(`[data-index="${selected}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [selected, rows]);
 
-  /* A seleção pode ficar fora da lista quando o filtro encolhe. */
-  React.useEffect(() => {
-    setSelected((current) => Math.min(current, Math.max(0, entries.length - 1)));
-  }, [entries.length]);
-
-  /* Mantém o item selecionado visível ao navegar por teclado. */
-  React.useEffect(() => {
-    if (!open) return;
-    const container = listRef.current;
-    const element = container?.querySelector<HTMLElement>(`[data-index="${selected}"]`);
-    element?.scrollIntoView({ block: "nearest" });
-  }, [selected, open]);
-
-  const runAction = React.useCallback(
-    async (action: Action) => {
-      // Fecha antes de executar: várias ações abrem modal, e um palette ainda
-      // aberto por cima fica estranho e rouba o foco.
-      closePalette();
-      markUsed(action.id);
-      try {
-        await action.run();
-      } catch (error) {
-        console.error(`[palette] ação "${action.id}" falhou:`, error);
-      }
-    },
-    [closePalette, markUsed],
-  );
-
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        setSelected((current) => (current + 1) % Math.max(1, entries.length));
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        setSelected(
-          (current) => (current - 1 + entries.length) % Math.max(1, entries.length),
-        );
-        break;
-      case "Home":
-        event.preventDefault();
-        setSelected(0);
-        break;
-      case "End":
-        event.preventDefault();
-        setSelected(Math.max(0, entries.length - 1));
-        break;
-      case "Enter": {
-        event.preventDefault();
-        const entry = entries[selected];
-        if (entry) void runAction(entry.action);
-        break;
-      }
-      case "Escape":
-        event.preventDefault();
-        closePalette();
-        break;
+  const run = async (entry: Entry) => {
+    // Fecha antes: várias ações abrem diálogo e precisam do foco.
+    close();
+    markUsed(entry.id);
+    try {
+      await entry.run();
+    } catch (error) {
+      console.error(`[palette] "${entry.id}":`, error);
     }
   };
+  const choose = (next: Filter) => { setFilter(next); setCursor(0); input.current?.focus(); };
 
-  if (!open) return null;
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return;
+    const size = Math.max(1, rows.length);
+    const moves: Record<string, () => void> = {
+      ArrowDown: () => setCursor((selected + 1) % size),
+      ArrowUp: () => setCursor((selected - 1 + size) % size),
+      Tab: () => choose(FILTERS[(FILTERS.indexOf(filter) + (event.shiftKey ? FILTERS.length - 1 : 1)) % FILTERS.length]),
+      Enter: () => { if (rows[selected]) void run(rows[selected].entry); },
+      Escape: close,
+    };
+    const move = moves[event.key];
+    if (!move) return;
+    event.preventDefault();
+    move();
+  };
 
   return (
-    <>
-      <div
-        className="cb-scrim"
-        onClick={closePalette}
-        aria-hidden
-        style={{ zIndex: "var(--cb-z-palette)" }}
-      />
-
-      <div
-        className="fixed left-1/2 -translate-x-1/2 top-[12vh] w-[min(640px,92vw)] cb-float shadow-cb-modal overflow-hidden"
-        style={{ zIndex: "var(--cb-z-palette)" }}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Paleta de comandos"
-        onKeyDown={onKeyDown}
-      >
-        {/* Prompt — a barra de busca é escrita como um prompt de shell, que é
-            o vocabulário visual do shell v2. */}
-        <div className="flex items-center gap-3 px-4 h-11 border-b border-cb-line-1">
-          <span className="text-cb-accent text-md font-bold select-none" aria-hidden>
-            ❯
-          </span>
+    <div className="cb-palette-layer">
+      <div className="cb-palette-scrim" onClick={close} aria-hidden />
+      <div className="cb-palette" role="dialog" aria-modal="true" aria-label={t("palette.label")} onKeyDown={onKeyDown}>
+        <div className="cb-palette-search">
+          <Search aria-hidden />
           <input
-            ref={inputRef}
+            ref={input}
             value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setSelected(0);
-            }}
-            placeholder="Buscar ação, painel ou workspace…"
-            aria-label="Buscar ação"
+            onChange={(event) => { setQuery(event.target.value); setCursor(0); }}
+            placeholder={t("palette.placeholder")}
+            aria-label={t("palette.label")}
             role="combobox"
             aria-expanded
             aria-controls="cb-palette-list"
-            aria-activedescendant={`cb-palette-item-${selected}`}
-            className="flex-1 bg-transparent border-0 outline-none text-md text-cb-fg-0 placeholder:text-cb-fg-2 min-w-0"
+            aria-activedescendant={rows.length ? `cb-palette-item-${selected}` : undefined}
+            spellCheck={false}
           />
-          <kbd className="cb-kbd">Esc</kbd>
+          <button type="button" tabIndex={-1} className="cb-palette-esc" onClick={close} aria-label={t("palette.close")}><kbd>Esc</kbd></button>
         </div>
-
-        {/* Resultados */}
-        <div
-          ref={listRef}
-          id="cb-palette-list"
-          role="listbox"
-          className="cb-scroll max-h-[52vh] py-1"
-        >
-          {entries.length === 0 ? (
-            <div className="px-4 py-6 text-center">
-              <p className="text-base text-cb-fg-1">Nada encontrado para “{query}”.</p>
-              <p className="text-sm text-cb-fg-2 mt-1">
-                Tente o nome do painel, o termo em inglês ou o nome da MCP tool.
-              </p>
-            </div>
-          ) : (
-            entries.map((entry, index) => (
-              <React.Fragment key={entry.action.id}>
-                {entry.heading && (
-                  <div className="cb-label px-4 pt-3 pb-1">{entry.heading}</div>
-                )}
-                <div data-index={index} id={`cb-palette-item-${index}`} className="px-1">
-                  <Row
-                    action={entry.action}
-                    indices={entry.indices}
-                    selected={index === selected}
-                    onRun={runAction}
-                    onHover={() => setSelected(index)}
-                  />
-                </div>
-              </React.Fragment>
-            ))
-          )}
+        <div className="cb-palette-filters" role="group" aria-label={t("palette.filters")}>
+          {FILTERS.map((item) => (
+            <button key={item} type="button" tabIndex={-1} aria-pressed={filter === item} onClick={() => choose(item)}>{t(`palette.filter.${item}`)}</button>
+          ))}
         </div>
-
-        {/* Rodapé — ensina a navegação. */}
-        <div className="flex items-center gap-4 px-4 h-cell border-t border-cb-line-0 text-xs text-cb-fg-2">
-          <span className="flex items-center gap-1.5">
-            <kbd className="cb-kbd">↑</kbd>
-            <kbd className="cb-kbd">↓</kbd>
-            navegar
-          </span>
-          <span className="flex items-center gap-1.5">
-            <kbd className="cb-kbd">↵</kbd>
-            executar
-          </span>
-          <span className="ml-auto">
-            {entries.length} {entries.length === 1 ? "ação" : "ações"}
-          </span>
+        {rows.length === 0 && (
+          <div className="cb-palette-empty" role="status">
+            <p>{query.trim() ? t("palette.empty", { query: query.trim() }) : t("palette.emptyFilter")}</p>
+            {filter !== "all" && <button type="button" className="ui-button ui-button-variant-outline ui-button-size-sm" onClick={() => choose("all")}>{t("palette.searchAll")}</button>}
+          </div>
+        )}
+        <div ref={list} id="cb-palette-list" role="listbox" aria-label={t("palette.results")} className="cb-palette-list">
+          {rows.map(({ entry, indices, heading }, index) => (
+            <React.Fragment key={entry.id}>
+              {heading && <div className="cb-palette-heading" role="presentation">{heading}</div>}
+              <button
+                type="button"
+                role="option"
+                tabIndex={-1}
+                id={`cb-palette-item-${index}`}
+                data-index={index}
+                data-danger={entry.dangerous ? "" : undefined}
+                aria-selected={index === selected}
+                className="cb-palette-row"
+                onClick={() => void run(entry)}
+                onMouseMove={() => setCursor(index)}
+              >
+                <EntryMark entry={entry} />
+                <span className="cb-palette-copy">
+                  <span>{highlightSegments(entry.title, indices).map((part, at) => (part.matched ? <mark key={at}>{part.text}</mark> : <React.Fragment key={at}>{part.text}</React.Fragment>))}</span>
+                  {entry.subtitle && <small>{entry.subtitle}</small>}
+                </span>
+                {entry.shortcut && <span className="cb-palette-keys">{shortcutKeys(entry.shortcut).map((key) => <kbd key={key}>{key}</kbd>)}</span>}
+              </button>
+            </React.Fragment>
+          ))}
+        </div>
+        <div className="cb-palette-foot" aria-hidden>
+          <span><kbd>↑</kbd><kbd>↓</kbd>{t("palette.hint.move")}</span>
+          <span><kbd>↵</kbd>{t("palette.hint.open")}</span>
+          <span><kbd>Tab</kbd>{t("palette.hint.filter")}</span>
         </div>
       </div>
-    </>
+    </div>
   );
 }

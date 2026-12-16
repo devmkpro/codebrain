@@ -153,11 +153,11 @@ describe("ChatView", () => {
     useChatStatesStore.getState().put(state({ paneId: "older", status: "waiting" }));
     try {
       renderView(state());
-      expect((screen.getByRole("combobox", { name: "Conversas do agente" }) as HTMLSelectElement).value).toBe(pane.id);
-      expect(await screen.findByRole("option", { name: /^Revisar cadastro · Conversa 2 · repo/ })).toBeTruthy();
-      expect(screen.getByRole("option", { name: /^Rascunho · Esperando você · Conversa 1 · older-project/ })).toBeTruthy();
-      expect(window.codeBrainApp.chat.history).toHaveBeenCalledTimes(1);
-      await act(async () => fireEvent.change(screen.getByRole("combobox", { name: "Conversas do agente" }), { target: { value: "older" } }));
+      // O topo mostra qual conversa está aberta; a lista troca, renomeia e apaga.
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Conversas do agente: Conversa 2" })));
+      const list = screen.getByRole("dialog", { name: "Conversas do agente" });
+      expect(within(list).getByRole("button", { name: "Apagar Conversa 1" })).toBeTruthy();
+      await act(async () => fireEvent.click(within(list).getByRole("button", { name: "Conversa 1. Esperando você" })));
       expect(openAgent).toHaveBeenLastCalledWith(agent, { paneId: "older", showWhileOpening: true });
       await act(async () => fireEvent.click(screen.getByRole("button", { name: "Nova conversa com este agente" })));
       expect(openAgent).toHaveBeenLastCalledWith(agent, { newTopic: true });

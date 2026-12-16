@@ -32,7 +32,7 @@ beforeEach(() => {
   spawn = vi.fn(async (config: { paneId: string }) => ({ ok: true, paneId: config.paneId }));
   (window as any).codeBrainApp = {
     pty: { spawn },
-    agents: { create: vi.fn(async (input: { name: string }) => ({ ok: true, agent: { id: `agent-${input.name}` } })), update: vi.fn(async () => ({ ok: true })), attachPane: vi.fn(async () => ({ ok: true })), remove: vi.fn(async () => ({ ok: true })) },
+    agents: { create: vi.fn(async (input: { name: string }) => ({ ok: true, agent: { id: `agent-${input.name}` } })), update: vi.fn(async () => ({ ok: true })), skills: vi.fn(async () => []), attachPane: vi.fn(async () => ({ ok: true })), remove: vi.fn(async () => ({ ok: true })) },
     teams: { get: vi.fn(async () => ({})), mutate: vi.fn(async () => ({ ok: true })) },
     squads: { list: vi.fn(async () => []) },
     workspaces: { recent: vi.fn(async () => []) },
@@ -110,12 +110,26 @@ describe("SquadGallery", () => {
     renderGallery();
     fireEvent.click(screen.getByRole("button", { name: "Ver Correção de bug" }));
     const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Mostrar detalhes de Investigador" }));
-    expect(within(dialog).getByText(/Reproduza o defeito primeiro/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Editar Investigador" }));
+    expect((within(dialog).getByLabelText("Instruções") as HTMLTextAreaElement).value).toMatch(/Reproduza o defeito primeiro/);
     expect(within(dialog).getByText("cb-root-cause")).toBeTruthy();
-    expect(within(dialog).getByText("Só a pasta do projeto")).toBeTruthy();
-    const select = within(dialog).getByRole("combobox", { name: "CLI e modelo de Investigador" }) as HTMLSelectElement;
-    expect(select.options[0]!.textContent).toBe("Automático: Claude Code / claude-opus-4-8");
+    expect(within(dialog).getByRole("radio", { name: "Só o projeto" }).getAttribute("aria-checked")).toBe("true");
+    expect(within(dialog).getByText("Automático: Claude Code / claude-opus-4-8")).toBeTruthy();
+  });
+
+  it("muda um agente pronto antes de instalar e a mudança chega no agente criado", async () => {
+    renderGallery();
+    fireEvent.click(screen.getByRole("button", { name: "Instalar Correção de bug" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Editar Investigador" }));
+    fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Sherlock" } });
+    fireEvent.change(within(dialog).getByLabelText("Instruções"), { target: { value: "Ache a causa." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Tirar a skill cb-root-cause" }));
+    await act(async () => { fireEvent.click(within(dialog).getByRole("button", { name: "Instalar squad" })); });
+    const inputs = (window as any).codeBrainApp.agents.create.mock.calls.map(([input]: any[]) => input);
+    const sherlock = inputs.find((input: { name: string }) => input.name === "Sherlock");
+    expect(sherlock.instructions).toContain("Ache a causa.");
+    expect(sherlock.skills).not.toContain("cb-root-cause");
   });
 
   it("sem projeto aberto, pede para abrir um e não instala", async () => {
@@ -153,6 +167,25 @@ describe("SquadGallery", () => {
 });
 
 describe("Squads salvos", () => {
+  it("cria um squad do zero, com dois agentes, e guarda em Seus squads", async () => {
+    const save = vi.fn(async (_record: CustomSquadRecord) => ({ ok: true }));
+    (window as any).codeBrainApp.squads.save = save;
+    render(<><SquadsPage /><SquadDialogsHost /></>);
+    fireEvent.click(screen.getByRole("button", { name: "Criar squad" }));
+    const dialog = await screen.findByRole("dialog", { name: "Criar squad" });
+    const install = within(dialog).getByRole("button", { name: "Criar e instalar" }) as HTMLButtonElement;
+    expect(install.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Nome da pasta do time"), { target: { value: "Time do app" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adicionar agente" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Agente em branco" }));
+    expect(install.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText("Nome"), { target: { value: "Bia" } });
+    await act(async () => { fireEvent.click(install); });
+    await waitFor(() => expect(spawn).toHaveBeenCalledTimes(2));
+    expect(save.mock.calls[0][0]).toMatchObject({ name: "Time do app", format: "codebrain-v2", members: [{ name: "Coordenador", lead: true }, { name: "Bia", lead: false }] });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("instala um squad existente com o modelo salvo", async () => {
     const savedSquad: CustomSquadRecord = {
       id: "checkout",

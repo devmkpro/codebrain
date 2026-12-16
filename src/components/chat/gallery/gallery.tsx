@@ -12,6 +12,8 @@ import { WorkspacePageRail } from "../../shell/WorkspacePageRail";
 import { WorkspaceSidebar } from "../../shell/WorkspaceSidebar";
 import "../../shell/openbot-shell.css";
 import { ChatView, type ChatPane } from "../ChatView";
+import { SshTerminalPanel } from "../../terminal/SshTerminalPanel";
+import { useChatViewStore } from "../chat-view-store";
 import { ChatWindowView } from "../ChatWindowView";
 import { useChatStatesStore } from "../chat-data";
 import { AgentHeatTag } from "../../agents/HeatedAgentAvatar";
@@ -24,10 +26,12 @@ import { AVATAR_HEATS } from "../../ui/ob/agent-avatar";
    Aguardando respostas), login (LoginCard), escolha (CliPromptCard),
    liberada (login concluído e fila vazia), vazia (agente sem mensagens) e
    rica (código, tarefas, citação, anexos e o agente trabalhando) e
-   calor (chamas e selo por nível de uso, em todos os tamanhos). */
+   calor (chamas e selo por nível de uso, em todos os tamanhos) e
+   acoes (o agente encenando cada atividade). */
 
 const params = new URLSearchParams(window.location.search);
 if (params.get("theme") === "light") document.documentElement.classList.add("light");
+if (params.has("animar")) document.documentElement.classList.add("agents-animated");
 const scene = params.get("cena") ?? "conversa";
 const now = Date.now();
 const min = 60_000;
@@ -94,7 +98,7 @@ function stateFor(): ChatAgentState {
       queued,
       cliPrompt: { paneId: "p-orq", agent: "claude", kind: "trust-folder", detectedAt: now, prompt: "Do you trust the files in this folder?", options: ["Yes, proceed", "No, exit"] },
     } as ChatAgentState;
-  if (scene === "rica") return { ...base, status: "working", lastActivityAt: now };
+  if (scene === "rica" || scene === "terminais") return { ...base, status: "working", lastActivityAt: now };
   if (scene === "ferramentas") return { ...base, status: "working", lastActivityAt: now };
   if (scene === "vazia") return { ...base, preview: undefined, lastActivityAt: undefined };
   return base;
@@ -110,7 +114,9 @@ const rich: ChatMessage[] = [
 const PREVIEW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#c9d7c4"/><rect x="60" y="60" width="520" height="280" rx="16" fill="#fff"/><rect x="90" y="100" width="300" height="18" fill="#8aa383"/><rect x="90" y="150" width="440" height="12" fill="#dfe7dc"/><rect x="90" y="280" width="140" height="30" rx="8" fill="#47613f"/></svg>')}`;
 
 const sceneMessages: ChatMessage[] =
-  scene === "ferramentas"
+  scene === "terminais"
+    ? [...conversation, { id: "log", paneId: "p-orq", role: "user", text: ["...", ...Array.from({ length: 14 }, (_, i) => `Setting up pacote-${i}:amd64 (1.${i}) ...`), 'Load key "/builds/app.tmp/TOM_DEPLOY_SSH_KEY": error in libcrypto', "ERROR: Job failed: exit code 255"].join("\n"), createdAt: now - 60_000, source: "native" }, { ...rich[3], id: "live:log" }]
+    : scene === "ferramentas"
     ? [...conversation, {
       id: "tool-results", paneId: "p-orq", role: "agent", text: "Verificação concluída.", createdAt: now - 30_000, source: "native",
       steps: Array.from({ length: 24 }, (_, index) => ({
@@ -188,6 +194,9 @@ useNavStore.setState({ tabs: [{ workspacePath: WS, view: { kind: "workspace" } }
 useChatStatesStore.setState({ states, started: true });
 if (params.has("recolhido")) useShellStore.getState().setRailCollapsed(true);
 
+const terminalPanes = ["AWS SSM - loja-dev", "Servidor A - SSH direto", "Servidor B - SSH direto"].map((name, i) => ({ id: `ssh-${i}`, agent: "shell", label: `SSH · ${name}`, ssh: true, status: "idle", cwd: "C:/x" }) as ChatPane);
+if (scene === "terminais") useChatViewStore.setState({ sidePanel: "ssh", sshPaneId: "ssh-0", sshPaneIds: terminalPanes.map((pane) => pane.id) } as any);
+
 function Gallery() {
   const compact = useNarrowWindow();
   const sidebarClosed = useShellStore((state) => state.railCollapsed);
@@ -198,8 +207,9 @@ function Gallery() {
         <WorkspaceFrame sidebar={<WorkspaceSidebar appVersion="2.1.0" compact={compact} />} sidebarClosed={sidebarClosed} compact={compact} pageKind="agents">
           <main className="cb-shell-main">
             <div className="cb-shell-layer" style={{ display: "flex" }}>
-              <ChatView pane={panes[0]} state={states["p-orq"]} panes={panes} sshPanes={sshPanes} />
+              <ChatView pane={panes[0]} state={states["p-orq"]} panes={panes} sshPanes={scene === "terminais" ? terminalPanes : sshPanes} />
             </div>
+            {scene === "terminais" && <SshTerminalPanel panes={terminalPanes} onOpenAccesses={() => {}} />}
           </main>
         </WorkspaceFrame>
       </div>
@@ -225,8 +235,23 @@ function HeatGallery() {
   );
 }
 
+/** ?cena=acoes: o agente em cada atividade, grande e no tamanho do chat. */
+function ActivityGallery() {
+  const activities = ["think", "read", "search", "run", "write", "web", "delegate", "wait", "done"] as const;
+  return (
+    <main style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: 56, padding: 72, background: "var(--openbot-bg-canvas)", color: "var(--openbot-text-primary)", minHeight: "100vh", alignContent: "start" }}>
+      {activities.map((activity, index) => (
+        <div key={activity} style={{ display: "flex", alignItems: "end", gap: 32 }}>
+          <AgentAvatar seed={panes[index % panes.length].id} size={120} heat={(index % 5) as 0 | 1 | 2 | 3 | 4} activity={activity} />
+          <span><AgentAvatar seed={panes[index % panes.length].id} size={60} activity={activity} /><br />{activity}</span>
+        </div>
+      ))}
+    </main>
+  );
+}
+
 const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#3b6e8f"/><circle cx="40" cy="30" r="14" fill="#f1d3b8"/><path d="M12 80c0-22 12-32 28-32s28 10 28 32z" fill="#f4f4f4"/></svg>')}`;
 
 createRoot(document.getElementById("root")!).render(
-  scene === "calor" ? <HeatGallery /> : params.has("destacado") ? <RouterProvider><ChatWindowView paneId="p-orq" /></RouterProvider> : <Gallery />,
+  scene === "acoes" ? <ActivityGallery /> : scene === "calor" ? <HeatGallery /> : params.has("destacado") ? <RouterProvider><ChatWindowView paneId="p-orq" /></RouterProvider> : <Gallery />,
 );

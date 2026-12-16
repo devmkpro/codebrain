@@ -2,7 +2,7 @@ import React from "react";
 import { paneDisplayName } from "./pane-identity";
 
 interface PaneTitleProps {
-  pane: { agent?: string; title?: string; label?: string };
+  pane: { agent?: string; title?: string; label?: string; ssh?: boolean };
   editing?: boolean;
   onStartEdit?: () => void;
   /** `null` cancela; string (mesmo vazia) é o nome confirmado. */
@@ -15,6 +15,8 @@ interface PaneTitleProps {
  */
 export function PaneTitle({ pane, editing = false, onStartEdit, onFinishEdit }: PaneTitleProps) {
   const { name, isDefault } = paneDisplayName(pane);
+  // O painel e o ícone já dizem que é SSH; o nome completo fica na dica e ao renomear.
+  const shown = pane.ssh ? name.replace(/^SSH · /, "") : name;
   const finishedRef = React.useRef(false);
 
   if (editing) {
@@ -46,7 +48,7 @@ export function PaneTitle({ pane, editing = false, onStartEdit, onFinishEdit }: 
   }
 
   if (!onStartEdit) {
-    return <span className="cb-pane-name" data-default={isDefault} title={name}>{name}</span>;
+    return <span className="cb-pane-name" data-default={isDefault} title={name}>{shown}</span>;
   }
 
   return (
@@ -70,7 +72,7 @@ export function PaneTitle({ pane, editing = false, onStartEdit, onFinishEdit }: 
         }
       }}
     >
-      {name}
+      {shown}
     </span>
   );
 }

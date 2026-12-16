@@ -1,0 +1,19 @@
+{
+  "palette.label": "Search",
+  "palette.placeholder": "Search agents, pages or actions",
+  "palette.close": "Close search",
+  "palette.filters": "Filter results",
+  "palette.filter.all": "All",
+  "palette.filter.agents": "Agents",
+  "palette.filter.pages": "Pages",
+  "palette.filter.actions": "Actions",
+  "palette.recent": "Recent",
+  "palette.results": "Results",
+  "palette.empty": "Nothing found for “{query}”.",
+  "palette.emptyFilter": "Nothing here yet.",
+  "palette.searchAll": "Search everything",
+  "palette.hint.move": "move",
+  "palette.hint.open": "open",
+  "palette.hint.filter": "switch filter",
+  "palette.repeatToConfirm": "Press {shortcut} again: {action}"
+}

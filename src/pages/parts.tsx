@@ -4,6 +4,9 @@
    detalhe (SidePanel) e o projeto ativo. */
 import React from "react";
 import { AlertTriangle, Folder, RefreshCw, Search } from "lucide-react";
+import { useAgentsUi } from "../components/agents/use-agents";
+import { AgentAvatar } from "../components/ui/ob/AgentAvatar";
+import type { AvatarActivity } from "../components/ui/ob/AvatarActivity";
 import { PageHeader } from "../views/layout/PageHeader";
 import { SidePanel } from "../views/layout/SidePanel";
 import { useActiveProject } from "../squads/use-squad-installer";
@@ -14,6 +17,7 @@ import { closeExclusivePanels } from "../components/shell/use-shell-panels";
 import "../views/layout/area-c.css";
 import "./tasks-page.css";
 import "./ob-pages.css";
+import "./page-cards.css";
 
 export { useText, type TextApi };
 export { useActiveProject };
@@ -21,6 +25,7 @@ export { useActiveProject };
 /** Volta para a conversa do agente ativo (mesmo que showAgents da rail). */
 export function showAgents(): void {
   closeExclusivePanels();
+  useAgentsUi.getState().closeNewAgent();
   const nav = useNavStore.getState() as any;
   if (nav.tabs.length > 0) nav.setActiveTab(Math.min(nav.activeTabIndex, nav.tabs.length - 1));
   else navigate("/");
@@ -29,6 +34,7 @@ export function showAgents(): void {
 /** Abre uma página da rail. */
 export function openPage(path: string): void {
   closeExclusivePanels();
+  useAgentsUi.getState().closeNewAgent();
   (useNavStore.getState() as any).goHome?.();
   navigate(path);
 }
@@ -79,19 +85,23 @@ export function EmptyState({
   title,
   body,
   actions,
+  activity = "wait",
 }: {
   icon: React.ReactNode;
+  /** O que o agente encena enquanto a página está vazia. */
+  activity?: AvatarActivity;
   title: string;
-  body: string;
+  body?: string;
   actions?: React.ReactNode;
 }) {
   return (
     <div className="ob-empty" role="status">
-      <span className="ob-empty-mark" aria-hidden="true">
-        {icon}
+      <span className="ob-empty-scene" aria-hidden="true">
+        <AgentAvatar seed={title} size={112} activity={activity} />
+        <span className="ob-empty-mark">{icon}</span>
       </span>
       <h2 className="ob-empty-title">{title}</h2>
-      <p className="ob-empty-body">{body}</p>
+      {body && <p className="ob-empty-body">{body}</p>}
       {actions && <div className="ob-empty-actions">{actions}</div>}
     </div>
   );

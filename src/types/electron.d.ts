@@ -105,6 +105,8 @@ export interface AccountStatus extends Omit<CliAccount, "cli"> {
   modelGroup?: boolean;
   locked: boolean;
   loggedIn: boolean;
+  /** Já esteve conectada e o login caiu; diferente de nunca ter entrado. */
+  sessionEnded?: boolean;
   windows: UsageWindow[];
   usedPct: number | null;
 }

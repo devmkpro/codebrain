@@ -1,5 +1,8 @@
+import { hasMod, shortcutLabel } from "@/lib/platform";
 import React from "react";
-import { getActions } from "../../lib/actions";
+import { t } from "@/i18n";
+import { getActions, type Action } from "../../lib/actions";
+import { useNotificationsStore } from "../../stores/notifications-store";
 import { usePaletteStore } from "../../stores/palette-store";
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -24,8 +27,7 @@ function matchesShortcut(event: KeyboardEvent, shortcut: string[]): boolean {
   const wantsAlt = keys.includes("alt");
 
   // Cmd no mac, Ctrl no resto.
-  const hasCtrl = event.ctrlKey || event.metaKey;
-  if (wantsCtrl !== hasCtrl) return false;
+  if (wantsCtrl ? !hasMod(event) : event.ctrlKey || event.metaKey) return false;
   if (wantsAlt !== event.altKey) return false;
 
   const main = keys.find(
@@ -66,6 +68,17 @@ function isEditingText(target: EventTarget | null): boolean {
   );
 }
 
+let armed: { id: string; until: number } | null = null;
+
+/** Um atalho que encerra algo só vale na segunda vez, em até 3 segundos. */
+function confirmedByRepeat(action: Action): boolean {
+  const now = Date.now();
+  if (armed?.id === action.id && now < armed.until) { armed = null; return true; }
+  armed = { id: action.id, until: now + 3000 };
+  useNotificationsStore.getState().push(t("palette.repeatToConfirm", { shortcut: shortcutLabel(...action.shortcut!), action: action.title }), undefined, "info");
+  return false;
+}
+
 /** Atalhos globais, incluindo Ctrl+K. */
 export function useGlobalShortcuts(): void {
   React.useEffect(() => {
@@ -73,7 +86,7 @@ export function useGlobalShortcuts(): void {
       // Ctrl+K / Cmd+K — funciona mesmo com foco em campo de texto, senão o
       // palette ficaria inacessível justamente enquanto se digita.
       if (
-        (event.ctrlKey || event.metaKey) &&
+        hasMod(event) &&
         !event.shiftKey &&
         event.key.toLowerCase() === "k"
       ) {
@@ -97,8 +110,12 @@ export function useGlobalShortcuts(): void {
         if (!matchesShortcut(event, action.shortcut)) continue;
         if (action.enabled && !action.enabled()) continue;
 
+        // Dentro do terminal, Ctrl+W apaga a palavra anterior.
+        if (action.dangerous && !event.metaKey && (event.target as Element | null)?.closest?.(".xterm")) return;
+
         event.preventDefault();
         event.stopPropagation();
+        if (action.dangerous && !confirmedByRepeat(action)) return;
         void action.run();
         return;
       }

@@ -4,8 +4,6 @@ import { RouterProvider, navigate, useRouter } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
 import { usePanesStore } from "../../stores/panes-store";
 import { useShellStore } from "../../stores/shell-store";
-import { UsagePage } from "../../views/usage/UsagePage";
-import { SettingsPage } from "../../views/home/SettingsPage";
 import { ChatView, type ChatPane } from "../chat/ChatView";
 import { AgentDeleteUndoToast, FirstAgentSetup, useAgentsUi } from "../agents";
 import { SquadGallery } from "../../squads";
@@ -27,13 +25,18 @@ import { PanelWidthResizer, WorkspaceFrame, useNarrowWindow } from "./WorkspaceF
 import { HOME_PAGES, WorkspacePageRail } from "./WorkspacePageRail";
 import { openProjectFolder, sameWorkspace, WorkspaceSidebar } from "./WorkspaceSidebar";
 import "./openbot-shell.css";
+import "../../views/layout/pages-modern.css";
+
+// Telas pesadas só entram na memória quando abertas.
+const UsagePage = React.lazy(() => import("../../views/usage/UsagePage").then((page) => ({ default: page.UsagePage })));
+const SettingsPage = React.lazy(() => import("../../views/home/SettingsPage").then((page) => ({ default: page.SettingsPage })));
 
 function HomePages() {
   const { route, query } = useRouter();
   return (
     <div className="cb-window-page">
-      {route === "/settings" && <SettingsPage key={query.s ?? ""} />}
-      {route === "/uso" && <UsagePage />}
+      {route === "/settings" && <React.Suspense fallback={null}><SettingsPage key={query.s ?? ""} /></React.Suspense>}
+      {route === "/uso" && <React.Suspense fallback={null}><UsagePage /></React.Suspense>}
       {route === "/squads" && <SquadsPage />}
       <PageRoutes route={route} />
     </div>

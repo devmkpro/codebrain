@@ -41,7 +41,7 @@ export function useSessionRestore(
 
       try {
         const snapshot: SessionSnapshot = result.snapshot;
-        const saved = new Set(useAgentsStore.getState().agents.flatMap(agent => agent.conversations?.map(chat => chat.paneId) ?? []));
+        const saved = new Set(useAgentsStore.getState().agents.flatMap(agent => [...(agent.conversations ?? []), ...(agent.removedConversations ?? [])].map(chat => chat.paneId)));
         const restoreResult = await deterministicRestore({ ...snapshot, panes: snapshot.panes.filter(pane => !saved.has(pane.id)) }, addPane);
 
         if (restoreResult.restored > 0) {

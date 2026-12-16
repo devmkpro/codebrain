@@ -17,6 +17,10 @@ interface AgentsStoreState {
   duplicate: (id: string) => Promise<AgentResult>;
   remove: (id: string) => Promise<AgentResult>;
   restore: (id: string) => Promise<AgentResult>;
+  purge: (ids?: string[]) => Promise<{ ok: boolean; error?: string }>;
+  renameConversation: (agentId: string, paneId: string, title: string) => Promise<AgentResult>;
+  removeConversation: (agentId: string, paneId: string) => Promise<AgentResult>;
+  restoreConversation: (agentId: string, paneId: string) => Promise<AgentResult>;
 }
 
 export function agentsBridge(): AgentsBridge | null {
@@ -81,6 +85,10 @@ export const useAgentsStore = create<AgentsStoreState>((set, get) => {
     update: (id, patch) => run((b) => b.update({ id, patch }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     duplicate: (id) => run((b) => b.duplicate({ id }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     remove: (id) => run((b) => b.remove({ id }), () => set((s) => ({ agents: s.agents.filter((a) => a.id !== id) }))),
+    purge: (ids) => run((b) => b.purge({ ids }), () => undefined),
+    renameConversation: (agentId, paneId, title) => run((b) => b.renameConversation({ agentId, paneId, title }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
+    removeConversation: (agentId, paneId) => run((b) => b.removeConversation({ agentId, paneId }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
+    restoreConversation: (agentId, paneId) => run((b) => b.restoreConversation({ agentId, paneId }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     restore: (id) => run((b) => b.restore({ id }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
   };
 });

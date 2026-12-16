@@ -10,6 +10,8 @@ import {
   accountsRootDir,
   addAccount,
   getAccount,
+  isLoggedIn,
+  isSessionEnded,
   listAccounts,
   pickAccount,
   removeAccount,
@@ -128,6 +130,31 @@ describe("contas", () => {
     expect(getAccount("claude-x")?.configDir).toBe(path.join(accountsRootDir(), "claude-x"));
     removeAccount("claude-x");
     expect(fs.existsSync(outside)).toBe(true);
+  });
+});
+
+describe("sessão encerrada", () => {
+  const write = (dir: string, oauth: unknown) => {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, ".credentials.json"), JSON.stringify({ claudeAiOauth: oauth }));
+  };
+  const extra = () => addAccount("claude", "Trabalho");
+
+  it("separa a que caiu da que nunca entrou e da que se renova sozinha", () => {
+    const account = extra();
+    expect([isLoggedIn(account), isSessionEnded(account)]).toEqual([false, false]);
+    write(account.configDir, { accessToken: "", refreshToken: "", expiresAt: 0 });
+    expect([isLoggedIn(account), isSessionEnded(account)]).toEqual([false, true]);
+    write(account.configDir, { accessToken: "a", refreshToken: "", expiresAt: 1 });
+    expect(isSessionEnded(account)).toBe(true);
+    write(account.configDir, { accessToken: "a", refreshToken: "r", expiresAt: 1 });
+    expect([isLoggedIn(account), isSessionEnded(account)]).toEqual([true, false]);
+  });
+
+  it("não escolhe para o agente uma conta que caiu", () => {
+    const account = extra();
+    write(account.configDir, { accessToken: "", refreshToken: "" });
+    expect(pickAccount("claude")).toBeNull();
   });
 });
 

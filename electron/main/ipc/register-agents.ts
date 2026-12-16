@@ -43,6 +43,10 @@ export function registerAgentsHandlers(ctx: AppContext): void {
   ipcMain.handle("agents:duplicate", (_event, args) => guard(() => agents.duplicate(id(args)), failed));
   ipcMain.handle("agents:remove", (_event, args) => guard(() => agents.remove(id(args)), failed));
   ipcMain.handle("agents:restore", (_event, args) => guard(() => agents.restore(id(args)), failed));
+  ipcMain.handle("agents:purge", (_event, args) => guard(() => agents.purge(Array.isArray(args?.ids) ? args.ids.filter((value: unknown): value is string => typeof value === "string") : undefined), { ok: false }));
+  ipcMain.handle("agents:renameConversation", (_event, args) => guard(() => agents.renameConversation(id(args, "agentId"), id(args, "paneId"), id(args, "title")), failed));
+  ipcMain.handle("agents:removeConversation", (_event, args) => guard(() => agents.removeConversation(id(args, "agentId"), id(args, "paneId")), failed));
+  ipcMain.handle("agents:restoreConversation", (_event, args) => guard(() => agents.restoreConversation(id(args, "agentId"), id(args, "paneId")), failed));
   ipcMain.handle("agents:attachPane", (_event, args) => guard(() => {
     const paneId = id(args, "paneId");
     const pane = ctx.paneConfigs.get(paneId);

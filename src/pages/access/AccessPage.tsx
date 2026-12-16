@@ -620,7 +620,7 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
               </p>
             )}
             {(detection.error || vault.error) && <ErrorLine message={t("access.loadFailed")} onRetry={reload} />}
-            {loading && all.length === 0 && <p className="ob-state">{t("pages.loading")}</p>}
+            {loading && all.length === 0 && <EmptyState activity="search" icon={<ShieldCheck />} title={t("pages.loading")} />}
             {empty ? (
               <EmptyState
                 icon={<ShieldCheck />}
@@ -722,14 +722,13 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
                     </ul>
                   </section>
                 )}
-                {!loading && rows.length === 0 && shownCredentials.length === 0 && (
+                {!loading && !query && rows.length === 0 && shownCredentials.length === 0 && <EmptyState activity="search" icon={<ShieldCheck />} title={t(`access.tabEmpty.${tab}`)} body={t(`access.tabEmpty.${tab}.body`)} />}
+                {!loading && query && rows.length === 0 && shownCredentials.length === 0 && (
                   <div className="ob-empty" role="status">
-                    <p className="ob-empty-body">{query ? t("pages.noMatch") : t(`access.tabEmpty.${tab}`)}</p>
-                    {query && (
-                      <button type="button" className="ui-button ui-button-variant-outline ui-button-size-sm" onClick={() => setQuery("")}>
+                    <p className="ob-empty-body">{t("pages.noMatch")}</p>
+                    <button type="button" className="ui-button ui-button-variant-outline ui-button-size-sm" onClick={() => setQuery("")}>
                         {t("pages.clearSearch")}
                       </button>
-                    )}
                   </div>
                 )}
               </>

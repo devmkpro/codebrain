@@ -45,6 +45,11 @@
   font-size: var(--openbot-text-xs);
 }
 
+/* Desligado, o trilho do OpenBot some no fundo e sobra só a bolinha. */
+.ui-switch:not([data-checked]) {
+  background: color-mix(in srgb, var(--openbot-text-primary) 24%, transparent);
+}
+
 .ui-switch-thumb {
   transition:
     transform var(--openbot-duration-normal) var(--openbot-ease-out),
@@ -152,4 +157,13 @@
   color: var(--openbot-text-muted);
   font-size: var(--openbot-text-sm);
   white-space: nowrap;
+}
+/* Fechar precisa ser achado na hora: fundo próprio e traço na cor do texto. */
+.ui-button-variant-ghost:is(.ui-button-size-icon-sm, .ui-button-size-icon):has(> .lucide-x) {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--openbot-text-primary) 10%, transparent);
+  color: var(--openbot-text-primary);
+}
+.ui-button-variant-ghost:is(.ui-button-size-icon-sm, .ui-button-size-icon):has(> .lucide-x):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--openbot-text-primary) 20%, transparent);
 }

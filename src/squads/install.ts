@@ -55,7 +55,7 @@ export interface SquadAgentCreateInput {
   title: string;
   description: string;
   instructions: string;
-  avatar: { style: "plush" | "flat"; seed: string; color: null };
+  avatar: { style: "plush" | "flat"; seed: string; color: SquadAgentView["avatarColor"] | null };
   cli: string;
   providerId: string | null;
   model: string | null;
@@ -107,7 +107,7 @@ export function toAgentInput(request: SquadInstallRequest, planned: PlannedAgent
     title: agent.title.slice(0, 80),
     description: agent.description.slice(0, 2_000),
     instructions: `${relationships}\n\n${agent.instructions}`.slice(0, 20_000),
-    avatar: { style: "plush", seed: agent.avatarSeed, color: null },
+    avatar: { style: "plush", seed: agent.avatarSeed, color: agent.avatarColor ?? null },
     cli: planned.cli,
     providerId: planned.providerId ?? null,
     model: planned.model ?? null,

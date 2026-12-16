@@ -47,7 +47,9 @@ describe("AgentAvatar com calor", () => {
     const root = container.querySelector(".agent-avatar") as HTMLElement;
     expect(root.dataset.heat).toBe("4");
     const svg = container.querySelector("svg.bloub-avatar-svg")!;
-    const children = Array.from(svg.children).map((child) => child.getAttribute("class") ?? child.tagName);
+    // Ordem no documento = ordem de pintura; o fogo e o corpo ficam no mesmo grupo para se moverem juntos.
+    const children = Array.from(svg.querySelectorAll("g")).map((child) => child.getAttribute("class"));
+    expect(children).toContain("agent-avatar-fire-back");
     expect(children.indexOf("agent-avatar-fire-back")).toBeLessThan(children.indexOf("bloub-avatar-body"));
     expect(children.indexOf("agent-avatar-fire-front")).toBeGreaterThan(children.indexOf("bloub-avatar-face"));
     expect(container.querySelectorAll(".agent-avatar-flame").length).toBeGreaterThan(0);

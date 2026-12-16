@@ -1,59 +1,5 @@
 /* Agentes (C2): só o que o CSS portado do OpenBot não cobre. Tokens do tema. */
 
-.cb-agent-trash {
-  display: flex;
-  width: min(520px, 100%);
-  max-height: min(620px, calc(100dvh - 48px));
-  flex-direction: column;
-  gap: var(--openbot-space-3);
-  padding: var(--openbot-space-4);
-  background: var(--openbot-bg-surface);
-  color: var(--openbot-text-primary);
-}
-
-.cb-agent-trash-header,
-.cb-agent-trash-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--openbot-space-3);
-}
-
-.cb-agent-trash-header h2,
-.cb-agent-trash-row strong {
-  font-weight: 600;
-}
-
-.cb-agent-trash > p,
-.cb-agent-trash-row :is(span, time) {
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-}
-
-.cb-agent-trash-list {
-  min-height: 0;
-  overflow: auto;
-  border-block-start: 1px solid var(--openbot-border);
-}
-
-.cb-agent-trash-row {
-  border-block-end: 1px solid var(--openbot-border);
-  padding-block: var(--openbot-space-2);
-}
-
-.cb-agent-trash-row > div {
-  display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: var(--openbot-space-1);
-}
-
-.cb-agent-trash-row :is(strong, span) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* "Novo agente" ocupa a área do app, como a tela de criar agente do OpenBot. */
 .cb-new-agent-dialog {
   position: fixed;
@@ -275,3 +221,17 @@
 
 /* Caminho do projeto inteiro, em duas linhas se precisar: nunca cortado. */
 .first-agent-setup-panel .cb-agent-project-path { white-space: normal; overflow: visible; overflow-wrap: anywhere; min-width: 0; }
+
+/* 3) Personagem de um lado, dados do outro: a tela larga é usada inteira. */
+.first-agent-setup-panel { container: first-agent / inline-size; }
+.first-agent-setup-panel .ui-button.first-agent-face-choice { width: 52px; height: 52px; flex-basis: 52px; border-radius: 16px; }
+.first-agent-setup-panel .first-agent-face-choice .agent-avatar { width: 36px; height: 36px; --agent-avatar-optical-offset: 0px; }
+.first-agent-setup-panel .first-agent-face-options { gap: 6px; }
+.first-agent-setup-panel .first-agent-suggestion-card { border: 1px solid var(--openbot-border-strong); border-radius: 18px; background: var(--openbot-bg-surface); }
+@container first-agent (min-width: 860px) {
+  .first-agent-setup-panel .first-agent-editor { width: min(960px, calc(100% - 48px)); grid-template-columns: 380px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; align-content: start; gap: 14px 48px; padding-block: 32px; }
+  .first-agent-setup-panel .first-agent-editor > :is(.first-agent-live-avatar, .first-agent-avatar-fieldset) { grid-column: 1; justify-self: center; }
+  .first-agent-setup-panel .first-agent-editor > :is(.first-agent-fields, .first-agent-error, .first-agent-submit-actions) { grid-column: 2; }
+  .first-agent-setup-panel .first-agent-editor > .first-agent-fields { grid-row: 1 / span 3; }
+  .first-agent-setup-panel .first-agent-live-avatar, .first-agent-setup-panel .first-agent-live-avatar .agent-avatar { width: 132px; height: 132px; }
+}

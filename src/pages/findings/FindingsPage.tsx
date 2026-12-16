@@ -1,6 +1,6 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
-/* Página Findings no padrão TasksPage do OpenBot: seções por estado, linhas
-   com gravidade, estado e quem registrou, e o painel do finding com passos,
+/* Página Findings: placar do que já foi resolvido, um quadro por estado com
+   gravidade e quem registrou, e o painel do finding com passos,
    evidências e o próximo passo (corrigir, confirmar, reabrir, pedir
    decisão). Substitui a seção Findings da Central. Dados: a mesma ponte
    `codeBrainApp.findings` (list, update). As regras de transição são as do
@@ -8,6 +8,7 @@
 import React from "react";
 import { Bug } from "lucide-react";
 import { notify } from "../../lib/notify";
+import { AgentFace, Board, BoardColumn, useAgentLookup } from "../board";
 import {
   DetailPanel,
   EmptyState,
@@ -59,6 +60,7 @@ export const FINDING_TRANSITIONS: Record<FindingStatus, FindingStatus[]> = {
 
 const SECTIONS = ["needs_decision", "open", "fixed", "verified"] as const;
 type Section = (typeof SECTIONS)[number];
+const TONE = { needs_decision: "warning", open: "danger", fixed: "info", verified: "success" } as const;
 const SEVERITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
 const ACTOR = "usuario";
 /** Chave de texto em camelCase (C3): needs_decision → needsDecision. */
@@ -181,6 +183,7 @@ export function FindingsPage() {
 function ProjectFindings({ workspace, openProject }: ReturnType<typeof useActiveProject>) {
   const text = useText();
   const { t } = text;
+  const agentOf = useAgentLookup();
   const [query, setQuery] = React.useState("");
   const [selected, setSelected] = React.useState<string | null>(null);
   const list = useResource<Finding[]>(
@@ -216,49 +219,63 @@ function ProjectFindings({ workspace, openProject }: ReturnType<typeof useActive
         {!workspace ? (
           <NeedsProject icon={<Bug />} title={t("findings.title")} onOpen={() => void openProject()} />
         ) : !list.loading && !list.error && list.data.length === 0 ? (
-          <EmptyState icon={<Bug />} title={t("findings.empty.title")} body={t("findings.empty.body")} actions={<GoAgentsButton />} />
+          <EmptyState activity="search" icon={<Bug />} title={t("findings.empty.title")} body={t("findings.empty.body")} actions={<GoAgentsButton />} />
         ) : (
           <>
+            {list.data.length > 0 && (
+              <div className="cb-health">
+                <strong>{t("findings.health", { done: list.data.filter((finding) => finding.status === "verified").length, total: list.data.length })}</strong>
+                <span className="cb-health-bar" aria-hidden>
+                  {(["verified", "fixed", "needs_decision", "open"] as const).map((part) => {
+                    const size = list.data.filter((finding) => findingSection(finding) === part).length;
+                    return size > 0 && <i key={part} data-part={part} style={{ flex: size }} />;
+                  })}
+                </span>
+              </div>
+            )}
             <div className="ob-page-toolbar">
               <SearchField label={t("findings.search")} value={query} onChange={setQuery} />
             </div>
             {list.error && <ErrorLine message={t("findings.loadFailed")} onRetry={() => void list.reload()} />}
             {list.loading && list.data.length === 0 && <p className="ob-state">{t("pages.loading")}</p>}
-            {SECTIONS.map((section) => {
-              const items = shown.filter((finding) => findingSection(finding) === section);
-              if (items.length === 0) return null;
-              return (
-                <section key={section} className="tasks-page-section" data-closed={section === "verified" ? "" : undefined} aria-labelledby={`findings-${section}`}>
-                  <h2 id={`findings-${section}`} className="tasks-page-section-heading">
-                    <span>{t(`findings.section.${keyOf(section)}`)}</span>
-                    <span className="tasks-page-count">{text.formatNumber(items.length)}</span>
-                  </h2>
-                  <ul className="tasks-page-list">
-                    {items.map((finding) => (
-                      <li key={finding.id}>
-                        <button
-                          type="button"
-                          className="ui-button ui-button-variant-ghost tasks-page-row"
-                          data-selected={selected === finding.id ? "" : undefined}
-                          aria-pressed={selected === finding.id}
-                          aria-label={t("findings.row", { title: finding.title, severity: severity(finding), status: status(finding) })}
-                          onClick={() => setSelected(selected === finding.id ? null : finding.id)}
-                        >
-                          <span className="findings-severity" data-severity={finding.severity} aria-hidden="true" />
-                          <span className="tasks-page-row-title" title={finding.title}>
-                            {finding.title}
-                          </span>
-                          <span className="tasks-page-status" data-tone={section === "needs_decision" ? "attention" : finding.status === "reopened" ? "danger" : undefined}>
-                            {status(finding)}
-                          </span>
-                          <span className="tasks-page-status">{severity(finding)}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              );
-            })}
+            {shown.length > 0 && <Board>
+              {SECTIONS.map((section) => {
+                const items = shown.filter((finding) => findingSection(finding) === section);
+                return (
+                  <BoardColumn key={section} id={`findings-${section}`} title={t(`findings.section.${keyOf(section)}`)} count={text.formatNumber(items.length)} tone={TONE[section]} closed={section === "verified"} empty={t(`findings.column.empty.${keyOf(section)}`)}>
+                    {items.map((finding) => {
+                      const person = finding.status === "fixed" ? finding.fixed_by : finding.status === "verified" ? finding.verified_by : finding.reporter;
+                      const agent = agentOf(person);
+                      return (
+                        <li key={finding.id}>
+                          <button
+                            type="button"
+                            className="cb-board-card"
+                            aria-pressed={selected === finding.id}
+                            aria-label={t("findings.row", { title: finding.title, severity: severity(finding), status: status(finding) })}
+                            onClick={() => setSelected(selected === finding.id ? null : finding.id)}
+                          >
+                            <span className="cb-board-tags">
+                              <span className="cb-severity" data-severity={finding.severity}>{severity(finding)}</span>
+                              <small>{finding.status === "reopened" ? status(finding) : finding.category}</small>
+                            </span>
+                            <strong dir="auto">{finding.title}</strong>
+                            {finding.location && <code title={finding.location}>{finding.location.split(/[\\/]/).pop()}</code>}
+                            {(agent || person) && (
+                              <span className="cb-board-who">
+                                {agent && <AgentFace agent={agent} size={22} />}
+                                <span>{agent?.name ?? person}</span>
+                                <time>{relative(text, finding.updated_at ?? finding.created_at)}</time>
+                              </span>
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </BoardColumn>
+                );
+              })}
+            </Board>}
             {!list.loading && list.data.length > 0 && shown.length === 0 && (
               <div className="ob-empty" role="status">
                 <p className="ob-empty-body">{t("pages.noMatch")}</p>
@@ -274,9 +291,7 @@ function ProjectFindings({ workspace, openProject }: ReturnType<typeof useActive
         <DetailPanel title={current.title || t("findings.detail.title")} onClose={() => setSelected(null)}>
           <div className="ob-detail">
             <p className="ob-detail-meta">
-              <span className="ob-tone" data-tone={current.severity === "high" ? "danger" : current.severity === "medium" ? "warning" : "info"}>
-                {severity(current)}
-              </span>{" "}
+              <span className="cb-severity" data-severity={current.severity}>{severity(current)}</span>{" "}
               · {status(current)} · {relative(text, current.updated_at ?? current.created_at)}
             </p>
             {(

@@ -85,6 +85,29 @@ describe("AgentsService (C2)", () => {
     expect(svc.get(agent!.id)!.paneIds).toEqual(["p1"]);
   });
 
+  it("conversa: renomeia, apaga para a lixeira, não volta sozinha, restaura no lugar e some de vez", () => {
+    const svc = make();
+    const a = svc.create({ name: "A" }).agent!;
+    svc.attachPane(a.id, "p1");
+    clock += 1000;
+    svc.attachPane(a.id, "p2");
+    expect(svc.renameConversation(a.id, "p1", "  Corrigir\nlogin ").agent?.conversations?.[1].title).toBe("Corrigir login");
+    expect(svc.renameConversation(a.id, "nada", "x").ok).toBe(false);
+    expect(svc.removeConversation(a.id, "p1").agent?.conversations?.map((item) => item.paneId)).toEqual(["p2"]);
+    expect(svc.agentForPane("p1")).toBeNull();
+    expect(svc.attachPane(a.id, "p1").ok).toBe(false);
+    const reopened = make();
+    expect(reopened.listTrash()).toMatchObject([{ id: "p1", name: "Corrigir login", conversationOf: { agentId: a.id, agentName: "A" } }]);
+    expect(reopened.restoreConversation(a.id, "p1").agent?.conversations?.map((item) => item.paneId)).toEqual(["p2", "p1"]);
+    reopened.removeConversation(a.id, "p1");
+    reopened.removeConversation(a.id, "p2");
+    reopened.purge(["p1"]);
+    expect(reopened.listTrash().map((item) => item.id)).toEqual(["p2"]);
+    expect(reopened.restoreConversation(a.id, "p1").ok).toBe(false);
+    clock += AGENT_TRASH_MS + 1;
+    expect(reopened.restoreConversation(a.id, "p2").ok).toBe(false);
+  });
+
   it("excluir vai para a lixeira, solta o pane e restaurar desfaz; após 7 dias some", () => {
     const svc = make();
     const a = svc.create({ name: "A" }).agent!;
@@ -94,7 +117,7 @@ describe("AgentsService (C2)", () => {
     expect(svc.list().map((x) => x.name)).toEqual(["B"]);
     expect(svc.agentForPane("p1")).toBeNull();
     const reopened = make();
-    expect(reopened.listTrash()).toEqual([{ id: a.id, name: "A", workspacePath: null, expiresAt: clock + AGENT_TRASH_MS }]);
+    expect(reopened.listTrash()).toMatchObject([{ id: a.id, name: "A", workspacePath: null, expiresAt: clock + AGENT_TRASH_MS }]);
     expect(reopened.restore(a.id).agent?.conversations).toMatchObject([{ paneId: "p1" }]);
     expect(reopened.list().map((x) => x.name)).toEqual(["A", "B"]);
     expect(reopened.listTrash()).toEqual([]);

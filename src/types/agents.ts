@@ -40,6 +40,13 @@ export interface AgentConversation {
   paneId: string;
   workspacePath: string | null;
   createdAt: number;
+  /** Nome da conversa: o que a pessoa deu ou o começo do primeiro pedido. */
+  title?: string;
+}
+
+/** Conversa apagada: fica na lixeira por 7 dias. */
+export interface RemovedConversation extends AgentConversation {
+  deletedAt: number;
 }
 
 export interface Agent {
@@ -78,9 +85,10 @@ export interface Agent {
   /** Panes vivos ligados a ele, calculado. */
   paneIds: string[];
   conversations?: AgentConversation[];
+  removedConversations?: RemovedConversation[];
 }
 
-type Computed = "id" | "createdAt" | "updatedAt" | "status" | "paneIds" | "conversations";
+type Computed = "id" | "createdAt" | "updatedAt" | "status" | "paneIds" | "conversations" | "removedConversations";
 export type AgentCreateInput = Partial<Omit<Agent, Computed>> & { name: string };
 export type AgentPatch = Partial<Omit<Agent, Computed>>;
 export interface AgentResult {
@@ -94,6 +102,12 @@ export interface AgentTrashEntry {
   name: string;
   workspacePath: string | null;
   expiresAt: number;
+  title?: string;
+  avatar?: AgentAvatarSpec;
+  /** Quantas conversas voltam junto com o agente. */
+  conversationCount?: number;
+  /** Só em conversa apagada: de qual agente ela é. `id` é o paneId. */
+  conversationOf?: { agentId: string; agentName: string };
 }
 
 export type AgentTrashResult = { ok: true; items: AgentTrashEntry[] } | { ok: false };
@@ -114,6 +128,11 @@ export interface AgentsBridge {
   duplicate: (args: { id: string }) => Promise<AgentResult>;
   remove: (args: { id: string }) => Promise<AgentResult>;
   restore: (args: { id: string }) => Promise<AgentResult>;
+  /** Apaga de vez o que já está na lixeira. Sem ids, esvazia tudo. */
+  purge: (args: { ids?: string[] }) => Promise<{ ok: boolean; error?: string }>;
+  renameConversation: (args: { agentId: string; paneId: string; title: string }) => Promise<AgentResult>;
+  removeConversation: (args: { agentId: string; paneId: string }) => Promise<AgentResult>;
+  restoreConversation: (args: { agentId: string; paneId: string }) => Promise<AgentResult>;
   attachPane: (args: { agentId: string; paneId: string }) => Promise<{ ok: boolean; error?: string }>;
   conversationSession?: (args: { agentId: string; paneId: string }) => Promise<NativeResumePane | null>;
   detachPane: (args: { paneId: string }) => Promise<{ ok: boolean }>;
@@ -124,6 +143,7 @@ export interface AgentsBridge {
 
 export const AGENT_LIMITS = {
   name: 60,
+  conversationTitle: 80,
   title: 80,
   description: 2_000,
   instructions: 20_000,

@@ -1,4 +1,5 @@
 ﻿import React from "react";
+import { hasMod, shortcutLabel } from "@/lib/platform";
 import { fileKey } from "./FileTree";
 import { Circle, X$1, Save } from "../../stores/providers-store";
 
@@ -22,7 +23,7 @@ export function Editor() {
   }, [active, markSaved]);
   React.useEffect(() => {
     const handler = e => {
-      const meta = e.metaKey || e.ctrlKey;
+      const meta = hasMod(e);
       if (meta && e.key === "s") {
         e.preventDefault();
         save();
@@ -55,7 +56,7 @@ export function Editor() {
       })}
         {active && <div className="ml-auto flex items-center px-3">
             <span role="alert">{failedKey === activeKey && t("settings.saveFailed")}</span>
-            <button onClick={save} className="flex items-center gap-1 font-mono text-[10px] font-bold text-indigo-500/70 hover:text-indigo-400" title={`Save (${/Mac/i.test(navigator.userAgent) ? '⌘' : 'Ctrl'}+S)`}>
+            <button onClick={save} className="flex items-center gap-1 font-mono text-[10px] font-bold text-indigo-500/70 hover:text-indigo-400" title={`Save (${shortcutLabel('Ctrl', 'S')})`}>
               <Save size={12} strokeWidth={1.5} /> SAVE
             </button>
           </div>}

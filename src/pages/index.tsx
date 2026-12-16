@@ -1,28 +1,28 @@
-/* Páginas Memória, Tarefas, Rotinas, Skills e Findings,
-   (dono: FAZ TUDO 2). O shell monta <PageRoutes route={…} /> nas rotas de
-   PAGE_ROUTES e <PagesHost /> uma vez. */
-import { AccessPage } from "./access/AccessPage";
+/* Páginas Memória, Tarefas, Rotinas, Skills, Findings, Acessos e Progresso.
+   O shell monta <PageRoutes route={…} /> nas rotas de PAGE_ROUTES e
+   <PagesHost /> uma vez. Cada página só entra na memória quando é aberta:
+   não reexporte uma página daqui, isso a carregaria junto com o app. */
+import React from "react";
 import { AccessApprovalHost } from "./access/AccessApprovalHost";
-import { AccessAudit, AgentAccessPage, type AgentAccessPageProps } from "./access/AgentAccessPage";
-import { FindingsPage } from "./findings/FindingsPage";
-import { MemoryPage } from "./memory/MemoryPage";
 import { openPage } from "./parts";
-import { RoutinesPage } from "./routines/RoutinesPage";
-import { SkillsPage } from "./skills/SkillsPage";
-import { TasksPage } from "./tasks/TasksPage";
 
-export { AccessAudit, AccessPage, AgentAccessPage, type AgentAccessPageProps, FindingsPage, MemoryPage, RoutinesPage, SkillsPage, TasksPage, openPage };
+export { openPage };
 
-export const PAGE_ROUTES = ["/memoria", "/tarefas", "/rotinas", "/skills", "/findings", "/acessos"] as const;
+const PAGES: Record<string, React.ComponentType> = {
+  "/memoria": React.lazy(() => import("./memory/MemoryPage").then((page) => ({ default: page.MemoryPage }))),
+  "/tarefas": React.lazy(() => import("./tasks/TasksPage").then((page) => ({ default: page.TasksPage }))),
+  "/rotinas": React.lazy(() => import("./routines/RoutinesPage").then((page) => ({ default: page.RoutinesPage }))),
+  "/skills": React.lazy(() => import("./skills/SkillsPage").then((page) => ({ default: page.SkillsPage }))),
+  "/findings": React.lazy(() => import("./findings/FindingsPage").then((page) => ({ default: page.FindingsPage }))),
+  "/acessos": React.lazy(() => import("./access/AccessPage").then((page) => ({ default: () => <page.AccessPage /> }))),
+  "/progresso": React.lazy(() => import("./progress/ProgressPage").then((page) => ({ default: page.ProgressPage }))),
+};
+
+export const PAGE_ROUTES = ["/memoria", "/tarefas", "/rotinas", "/skills", "/findings", "/acessos", "/progresso"] as const;
 
 export function PageRoutes({ route }: { route: string }) {
-  if (route === "/memoria") return <MemoryPage />;
-  if (route === "/tarefas") return <TasksPage />;
-  if (route === "/rotinas") return <RoutinesPage />;
-  if (route === "/skills") return <SkillsPage />;
-  if (route === "/findings") return <FindingsPage />;
-  if (route === "/acessos") return <AccessPage />;
-  return null;
+  const Page = PAGES[route];
+  return Page ? <React.Suspense fallback={null}><Page /></React.Suspense> : null;
 }
 
 export function PagesHost() {

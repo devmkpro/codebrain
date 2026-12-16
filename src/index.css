@@ -19,7 +19,9 @@
 @import "./styles/primitives.css";
 @import "./styles/ob-react.css";
 @import "./styles/agent-avatar.css";
+@import "./styles/agent-activity-motion.css";
 @import "./styles/window-controls-overlay.css";
+@import "./styles/density.css";
 
 /* ── Fonte de UI ───────────────────────────────────────────────────────────
    O OpenBot usa Inter via `@fontsource-variable/inter`; aqui ela vem do

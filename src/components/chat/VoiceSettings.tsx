@@ -16,27 +16,6 @@ export function VoiceSettings() {
                 <p className="cb-settings-label">{t('settings.voice.provider')}</p>
                 <p className="cb-settings-note">{t('settings.voice.localAutomatic')}</p>
               </div>
-              <div className="space-y-2">
-                  <div>
-                    <p className="cb-settings-label block mb-1">{t('settings.voice.binary')}</p>
-                    <input
-                      value={audioConfig?.localBinaryPath ?? ''}
-                      onChange={e => setAudioConfig((c: any) => ({ ...c, localBinaryPath: e.target.value }))}
-                      className="ui-input w-full"
-                      placeholder={t('settings.voice.binaryPlaceholder')}
-                    />
-                  </div>
-                  <div>
-                    <p className="cb-settings-label block mb-1">{t('settings.voice.localModel')}</p>
-                    <input
-                      value={audioConfig?.localModelPath ?? ''}
-                      onChange={e => setAudioConfig((c: any) => ({ ...c, localModelPath: e.target.value }))}
-                      className="ui-input w-full"
-                      placeholder={t('settings.voice.localModelPlaceholder')}
-                    />
-                    <p className="cb-settings-note mt-1">{t('settings.voice.localFooter')}</p>
-                  </div>
-              </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <p className="cb-settings-label block mb-1">{t('settings.voice.language')}</p>
@@ -81,6 +60,30 @@ export function VoiceSettings() {
                 </button>
               </div>
 
+              <details className="cb-voice-advanced">
+                <summary>{t('settings.voice.advanced')}</summary>
+                <div className="space-y-3">
+              <div className="space-y-2">
+                  <div>
+                    <p className="cb-settings-label block mb-1">{t('settings.voice.binary')}</p>
+                    <input
+                      value={audioConfig?.localBinaryPath ?? ''}
+                      onChange={e => setAudioConfig((c: any) => ({ ...c, localBinaryPath: e.target.value }))}
+                      className="ui-input w-full"
+                      placeholder={t('settings.voice.binaryPlaceholder')}
+                    />
+                  </div>
+                  <div>
+                    <p className="cb-settings-label block mb-1">{t('settings.voice.localModel')}</p>
+                    <input
+                      value={audioConfig?.localModelPath ?? ''}
+                      onChange={e => setAudioConfig((c: any) => ({ ...c, localModelPath: e.target.value }))}
+                      className="ui-input w-full"
+                      placeholder={t('settings.voice.localModelPlaceholder')}
+                    />
+                    <p className="cb-settings-note mt-1">{t('settings.voice.localFooter')}</p>
+                  </div>
+              </div>
               {/* Chunk ms + Target WPM */}
               <div className="space-y-2">
                 <div>
@@ -115,9 +118,11 @@ export function VoiceSettings() {
                   placeholder={t('settings.voice.promptExample')}
                 />
               </div>
+                </div>
+              </details>
 
               {/* Save button */}
-              <div className="flex items-center gap-2 pt-1">
+              <div className="cb-voice-save flex items-center gap-2 pt-1">
                 <button
                   onClick={async () => {
                     if (!audioConfig) return;
