@@ -14,32 +14,34 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.1.16",
+    "version": "3.1.17",
     "date": "16/12/2026",
     "highlights": [
       {
+        "kind": "fix",
+        "text": "A Lixeira de agentes permite restaurar agentes pela barra lateral ou pelo menu Mais durante o prazo de sete dias."
+      },
+      {
+        "kind": "fix",
+        "text": "A divisória entre o chat e os terminais SSH pode ser arrastada. O Codebrain guarda a largura escolhida e mantém as sessões abertas durante o ajuste."
+      }
+    ]
+  },
+  {
+    "version": "3.1.16",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "let users remove all SSH entries from the access list"
+      },
+      {
         "kind": "feat",
-        "text": "Abra vários terminais SSH no painel lateral. O botão de adicionar mantém as outras sessões abertas e a grade acompanha a largura do painel."
-      },
-      {
-        "kind": "feat",
-        "text": "Arraste arquivos para o histórico ou para o campo de mensagem. O seletor de anexos abre com todos os tipos de arquivo."
+        "text": "add a multi-session SSH panel and improve chat controls"
       },
       {
         "kind": "fix",
-        "text": "O catálogo de modelos do Kiro aparece na criação e nas configurações do agente, antes de abrir uma conversa."
-      },
-      {
-        "kind": "fix",
-        "text": "As saídas de ferramentas ficam recolhidas. Fechar uma saída longa mantém a posição na conversa."
-      },
-      {
-        "kind": "fix",
-        "text": "O Windows usa a moldura nativa nas janelas do Codebrain. O terminal destacado acompanha a mesma sessão SSH, e os controles do chat se ajustam à largura disponível."
-      },
-      {
-        "kind": "fix",
-        "text": "Todas as entradas em SSHs e máquinas têm uma ação de remoção. Os acessos e chaves detectados podem ser restaurados à lista."
+        "text": "load Kiro models before opening a chat"
       }
     ]
   },

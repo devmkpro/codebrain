@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.17] — 2026-12-16
+
+### Fixes
+
+- A Lixeira de agentes permite restaurar agentes pela barra lateral ou pelo menu Mais durante o prazo de sete dias.
+- A divisória entre o chat e os terminais SSH pode ser arrastada. O Codebrain guarda a largura escolhida e mantém as sessões abertas durante o ajuste.
+
 ## [3.1.16] — 2026-12-16
 
 ### Features
