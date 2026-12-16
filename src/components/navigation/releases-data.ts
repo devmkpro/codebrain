@@ -14,152 +14,150 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.1.16",
+    "date": "16/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Abra vários terminais SSH no painel lateral. O botão de adicionar mantém as outras sessões abertas e a grade acompanha a largura do painel."
+      },
+      {
+        "kind": "feat",
+        "text": "Arraste arquivos para o histórico ou para o campo de mensagem. O seletor de anexos abre com todos os tipos de arquivo."
+      },
+      {
+        "kind": "fix",
+        "text": "O catálogo de modelos do Kiro aparece na criação e nas configurações do agente, antes de abrir uma conversa."
+      },
+      {
+        "kind": "fix",
+        "text": "As saídas de ferramentas ficam recolhidas. Fechar uma saída longa mantém a posição na conversa."
+      },
+      {
+        "kind": "fix",
+        "text": "O Windows usa a moldura nativa nas janelas do Codebrain. O terminal destacado acompanha a mesma sessão SSH, e os controles do chat se ajustam à largura disponível."
+      },
+      {
+        "kind": "fix",
+        "text": "Todas as entradas em SSHs e máquinas têm uma ação de remoção. Os acessos e chaves detectados podem ser restaurados à lista."
+      }
+    ]
+  },
+  {
     "version": "3.1.15",
-    "date": "15/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Durante uma resposta, o chat atualiza só o trecho em andamento. O histórico completo é carregado ao abrir a conversa e quando uma mensagem é salva."
+        "text": "measure Electron and harness process memory separately"
       },
       {
         "kind": "fix",
-        "text": "Claude Code libera o processo após dez minutos de inatividade quando não há trabalho pendente. Gemini e Antigravity também liberam processos ociosos quando permitem retomar a sessão."
+        "text": "release idle harness processes and resume native sessions"
       },
       {
         "kind": "fix",
-        "text": "O painel de desempenho separa a memória residente do Electron, dos agentes e dos demais processos filhos no Windows e no Linux."
+        "text": "refresh only live chat messages during streaming"
       }
     ]
   },
   {
     "version": "3.1.14",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Rascunhos longos rolam dentro do campo de mensagem e mantêm os botões do chat visíveis, inclusive em janelas baixas."
+        "text": "keep long chat drafts inside the composer"
+      },
+      {
+        "kind": "fix",
+        "text": "reduce verification load on the shared runner"
       }
     ]
   },
   {
     "version": "3.1.13",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
-        "kind": "feat",
-        "text": "Agentes salvos podem lembrar permissões de API para uma variável ou para todas, nos respectivos domínios aprovados. A revogação fica em Configurações → Variáveis de ambiente."
-      },
-      {
         "kind": "fix",
-        "text": "O build de Windows pode ser repetido automaticamente quando uma dependência falha no download."
+        "text": "retry Windows installers after transient runner failures"
       }
     ]
   },
   {
     "version": "3.1.12",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Consultas autenticadas podem lembrar a autorização de uma variável ou de todas as variáveis para o agente salvo, nos respectivos domínios aprovados. Revogue permissões em Configurações → Variáveis de ambiente."
-      }
-    ]
-  },
-  {
-    "version": "3.1.11",
-    "date": "14/12/2026",
-    "highlights": [
-      {
-        "kind": "feat",
-        "text": "Agentes consultam APIs HTTPS usando o nome de uma variável protegida. O Codebrain pede aprovação da URL e aplica o token sem mostrá-lo ao agente."
-      },
-      {
-        "kind": "fix",
-        "text": "Conversas retomadas recebem as instruções atuais para localizar ferramentas do MCP mesmo com o catálogo em cache."
-      }
-    ]
-  },
-  {
-    "version": "3.1.10",
-    "date": "14/12/2026",
-    "highlights": [
-      {
-        "kind": "feat",
-        "text": "Agentes consultam APIs HTTPS com variáveis protegidas do Codebrain. O usuário aprova a URL e o agente recebe a resposta da API com o token oculto."
-      },
-      {
-        "kind": "fix",
-        "text": "Conversas retomadas recebem as instruções atuais para localizar ferramentas com catálogo em cache. A verificação de credenciais do Git Digest mantém a cobertura e usa diretórios temporários com criação e limpeza síncronas."
+        "text": "remember protected API permissions for saved agents"
       }
     ]
   },
   {
     "version": "3.1.9",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
-        "kind": "feat",
-        "text": "Agentes consultam APIs HTTPS usando o nome da variável protegida. O Codebrain pede aprovação para o destino, aplica a credencial e devolve a resposta da API sem expor o token."
-      },
-      {
         "kind": "fix",
-        "text": "Agentes iniciados ou retomados recebem as instruções para descobrir a ferramenta mesmo com o catálogo em cache, dentro do limite de tamanho do prompt."
+        "text": "preserve explicit secret guidance when launching agents"
       }
     ]
   },
   {
     "version": "3.1.8",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
-        "kind": "feat",
-        "text": "Consulte APIs HTTPS pelo nome de uma variável protegida. Após aprovação do destino, o Codebrain envia a credencial e retorna a resposta protegida ao agente."
-      },
-      {
         "kind": "fix",
-        "text": "Conversas ACP retomadas recebem instruções para encontrar ferramentas mesmo com o catálogo em cache. As instruções de descoberta respeitam os limites de tamanho do chat."
+        "text": "fit native tool discovery within prompt budgets"
       }
     ]
   },
   {
     "version": "3.1.7",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
-        "kind": "feat",
-        "text": "Agentes podem consultar APIs HTTPS com variáveis protegidas. O Codebrain pede aprovação para a URL exata, aplica a credencial e devolve a resposta sem expor o token."
+        "kind": "fix",
+        "text": "refresh tool discovery when resuming ACP chats"
       },
       {
-        "kind": "fix",
-        "text": "Conversas retomadas no Antigravity e outros clientes ACP recebem as instruções atuais para descobrir ferramentas do Codebrain, inclusive quando a lista está em cache."
+        "kind": "feat",
+        "text": "let agents query HTTPS APIs with protected variables"
       }
     ]
   },
   {
     "version": "3.1.6",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "O chat registra as respostas do Antigravity mesmo quando o provedor usa o mesmo identificador para o raciocínio e a resposta."
+        "text": "preserve ACP replies when providers reuse message IDs"
       }
     ]
   },
   {
     "version": "3.1.5",
-    "date": "14/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Novas sessões de todos os agentes têm acesso ao sistema local por padrão. A opção em Configurações permite voltar às permissões de pasta de cada agente."
+        "text": "reclaim idle Chrome sessions while preserving active use"
       },
       {
         "kind": "fix",
-        "text": "O Claude Code inicia na primeira mensagem e libera o processo após uma hora de inatividade, preservando a conversa para retomada e mantendo o processo ativo enquanto houver tarefas ou agendamentos."
+        "text": "release idle Claude Code processes and resume their sessions"
       },
       {
         "kind": "fix",
-        "text": "O Chrome de scraping fecha após um período sem uso e preserva sessões em uso, inclusive quando a janela está em foco."
+        "text": "retain TCP port fixes in release notes"
+      },
+      {
+        "kind": "fix",
+        "text": "give agents full system access by default"
       }
     ]
   },

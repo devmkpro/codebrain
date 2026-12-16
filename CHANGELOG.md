@@ -2,6 +2,20 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.1.16] — 2026-12-16
+
+### Features
+
+- Abra vários terminais SSH no painel lateral. O botão de adicionar mantém as outras sessões abertas e a grade acompanha a largura do painel.
+- Arraste arquivos para o histórico ou para o campo de mensagem. O seletor de anexos abre com todos os tipos de arquivo.
+
+### Fixes
+
+- O catálogo de modelos do Kiro aparece na criação e nas configurações do agente, antes de abrir uma conversa.
+- As saídas de ferramentas ficam recolhidas. Fechar uma saída longa mantém a posição na conversa.
+- O Windows usa a moldura nativa nas janelas do Codebrain. O terminal destacado acompanha a mesma sessão SSH, e os controles do chat se ajustam à largura disponível.
+- Todas as entradas em SSHs e máquinas têm uma ação de remoção. Os acessos e chaves detectados podem ser restaurados à lista.
+
 ## [3.1.15] — 2026-12-15
 
 ### Fixes
