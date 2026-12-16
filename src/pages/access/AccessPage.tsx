@@ -17,6 +17,7 @@ import { notify } from "../../lib/notify";
 import { navigate } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
 import { usePanesStore } from "../../stores/panes-store";
+import { useShellStore } from "../../stores/shell-store";
 import { MAX_SSM_LAUNCHER_BYTES, type AccessCredential, type AccessHost, type AccessHostInput } from "../../types/access-vault";
 import type { AccessDetection, AccessState, AccessTestResult, DetectedAccess } from "../../types/access";
 import {
@@ -347,8 +348,12 @@ type Panel =
   | { kind: "learn" }
   | null;
 
-type Undo = { kind: "host"; host: AccessHost } | null;
+type Undo = { host: AccessHost; hiddenAliasId?: string } | null;
 type Pending = { kind: "host"; row: AccessRow } | { kind: "credential"; credential: AccessCredential } | null;
+
+function sshVisibilityId(row: AccessRow): string {
+  return row.kind === "ssh-host" ? row.id.toLowerCase() : row.id;
+}
 
 export function AccessPage({ initialTab = "machines", gitSettings = false }: { initialTab?: AccessTab; gitSettings?: boolean }) {
   const text = useText();
@@ -362,6 +367,9 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
   const [pendingDelete, setPendingDelete] = React.useState<Pending>(null);
   const [undo, setUndo] = React.useState<Undo>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [showHidden, setShowHidden] = React.useState(false);
+  const hiddenSshAccessIds = useShellStore((state) => state.hiddenSshAccessIds);
+  const setSshAccessHidden = useShellStore((state) => state.setSshAccessHidden);
   const launcher = React.useRef<HTMLInputElement>(null);
 
   const detection = useResource<AccessDetection | null>(
@@ -406,12 +414,16 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
 
   const reload = () => setFresh((value) => value + 1);
   const all = accessRows(detection.data, vault.data.hosts);
+  const hiddenIds = new Set(hiddenSshAccessIds);
+  const isHidden = (row: AccessRow) => hiddenIds.has(sshVisibilityId(row));
+  const visible = all.filter((row) => !isHidden(row));
+  const hiddenCount = all.length - visible.length;
   const credentials = vault.data.credentials;
   const badge = (row: AccessRow): AccessBadge => (tests[row.id] ? badgeAfterTest(tests[row.id]!) : badgeOf(row.state));
   // Credenciais não são máquinas: a contagem da aba é só de máquinas e contas.
   const counts = { machines: 0, cloud: 0, git: 0 } as Record<AccessTab, number>;
-  for (const row of all) counts[TAB_OF[row.kind]] += 1;
-  const rows = all.filter((row) => TAB_OF[row.kind] === tab && matchesQuery(query, row.name, row.detail, row.source, t(`access.kind.${row.kind}`)));
+  for (const row of visible) counts[TAB_OF[row.kind]] += 1;
+  const rows = (showHidden ? all : visible).filter((row) => TAB_OF[row.kind] === tab && matchesQuery(query, row.name, row.detail, row.source, t(`access.kind.${row.kind}`)));
   const shownCredentials = tab === "machines" ? credentials.filter((credential) => matchesQuery(query, credential.label)) : [];
   const loading = detection.loading || vault.loading;
   const current = panel && (panel.kind === "detail" || panel.kind === "edit") ? all.find((row) => row.id === panel.id) ?? null : null;
@@ -480,7 +492,10 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
       if (!host) return;
       const outcome = await app()?.accessVault?.deleteHost?.({ id: host.id, confirmed: true });
       if (!outcome?.ok) return notify(t("access.loadFailed"), outcome?.error, "error");
-      setUndo({ kind: "host", host });
+      const aliasId = host.useSshConfig ? `ssh-host:${host.hostname.toLowerCase()}` : undefined;
+      const hiddenAliasId = aliasId && !useShellStore.getState().hiddenSshAccessIds.includes(aliasId) ? aliasId : undefined;
+      if (hiddenAliasId) setSshAccessHidden(hiddenAliasId, true);
+      setUndo({ host, hiddenAliasId });
     } else {
       const outcome = await app()?.accessVault?.deleteCredential?.({ id: target.credential.id, confirmed: true });
       if (!outcome?.ok) return notify(t("access.loadFailed"), outcome?.error, "error");
@@ -496,6 +511,7 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
     if (!target) return;
     const outcome = await app()?.accessVault?.saveHost?.(hostInput(target.host));
     if (!outcome?.ok) return notify(t("access.loadFailed"), outcome?.error, "error");
+    if (target.hiddenAliasId) setSshAccessHidden(target.hiddenAliasId, false);
     reload();
   };
 
@@ -511,6 +527,12 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
   };
 
   const menuFor = (row: AccessRow): ActionMenuItem[] => {
+    if (isHidden(row)) {
+      return [{ id: "restore", label: t("access.hidden.restore"), onSelect: () => {
+        setSshAccessHidden(sshVisibilityId(row), false);
+        if (hiddenCount === 1) setShowHidden(false);
+      } }];
+    }
     const items: ActionMenuItem[] = [];
     if (row.vaultHost) items.push({ id: "terminal", label: t("access.action.terminal"), onSelect: () => void terminal(row) });
     if (row.vaultHost) items.push({ id: "test", label: t("access.action.connect"), onSelect: () => void test(row, true) });
@@ -520,6 +542,12 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
     if (row.vaultHost) items.push({ id: "grant", label: t("access.grant.label"), checked: row.vaultHost.allowAgentAccess || undefined, onSelect: () => void grant(row, !row.vaultHost!.allowAgentAccess) });
     if (row.command) items.push({ id: "copy", label: t("access.action.copy"), onSelect: () => void navigator.clipboard?.writeText(row.command!).catch(() => {}) });
     if (row.vaultHost) items.push({ id: "delete", label: t("pages.delete"), danger: true, onSelect: () => setPendingDelete({ kind: "host", row }) });
+    if (row.kind === "ssh-host" || row.kind === "ssh-key") {
+      items.push({ id: "hide", label: t("access.hidden.remove"), onSelect: () => {
+        setSshAccessHidden(sshVisibilityId(row), true);
+        setPanel((current) => current?.kind === "detail" && current.id === row.id ? null : current);
+      } });
+    }
     return items;
   };
 
@@ -571,6 +599,11 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
             items={(["machines", "cloud"] as AccessTab[]).map((value) => ({ value, label: t(`access.tab.${value}`, { count: counts[value] }) }))}
           />}
           <SearchField label={t("access.search")} value={query} onChange={setQuery} />
+          {tab === "machines" && hiddenCount > 0 && (
+            <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" aria-pressed={showHidden} onClick={() => setShowHidden((value) => !value)}>
+              {t("access.hidden.show", { count: hiddenCount })}
+            </button>
+          )}
         </div>
             {vault.data.locked !== null && <p className="ob-notice">{t("access.vault.locked", { reason: vault.data.locked })}</p>}
             {notice && (
@@ -605,6 +638,8 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
                   <ul className="ob-rows">
                     {rows.map((row) => {
                       const state = badge(row);
+                      const hidden = isHidden(row);
+                      const stateLabel = t(hidden ? "access.hidden.badge" : `access.badge.${state}`);
                       const menu = menuFor(row);
                       return (
                         <li key={row.id} className="ob-row-with-menu">
@@ -612,7 +647,7 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
                             type="button"
                             className="ui-button ui-button-variant-ghost ob-row"
                             aria-pressed={panel?.kind === "detail" && panel.id === row.id}
-                            aria-label={t("access.row", { name: presentRow(row, t).name, kind: t(`access.kind.${row.kind}`), state: t(`access.badge.${state}`) })}
+                            aria-label={t("access.row", { name: presentRow(row, t).name, kind: t(`access.kind.${row.kind}`), state: stateLabel })}
                             onClick={() => setPanel({ kind: "detail", id: row.id })}
                           >
                             <span className="ob-row-icon">{hasServiceLogo(row.kind) ? <ServiceLogo kind={row.kind} className="ob-service-logo" /> : ICON[row.kind]}</span>
@@ -623,8 +658,8 @@ export function AccessPage({ initialTab = "machines", gitSettings = false }: { i
                               </span>
                             </span>
                             <span className="ob-row-trailing">
-                              <span className="ob-tone" data-tone={BADGE_TONE[state]}>
-                                {testing === row.id ? t("access.testing") : t(`access.badge.${state}`)}
+                              <span className="ob-tone" data-tone={hidden ? "muted" : BADGE_TONE[state]}>
+                                {!hidden && testing === row.id ? t("access.testing") : stateLabel}
                               </span>
                             </span>
                           </button>

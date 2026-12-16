@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../../i18n/runtime";
 import { useNavStore } from "../../stores/nav-store";
 import { usePanesStore } from "../../stores/panes-store";
+import { appStorage } from "../../stores/persist-storage";
+import { useShellStore } from "../../stores/shell-store";
 import { useChatViewStore } from "../../components/chat/chat-view-store";
 import { AccessPage, accessRows, badgeOf, hostInput } from "./AccessPage";
 
@@ -37,6 +39,8 @@ let app: any;
 
 beforeEach(() => {
   setLocale("pt-BR");
+  useChatViewStore.setState({ sidePanel: null, sshPaneId: null, sshPaneIds: [], maximized: false });
+  useShellStore.setState({ hiddenSshAccessIds: [] });
   app = {
     notify: vi.fn(),
     workspaces: { recent: vi.fn(async () => []) },
@@ -114,6 +118,30 @@ describe("Acessos", () => {
     expect(screen.getByRole("button", { name: "prod, SSH, Erro" })).toBeTruthy();
   });
 
+  it("remove hosts e chaves detectados da lista e oferece restauração", async () => {
+    const page = render(<AccessPage />);
+    for (const name of ["prod", "id_ed25519"]) {
+      await openMenu(name);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Remover da lista" }));
+      expect(screen.queryByRole("button", { name: `Ações de ${name}` })).toBeNull();
+    }
+    expect(app.accessVault.deleteHost).not.toHaveBeenCalled();
+    expect(await appStorage.getItem("codebrain.shell")).toMatchObject({
+      state: { hiddenSshAccessIds: ["ssh-host:prod", "ssh-key:id_ed25519"] },
+    });
+    page.unmount();
+
+    render(<AccessPage />);
+    const hidden = await screen.findByRole("button", { name: "Mostrar ocultos (2)" });
+    expect(screen.queryByRole("button", { name: "Ações de prod" })).toBeNull();
+    fireEvent.click(hidden);
+    expect(screen.getByRole("button", { name: "prod, SSH, Oculto" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "id_ed25519, Chave SSH, Oculto" })).toBeTruthy();
+    await openMenu("prod");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Restaurar na lista" }));
+    expect(screen.getByRole("button", { name: "prod, SSH, Não testado" })).toBeTruthy();
+  });
+
   it("conceder a agentes e editar mantêm os campos do host", async () => {
     render(<AccessPage />);
     await openMenu("Salvo");
@@ -159,6 +187,10 @@ describe("Acessos", () => {
   });
 
   it("excluir pede confirmação e oferece desfazer", async () => {
+    app.accessVault.deleteHost.mockImplementation(async () => {
+      app.accessVault.list.mockResolvedValue({ ok: true, hosts: [], credentials: [] });
+      return { ok: true };
+    });
     render(<AccessPage />);
     await openMenu("Salvo");
     fireEvent.click(await screen.findByRole("menuitem", { name: "Excluir" }));
@@ -167,19 +199,24 @@ describe("Acessos", () => {
       fireEvent.click(within(dialog).getByRole("button", { name: "Excluir" }));
     });
     await waitFor(() => expect(app.accessVault.deleteHost).toHaveBeenCalledWith({ id: "h1", confirmed: true }));
+    expect(await screen.findByRole("button", { name: "Mostrar ocultos (1)" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Ações de salvo" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
     await waitFor(() => expect(app.accessVault.saveHost).toHaveBeenCalledWith(expect.objectContaining({ label: "Salvo", hostname: "salvo", credentialId: "c1" })));
+    expect(useShellStore.getState().hiddenSshAccessIds).toEqual([]);
   });
 
-  it("abre somente a sessao SSH retornada pelo cofre", async () => {
+  it("adiciona a sessão SSH retornada pelo cofre sem navegar para outro projeto", async () => {
     app.accessVault.openSsh.mockResolvedValue({ ok: true, paneId: "ssh-1" });
     const previous = (usePanesStore.getState() as { panes: unknown[] }).panes;
-    usePanesStore.setState({ panes: [{ id: "ssh-1", ssh: true, cwd: "C:/proj" }] } as any);
+    usePanesStore.setState({ panes: [{ id: "ssh-0", ssh: true, cwd: "C:/proj" }, { id: "ssh-1", ssh: true, cwd: "C:/outro" }] } as any);
+    useChatViewStore.getState().openSshTerminal("ssh-0");
     try {
       render(<AccessPage />);
       await openMenu("Salvo");
       fireEvent.click(await screen.findByRole("menuitem", { name: /Abrir terminal/i }));
-      await waitFor(() => expect(useChatViewStore.getState()).toMatchObject({ sidePanel: "ssh", sshPaneId: "ssh-1" }));
+      await waitFor(() => expect(useChatViewStore.getState()).toMatchObject({ sidePanel: "ssh", sshPaneId: "ssh-1", sshPaneIds: ["ssh-0", "ssh-1"] }));
+      expect(useNavStore.getState().tabs.map((tab) => tab.workspacePath)).toEqual(["C:\\proj"]);
       expect(app.accessVault.openSsh).toHaveBeenCalledWith({ hostId: "h1" });
       expect(app.pty.spawn).not.toHaveBeenCalled();
     } finally {

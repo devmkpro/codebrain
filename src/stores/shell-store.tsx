@@ -16,10 +16,12 @@ export type Density = "compact" | "normal" | "comfortable";
 interface ShellState {
   railCollapsed: boolean;
   density: Density;
+  hiddenSshAccessIds: string[];
 
   toggleRail: () => void;
   setRailCollapsed: (value: boolean) => void;
   setDensity: (value: Density) => void;
+  setSshAccessHidden: (id: string, hidden: boolean) => void;
 }
 
 export const useShellStore = create<ShellState>()(
@@ -27,10 +29,16 @@ export const useShellStore = create<ShellState>()(
     (set) => ({
       railCollapsed: false,
       density: "normal",
+      hiddenSshAccessIds: [],
 
       toggleRail: () => set((state) => ({ railCollapsed: !state.railCollapsed })),
       setRailCollapsed: (value) => set({ railCollapsed: value }),
       setDensity: (value) => set({ density: value }),
+      setSshAccessHidden: (id, hidden) => set((state) => ({
+        hiddenSshAccessIds: hidden
+          ? [...new Set([...state.hiddenSshAccessIds, id])]
+          : state.hiddenSshAccessIds.filter((item) => item !== id),
+      })),
     }),
     { name: "codebrain.shell", storage: appStorage },
   ),
