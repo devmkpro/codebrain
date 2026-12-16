@@ -45,11 +45,14 @@ export async function showSshPane(paneId: string, timeoutMessage: string): Promi
       finish();
     });
   }
-  const workspace = pane.workspacePath || pane.cwd;
+  const nav = useNavStore.getState();
+  const sshPanel = useChatViewStore.getState();
+  const currentWorkspace = sshPanel.sshPaneIds.length > 0 ? nav.tabs[nav.activeTabIndex]?.workspacePath : undefined;
+  const workspace = currentWorkspace || pane.workspacePath || pane.cwd;
   if (!workspace) throw new Error(timeoutMessage);
-  (useNavStore.getState() as any).openWorkspace(workspace);
+  nav.openWorkspace(workspace);
   navigate("/workspace", { query: { path: workspace } });
-  useChatViewStore.getState().openSshTerminal(paneId);
+  sshPanel.openSshTerminal(paneId);
 }
 
 function check<T extends { ok?: boolean; error?: string }>(result: T | undefined, fallback: string): T {

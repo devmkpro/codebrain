@@ -6,11 +6,13 @@ import type { ChatAgentState, ChatMessage } from "../../../types/chat";
 import { RouterProvider } from "../../../lib/router";
 import { useNavStore } from "../../../stores/nav-store";
 import { usePanesStore } from "../../../stores/panes-store";
+import { useShellStore } from "../../../stores/shell-store";
 import { WorkspaceFrame, useNarrowWindow } from "../../shell/WorkspaceFrame";
 import { WorkspacePageRail } from "../../shell/WorkspacePageRail";
 import { WorkspaceSidebar } from "../../shell/WorkspaceSidebar";
 import "../../shell/openbot-shell.css";
 import { ChatView, type ChatPane } from "../ChatView";
+import { ChatWindowView } from "../ChatWindowView";
 import { useChatStatesStore } from "../chat-data";
 import { AgentHeatTag } from "../../agents/HeatedAgentAvatar";
 import { AgentAvatar } from "../../ui/ob/AgentAvatar";
@@ -30,6 +32,9 @@ const scene = params.get("cena") ?? "conversa";
 const now = Date.now();
 const min = 60_000;
 const WS = "C:/Projetos/loja-web";
+const sshPanes: ChatPane[] = scene === "ssh" ? Array.from({ length: 18 }, (_, i) => ({
+  id: `ssh-fixture-${i}`, agent: "shell", label: `SSH · Sessão ${i + 1} em servidor de testes com um nome comprido`,
+})) : [];
 
 const panes: ChatPane[] = [
   { id: "p-orq", agent: "claude", label: "Orquestrador", model: "claude-opus-4-5", cwd: WS, workspacePath: WS, status: "running" },
@@ -90,6 +95,7 @@ function stateFor(): ChatAgentState {
       cliPrompt: { paneId: "p-orq", agent: "claude", kind: "trust-folder", detectedAt: now, prompt: "Do you trust the files in this folder?", options: ["Yes, proceed", "No, exit"] },
     } as ChatAgentState;
   if (scene === "rica") return { ...base, status: "working", lastActivityAt: now };
+  if (scene === "ferramentas") return { ...base, status: "working", lastActivityAt: now };
   if (scene === "vazia") return { ...base, preview: undefined, lastActivityAt: undefined };
   return base;
 }
@@ -104,7 +110,19 @@ const rich: ChatMessage[] = [
 const PREVIEW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#c9d7c4"/><rect x="60" y="60" width="520" height="280" rx="16" fill="#fff"/><rect x="90" y="100" width="300" height="18" fill="#8aa383"/><rect x="90" y="150" width="440" height="12" fill="#dfe7dc"/><rect x="90" y="280" width="140" height="30" rx="8" fill="#47613f"/></svg>')}`;
 
 const sceneMessages: ChatMessage[] =
-  scene === "rica"
+  scene === "ferramentas"
+    ? [...conversation, {
+      id: "tool-results", paneId: "p-orq", role: "agent", text: "Verificação concluída.", createdAt: now - 30_000, source: "native",
+      steps: Array.from({ length: 24 }, (_, index) => ({
+        id: `tool-${index}`, name: "codebrain.pane_read", status: index === 23 ? "error" : "done",
+        summary: `Consulta ${index + 1} · ${"Argumento de exemplo ".repeat(20)}`,
+        output: Array.from({ length: 300 }, (_, line) => `Linha ${line + 1} do resultado ${index + 1}`).join("\n"),
+      })),
+    }, {
+      id: "live:tools", paneId: "p-orq", role: "agent", text: "", createdAt: now, source: "native", streaming: true,
+      steps: [{ id: "live-tool", name: "Bash", summary: "npm test", status: "running", output: "Testes em andamento." }],
+    }]
+    : scene === "rica"
     ? rich
     : scene === "vazia"
     ? []
@@ -125,6 +143,7 @@ const states: Record<string, ChatAgentState> = {
     cancelQueued: async () => ({ ok: true }),
     interrupt: async () => ({ ok: true }),
     state: async ({ paneId }: { paneId: string }) => states[paneId],
+    windowInfo: async ({ paneId }: { paneId: string }) => panes.find((pane) => pane.id === paneId),
     states: async () => Object.values(states),
     onUpdated: () => () => {},
     onState: () => () => {},
@@ -142,7 +161,11 @@ const quota = (session: number | null, week: number | null) => [
 ];
 (window as any).codeBrainApp = new Proxy((window as any).codeBrainApp ?? {}, {
   get: (target, key) =>
-    key === "agents" || key === "customAcp"
+    key === "chat" && params.has("destacado")
+      ? (window as any).__codebrainChatFixture
+      : key === "gitBranches" && scene === "ssh"
+      ? { run: async () => ({ ok: true, data: { name: "feature/branch-com-nome-comprido", repository: "fixture", revision: "1", detached: false } }) }
+      : key === "agents" || key === "customAcp"
       ? undefined
       : key === "usage"
       ? { heat: async () => ({ ok: true, data: { agents: {}, panes: { "p-orq": 4, "p-ui": 3, "p-be": 2, "p-api": 1 } } }) }
@@ -163,17 +186,19 @@ const quota = (session: number | null, week: number | null) => [
 usePanesStore.setState({ panes, activePaneId: "p-orq" } as any);
 useNavStore.setState({ tabs: [{ workspacePath: WS, view: { kind: "workspace" } }], activeTabIndex: 0, onHome: false } as any);
 useChatStatesStore.setState({ states, started: true });
+if (params.has("recolhido")) useShellStore.getState().setRailCollapsed(true);
 
 function Gallery() {
   const compact = useNarrowWindow();
+  const sidebarClosed = useShellStore((state) => state.railCollapsed);
   return (
     <RouterProvider>
       <div className="app-window cb-app-window" style={{ height: "100vh" }}>
         <WorkspacePageRail appVersion="2.1.0" />
-        <WorkspaceFrame sidebar={<WorkspaceSidebar appVersion="2.1.0" compact={compact} />} sidebarClosed={false} compact={compact} pageKind="agents">
+        <WorkspaceFrame sidebar={<WorkspaceSidebar appVersion="2.1.0" compact={compact} />} sidebarClosed={sidebarClosed} compact={compact} pageKind="agents">
           <main className="cb-shell-main">
             <div className="cb-shell-layer" style={{ display: "flex" }}>
-              <ChatView pane={panes[0]} state={states["p-orq"]} panes={panes} />
+              <ChatView pane={panes[0]} state={states["p-orq"]} panes={panes} sshPanes={sshPanes} />
             </div>
           </main>
         </WorkspaceFrame>
@@ -202,4 +227,6 @@ function HeatGallery() {
 
 const PHOTO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#3b6e8f"/><circle cx="40" cy="30" r="14" fill="#f1d3b8"/><path d="M12 80c0-22 12-32 28-32s28 10 28 32z" fill="#f4f4f4"/></svg>')}`;
 
-createRoot(document.getElementById("root")!).render(scene === "calor" ? <HeatGallery /> : <Gallery />);
+createRoot(document.getElementById("root")!).render(
+  scene === "calor" ? <HeatGallery /> : params.has("destacado") ? <RouterProvider><ChatWindowView paneId="p-orq" /></RouterProvider> : <Gallery />,
+);

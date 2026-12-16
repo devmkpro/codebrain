@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain } from "electron";
 import { freemem, totalmem } from "node:os";
 import { safeSend, type AppContext } from "../context";
 import { paneMissionMetadata, spawnPaneInternal } from "../services/pane-spawn";
-import { createDetachedPaneWindow } from "../window";
+import { createDetachedPaneWindow, getDetachedPaneWindow } from "../window";
 import { getAgentsService } from "./register-agents";
 import { conversationHandoff } from "../services/chat/message-format";
 import { maskAccessSecrets } from "../services/access-vault-runtime";
@@ -80,8 +80,10 @@ export function registerPaneHandlers(ctx: AppContext): void {
   });
 
   // pty:list filters out detached panes so the main window doesn't re-add them
-  ipcMain.handle("pty:list", async () => {
-    const panes = ctx.ptyManager.list().filter(p => !ctx.detachedPaneIds.has(p.paneId)).map(p => ({ ...p }));
+  ipcMain.handle("pty:list", async (event) => {
+    const panes = ctx.ptyManager.list().filter(p => (
+      !ctx.detachedPaneIds.has(p.paneId) || (event?.sender && getDetachedPaneWindow(p.paneId)?.webContents === event.sender)
+    )).map(p => ({ ...p }));
     for (const p of panes) {
       const cfg = ctx.paneConfigs.get(p.paneId);
       if (cfg && "sshHostId" in cfg) Object.assign(p, { ssh: true });
@@ -102,12 +104,7 @@ export function registerPaneHandlers(ctx: AppContext): void {
     if (typeof paneId !== "string" || !paneId) return { ok: false, error: "invalid paneId" };
 
     // Check if already detached
-    const existing = BrowserWindow.getAllWindows().find(w => {
-      try {
-        const url = new URL(w.webContents.getURL());
-        return url.searchParams.get("detachedPane") === paneId;
-      } catch { return false; }
-    });
+    const existing = getDetachedPaneWindow(paneId);
     if (existing) {
       if (existing.isMinimized()) existing.restore();
       existing.show();
@@ -123,9 +120,8 @@ export function registerPaneHandlers(ctx: AppContext): void {
     if (!config || !("sshHostId" in config)) return { ok: false, error: "Only SSH terminals can be detached" };
 
     // Mark as detached so pty:list filters it out of the main window
-    ctx.detachedPaneIds.add(paneId);
-
     const detachedWin = createDetachedPaneWindow(paneId, workspacePath);
+    ctx.detachedPaneIds.add(paneId);
 
     // When the detached window closes, un-mark the pane and notify main window
     detachedWin.once("closed", () => {

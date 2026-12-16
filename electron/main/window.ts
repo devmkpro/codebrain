@@ -76,20 +76,19 @@ export function keepWindowInWorkArea(win: BrowserWindow): void {
 }
 
 export function createWindow(): BrowserWindow {
+  const nativeWindowsFrame = process.platform === "win32";
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 800,
     minHeight: 600,
     backgroundColor: "#000000",
-    titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: "#0c0c14",
-      symbolColor: "#94a3b8",
-      height: 38
-    },
-    trafficLightPosition: { x: 14, y: 14 },
-    frame: false,
+    ...(nativeWindowsFrame ? {} : {
+      titleBarStyle: "hidden",
+      titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+      trafficLightPosition: { x: 14, y: 14 },
+      frame: false,
+    }),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
@@ -102,7 +101,8 @@ export function createWindow(): BrowserWindow {
   // Instâncias dev de agentes/QA (CODEBRAIN_DEV_OFFSCREEN=1) não podem aparecer
   // nem roubar o foco de quem está usando o Codebrain instalado na mesma máquina.
   const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
-  if (!devOffscreen) keepWindowInWorkArea(win);
+  if (nativeWindowsFrame) win.setMenuBarVisibility(false);
+  else if (!devOffscreen) keepWindowInWorkArea(win);
 
   // Reset zoom level on load — zoom factor is controlled by renderer via IPC (app:set-zoom)
   win.webContents.once("did-finish-load", () => {
@@ -195,26 +195,27 @@ export function createWindow(): BrowserWindow {
   return win;
 }
 
-/**
- * Creates a new BrowserWindow for a detached terminal pane.
- * The window loads the app with ?detachedPane=<id> so the renderer
- * can show a single-pane view with minimal chrome.
- */
+const detachedPaneWindows = new Map<string, BrowserWindow>();
+
+export function getDetachedPaneWindow(paneId: string): BrowserWindow | undefined {
+  return detachedPaneWindows.get(paneId);
+}
+
+/** Opens a window for an existing SSH terminal. */
 export function createDetachedPaneWindow(paneId: string, workspacePath: string): BrowserWindow {
+  const nativeWindowsFrame = process.platform === "win32";
   const win = new BrowserWindow({
     width: 900,
     height: 600,
     minWidth: 500,
     minHeight: 400,
     backgroundColor: "#000000",
-    titleBarStyle: "hidden",
-    titleBarOverlay: {
-      color: "#0c0c14",
-      symbolColor: "#94a3b8",
-      height: 38
-    },
-    trafficLightPosition: { x: 14, y: 14 },
-    frame: false,
+    ...(nativeWindowsFrame ? {} : {
+      titleBarStyle: "hidden",
+      titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+      trafficLightPosition: { x: 14, y: 14 },
+      frame: false,
+    }),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
@@ -224,30 +225,44 @@ export function createDetachedPaneWindow(paneId: string, workspacePath: string):
       webviewTag: true,
     },
   });
-  keepWindowInWorkArea(win);
+  detachedPaneWindows.set(paneId, win);
+  win.once("closed", () => detachedPaneWindows.delete(paneId));
+  const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
+  if (nativeWindowsFrame) win.setMenuBarVisibility(false);
+  else if (!devOffscreen) keepWindowInWorkArea(win);
 
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    if (devOffscreen) { win.setSkipTaskbar(true); win.setPosition(-32000, -32000); win.showInactive(); }
+    else win.show();
+  });
 
+  const params = new URLSearchParams({ detachedPane: paneId, workspace: workspacePath });
   if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
-    win.loadURL(`${process.env["ELECTRON_RENDERER_URL"]}?detachedPane=${encodeURIComponent(paneId)}&workspace=${encodeURIComponent(workspacePath)}`);
+    const url = new URL(process.env["ELECTRON_RENDERER_URL"]);
+    for (const [key, value] of params) url.searchParams.set(key, value);
+    void win.loadURL(url.toString());
   } else {
-    win.loadFile(path.join(__dirname, "../renderer/index.html"), {
-      search: `?detachedPane=${encodeURIComponent(paneId)}&workspace=${encodeURIComponent(workspacePath)}`,
-    });
+    void win.loadFile(path.join(__dirname, "../renderer/index.html"), { query: Object.fromEntries(params) });
   }
 
   return win;
 }
 /** Separate view of an existing conversation; never takes ownership of its pane. */
 export function createChatWindow(paneId: string): BrowserWindow {
+  const nativeWindowsFrame = process.platform === "win32";
   const win = new BrowserWindow({
     width: 560, height: 760, minWidth: 380, minHeight: 480,
-    backgroundColor: "#000000", titleBarStyle: "hidden", frame: false, show: false,
-    titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+    backgroundColor: "#000000", show: false,
+    ...(nativeWindowsFrame ? {} : {
+      titleBarStyle: "hidden",
+      frame: false,
+      titleBarOverlay: { color: "#0c0c14", symbolColor: "#94a3b8", height: 38 },
+    }),
     webPreferences: { preload: path.join(__dirname, "../preload/index.js"), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true },
   });
   const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
-  if (!devOffscreen) keepWindowInWorkArea(win);
+  if (nativeWindowsFrame) win.setMenuBarVisibility(false);
+  else if (!devOffscreen) keepWindowInWorkArea(win);
   win.once("ready-to-show", () => {
     if (devOffscreen) { win.setSkipTaskbar(true); win.setPosition(-32000, -32000); win.showInactive(); }
     else win.show();

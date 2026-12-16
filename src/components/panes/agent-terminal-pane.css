@@ -78,3 +78,34 @@
   outline: 0;
   box-shadow: var(--openbot-focus-ring);
 }
+
+.cb-detached-terminal {
+  display: flex;
+  box-sizing: border-box;
+  height: 100dvh;
+  flex-direction: column;
+  padding-block-start: var(--cb-window-controls-height, 0px);
+  background: var(--openbot-bg-surface);
+}
+
+.cb-detached-terminal > .agent-terminal-pane {
+  min-height: 0;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.cb-detached-terminal .agent-terminal-header {
+  -webkit-app-region: drag;
+  cursor: default;
+}
+
+.cb-detached-terminal .agent-terminal-header [data-pane-control] {
+  -webkit-app-region: no-drag;
+}
+
+.cb-detached-terminal-status {
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+  color: var(--openbot-text-secondary);
+}

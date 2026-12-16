@@ -167,6 +167,22 @@ describe("busca, tempo e atividade", () => {
 });
 
 describe("anexos e menu do composer", () => {
+  it("anexa arquivos soltos no histórico e permite escolher qualquer extensão", async () => {
+    const { container } = open(messages, { capabilities: { ...CAPS, images: false } });
+    const history = container.querySelector<HTMLElement>(".conversation-scroll")!;
+    const archive = new File(["conteúdo"], "dados.parquet", { type: "application/octet-stream" });
+    const image = new File(["imagem"], "captura.png", { type: "image/png" });
+    files.pathForFile.mockImplementation((file: File) => `D:/repo/${file.name}`);
+    fireEvent.drop(history, { dataTransfer: { files: [archive, archive], types: ["Files"] } });
+    expect(await screen.findAllByRole("button", { name: "Remover dados.parquet" })).toHaveLength(1);
+    const picker = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(picker.accept).toBe("");
+    fireEvent.change(picker, { target: { files: [image] } });
+    expect(await screen.findByRole("button", { name: "Remover captura.png" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Enviar" }));
+    await waitFor(() => expect(chat.send).toHaveBeenCalledWith(expect.objectContaining({ text: "@D:/repo/dados.parquet\n@D:/repo/captura.png" })));
+  });
+
   it("mostra a imagem, abre em tela cheia e na pasta", async () => {
     open();
     const card = await screen.findByRole("button", { name: "Ver tela.png" });

@@ -62,7 +62,7 @@ export function AgentActivityIndicator({ name, avatar, steps, since }: {
             </button>
           )}
         </section>
-        {open && steps.length > 0 && <div className="agent-activity-steps"><AgentStepList id={stepsId} steps={steps} /></div>}
+        {open && steps.length > 0 && <div className="agent-activity-steps"><section id={stepsId} className="agent-steps-viewport" aria-label={t("chat.steps.list")} tabIndex={0}><AgentStepList steps={steps} /></section></div>}
       </div>
     </div>
   );

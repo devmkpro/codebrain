@@ -1,6 +1,6 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
 import React from "react";
-import { ChevronRight, LoaderCircle, Sparkles } from "lucide-react";
+import { ChevronRight, CircleAlert, LoaderCircle, Sparkles, X } from "lucide-react";
 import { useT } from "@/i18n";
 import type { ChatStep } from "../../types/chat";
 
@@ -18,27 +18,57 @@ export function stepLabel(step: ChatStep, t: ReturnType<typeof useT>): string {
   return step.summary ? `${verb} · ${step.summary}` : verb;
 }
 
-export function AgentStepList({ steps, id }: { steps: ChatStep[]; id?: string }) {
+export function AgentStepList({ steps }: { steps: ChatStep[] }) {
   const t = useT();
+  const [selectedId, setSelectedId] = React.useState<string>();
+  const selected = steps.find((step) => step.id === selectedId);
   return (
-    <ol id={id} className="agent-steps-list">
-      {steps.map((step) => (
-        <li key={step.id} className="agent-step" data-kind="tool" data-status={step.status}>
-          {step.status === "running" ? <LoaderCircle className="agent-step-icon composer-spinner" aria-hidden /> : <Sparkles className="agent-step-icon" aria-hidden />}
-          {step.status === "error" ? (
-            <div className="agent-step-failed">
-              <span className="agent-step-text" dir="auto">{stepLabel(step, t)}</span>
-              {step.output && <pre className="agent-step-error" dir="auto">{step.output}</pre>}
-            </div>
-          ) : (
-            <div className="agent-step-failed">
-              <span className="agent-step-text" dir="auto">{stepLabel(step, t)}</span>
-              {step.output && <pre className="agent-step-error" data-output="" dir="auto">{step.output}</pre>}
-            </div>
-          )}
-        </li>
-      ))}
-    </ol>
+    <>
+      <ol className="agent-steps-list">
+        {steps.map((step) => {
+          const label = stepLabel(step, t);
+          const Icon = step.status === "running" ? LoaderCircle : step.status === "error" ? CircleAlert : Sparkles;
+          return (
+            <li key={step.id} className="agent-step" data-kind="tool" data-status={step.status}>
+              <Icon className={step.status === "running" ? "agent-step-icon composer-spinner" : "agent-step-icon"} aria-hidden />
+              {step.output ? (
+                <button type="button" className="agent-step-result" aria-haspopup="dialog" onClick={() => setSelectedId(step.id)}>
+                  <span dir="auto">{label}</span>
+                  <ChevronRight className="agent-steps-chevron" aria-hidden />
+                </button>
+              ) : <span className="agent-step-preview" title={label} dir="auto">{label}</span>}
+            </li>
+          );
+        })}
+      </ol>
+      {selected?.output && <AgentStepOutput step={selected} onClose={() => setSelectedId(undefined)} />}
+    </>
+  );
+}
+
+function AgentStepOutput({ step, onClose }: { step: ChatStep; onClose: () => void }) {
+  const t = useT();
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
+  React.useEffect(() => {
+    const element = dialog.current;
+    if (element && !element.open) element.showModal();
+  }, []);
+  return (
+    <dialog ref={dialog} className="agent-step-output" aria-labelledby={titleId} onClose={onClose}>
+      <div className="agent-step-output-frame">
+        <header>
+          <h2 id={titleId}>{t("chat.steps.output", { name: step.name })}</h2>
+          <button type="button" autoFocus className="ui-button ui-button-variant-ghost" onClick={() => dialog.current?.close()}>
+            <X aria-hidden />{t("chat.steps.closeOutput")}
+          </button>
+        </header>
+        <div className="agent-step-output-scroll" tabIndex={0}>
+          {step.summary && <p dir="auto">{step.summary}</p>}
+          <pre dir="auto">{step.output}</pre>
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -54,14 +84,14 @@ export function AgentSteps({ steps }: { steps: ChatStep[] }) {
   return (
     <div className="agent-steps" data-open={open ? "" : undefined}>
       <div className="agent-steps-bar">
-        <button type="button" className="ui-button ui-button-variant-ghost agent-steps-header" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+        <button type="button" className="ui-button ui-button-variant-ghost agent-steps-header" aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
           <span className="agent-steps-summary">{summary}</span>
           <ChevronRight className="agent-steps-chevron" aria-hidden />
         </button>
       </div>
       {open && (
         <div className="agent-steps-panel">
-          <section id={panelId} className="agent-steps-viewport" aria-label={t("chat.steps.list")}>
+          <section id={panelId} className="agent-steps-viewport" aria-label={t("chat.steps.list")} tabIndex={0}>
             <AgentStepList steps={steps} />
           </section>
         </div>

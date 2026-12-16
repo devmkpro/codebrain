@@ -22,7 +22,7 @@ beforeEach(() => {
     activePaneId: "a1",
     layouts: {},
   } as any);
-  useChatViewStore.setState({ sidePanel: null, maximized: false });
+  useChatViewStore.setState({ sidePanel: null, sshPaneId: null, sshPaneIds: [], maximized: false });
 });
 afterEach(cleanup);
 

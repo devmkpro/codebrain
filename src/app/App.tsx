@@ -36,6 +36,16 @@ function basename(p: string): string {
   return p.replace(/[/\\]+$/, "").split(/[/\\]/).pop() ?? p;
 }
 export function App() {
+  const theme = useTerminalSettings(s => s.theme);
+  const reducedAnimations = useTerminalSettings(s => s.reducedAnimations ?? false);
+  const disableBackdropBlur = useTerminalSettings(s => s.disableBackdropBlur ?? false);
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle("light", theme === "light");
+    root.classList.toggle("reduced-motion", reducedAnimations);
+    root.classList.toggle("no-backdrop-blur", disableBackdropBlur);
+    void window.codeBrainApp?.app?.setWindowTheme?.(theme).catch(() => {});
+  }, [theme, reducedAnimations, disableBackdropBlur]);
   if (CHAT_WINDOW_PANE_ID) return <AuthGate><ChatWindowView paneId={CHAT_WINDOW_PANE_ID} /></AuthGate>;
   // Detached pane mode: render a single terminal in its own window
   if (DETACHED_PANE_ID) {
@@ -225,22 +235,11 @@ export function App() {
   const increaseAppZoom = useTerminalSettings(s => s.increaseAppZoom);
   const decreaseAppZoom = useTerminalSettings(s => s.decreaseAppZoom);
   const resetAppZoom = useTerminalSettings(s => s.resetAppZoom);
-  const theme = useTerminalSettings(s => s.theme);
-  const reducedAnimations = useTerminalSettings(s => (s as any).reducedAnimations ?? false);
-  const disableBackdropBlur = useTerminalSettings(s => (s as any).disableBackdropBlur ?? false);
   const whatsNewShown = useWhatsNewStore(s => s.shown);
   const whatsNewShow = useWhatsNewStore(s => s.show);
   const whatsNewDismiss = useWhatsNewStore(s => s.dismiss);
   const whatsNewShouldShow = useWhatsNewStore(s => s.shouldShow);
   const [appVersion, setAppVersion] = React.useState(null);
-  React.useEffect(() => {
-    const root2 = document.documentElement;
-    if (theme === "light") root2.classList.add("light"); else root2.classList.remove("light");
-    void window.codeBrainApp?.app?.setWindowTheme(theme).catch(() => {});
-    // Performance CSS classes applied at root level
-    if (reducedAnimations) root2.classList.add("reduced-motion"); else root2.classList.remove("reduced-motion");
-    if (disableBackdropBlur) root2.classList.add("no-backdrop-blur"); else root2.classList.remove("no-backdrop-blur");
-  }, [theme, reducedAnimations, disableBackdropBlur]);
   React.useEffect(() => {
     // Clamp zoom to sane range — guard against bad persisted values
     const safeZoom = Math.max(0.5, Math.min(2, appZoom));

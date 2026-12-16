@@ -2,6 +2,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TerminalPane } from "./TerminalPane";
+import { DetachedPaneView } from "./DetachedPaneView";
 import { useChatViewStore } from "../chat/chat-view-store";
 
 const harness = vi.hoisted(() => ({
@@ -42,7 +43,7 @@ beforeEach(() => {
   harness.resize.mockResolvedValue({ ok: true });
   harness.spawn.mockResolvedValue({ ok: true });
   harness.replay.mockResolvedValue(true);
-  useChatViewStore.setState({ sidePanel: null, sshPaneId: null, maximized: false });
+  useChatViewStore.setState({ sidePanel: null, sshPaneId: null, sshPaneIds: [], maximized: false });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { harness.frames.push(callback); return harness.frames.length; });
@@ -66,6 +67,25 @@ async function settleFit() {
 }
 
 describe("terminal transport synchronization", () => {
+  it("reuses the detached SSH session and renders its output without spawning a process", async () => {
+    const pty = window.codeBrainApp.pty;
+    Object.assign(pty, {
+      list: async () => ({ ok: true, panes: [{ paneId: "ssh-1", agent: "shell", cwd: ".", label: "SSH · Homologação" }] }),
+    });
+    await act(async () => { render(<DetachedPaneView paneId="ssh-1" workspacePath="." />); });
+    expect(document.title).toBe("SSH · Homologação");
+    expect(harness.replay).toHaveBeenCalledWith("ssh-1", expect.any(String));
+    const [, replayId] = harness.replay.mock.calls[0];
+    act(() => {
+      harness.output("ssh-1", "histórico\r\n", false, replayId);
+      harness.output("ssh-1", "saída nova\r\n");
+      harness.output("other", "outra sessão\r\n");
+    });
+    expect(harness.terminals[0].write.mock.calls).toEqual([["histórico\r\n"], ["saída nova\r\n"]]);
+    expect(harness.spawn).not.toHaveBeenCalled();
+    expect(harness.kill).not.toHaveBeenCalled();
+  });
+
   it("fecha o painel apenas ao encerrar o SSH selecionado", () => {
     useChatViewStore.getState().openSshTerminal("ssh-1");
     const { rerender } = render(<TerminalPane pane={{ id: "ssh-1", agent: "shell", ssh: true, externallySpawned: true }} isActive={false} onClick={() => {}} />);

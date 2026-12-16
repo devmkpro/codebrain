@@ -1,5 +1,5 @@
 import React from "react";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetRouter, getLocation, navigate } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
@@ -11,7 +11,8 @@ import { ShellV2, chatPaneFor } from "./ShellV2";
 
 const stub = vi.hoisted(() => (name: string) => () => React.createElement("div", { "data-testid": name }));
 vi.mock("../terminal/TerminalPane", () => ({
-  TerminalPane: ({ pane }: { pane: { id: string } }) => <div data-testid={`terminal-${pane.id}`} />,
+  TerminalPane: ({ pane, onClick, isActive }: { pane: { id: string }; onClick: () => void; isActive: boolean }) =>
+    <button type="button" aria-pressed={isActive} onClick={onClick} data-testid={`terminal-${pane.id}`} />,
 }));
 vi.mock("../../views/usage/UsagePage", () => ({ UsagePage: stub("dashboard") }));
 vi.mock("../../views/home/SettingsPage", () => ({ SettingsPage: stub("settings") }));
@@ -33,7 +34,7 @@ beforeEach(() => {
   __resetRouter();
   useNavStore.setState({ tabs: [], activeTabIndex: 0, onHome: true, history: [] } as any);
   usePanesStore.setState({ panes: [], activePaneId: null } as any);
-  useChatViewStore.setState({ sidePanel: null, maximized: false });
+  useChatViewStore.setState({ sidePanel: null, sshPaneId: null, sshPaneIds: [], maximized: false });
   useAgentsUi.getState().closeNewAgent();
 });
 afterEach(cleanup);
@@ -132,7 +133,7 @@ describe("ShellV2", () => {
     expect(screen.queryByTestId("terminal-p1")).toBeNull();
   });
 
-  it("permite acompanhar e reabrir o SSH iniciado fora da interface", () => {
+  it("adiciona e remove sessões da grade sem trocar de conversa", async () => {
     act(() => {
       nav().openWorkspace("D:/a");
       usePanesStore.setState({ panes: [
@@ -148,16 +149,34 @@ describe("ShellV2", () => {
     expect(usePanesStore.getState().activePaneId).toBe("p2");
     expect(screen.queryByTestId("terminal-first-ssh")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Terminal SSH" }));
-    expect(screen.getByTestId("terminal-first-ssh")).toBeTruthy();
+    const first = screen.getByTestId("terminal-first-ssh");
     expect(screen.getByRole("main", { name: "Conversa com Agente atual" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Fechar Terminal SSH" }));
 
     act(() => ingestMissionPane({ paneId: "second-ssh", agent: "shell", ssh: true, label: "SSH · Teste B", cwd: "D:/a" }));
-    fireEvent.click(screen.getByRole("button", { name: "Terminal SSH" }));
-    fireEvent.click(screen.getByRole("button", { name: "SSH · Teste B" }));
+    act(() => ingestMissionPane({ paneId: "third-ssh", agent: "shell", ssh: true, label: "SSH · Teste C", cwd: "D:/a" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar terminal SSH" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "SSH · Teste B" }));
+    expect(screen.getByRole("complementary", { name: "Terminais SSH" })).toBeTruthy();
     expect(screen.getByTestId("terminal-second-ssh")).toBeTruthy();
-    expect(screen.queryByTestId("terminal-first-ssh")).toBeNull();
+    expect(screen.getByTestId("terminal-first-ssh")).toBe(first);
+    fireEvent.click(screen.getByRole("button", { name: "Maximizar painel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Adicionar terminal SSH" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "SSH · Teste C" }));
+    expect(screen.getByTestId("terminal-third-ssh")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Restaurar painel" })).toBeTruthy();
+    fireEvent.click(first);
+    expect(first.getAttribute("aria-pressed")).toBe("true");
+    expect(usePanesStore.getState().activePaneId).toBe("p2");
+    act(() => usePanesStore.getState().removePane("second-ssh"));
+    await waitFor(() => expect(useChatViewStore.getState().sshPaneIds).toEqual(["first-ssh", "third-ssh"]));
+    expect(screen.queryByTestId("terminal-second-ssh")).toBeNull();
+    expect(screen.getByTestId("terminal-third-ssh")).toBeTruthy();
     expect(screen.getByRole("main", { name: "Conversa com Agente atual" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar Terminais SSH" }));
+    expect(screen.queryByTestId("terminal-first-ssh")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Terminal SSH" }));
+    expect(screen.getByTestId("terminal-first-ssh")).toBeTruthy();
+    expect(screen.getByTestId("terminal-third-ssh")).toBeTruthy();
   });
 
   it("em Configurações a navegação da página ocupa o lugar da barra lateral", () => {

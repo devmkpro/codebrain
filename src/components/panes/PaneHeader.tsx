@@ -82,6 +82,7 @@ function PaneDetails({
   onRename,
   onDetach,
   onKill,
+  detached,
 }: {
   pane: any;
   anchor: DOMRect;
@@ -89,6 +90,7 @@ function PaneDetails({
   onRename: () => void;
   onDetach: () => void;
   onKill: () => void;
+  detached: boolean;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const [position, setPosition] = React.useState({ left: anchor.right - 300, top: anchor.bottom + 4 });
@@ -160,11 +162,11 @@ function PaneDetails({
         <dt>id</dt>
         <dd><PaneIdBadge paneId={pane.id} /></dd>
       </dl>
-      <div className="cb-pane-details-actions">
+      {!detached && <div className="cb-pane-details-actions">
         <button type="button" className="cb-menu-item" onClick={onRename}><Pencil size={11} aria-hidden />{t("pane.rename")}</button>
         <button type="button" className="cb-menu-item" onClick={onDetach}><ExternalLink size={11} aria-hidden />{t("pane.detach")}</button>
         <button type="button" className="cb-menu-item" data-danger="true" onClick={onKill}><X size={11} aria-hidden />{t("pane.kill")}</button>
-      </div>
+      </div>}
     </div>,
     document.body,
   );
@@ -176,9 +178,10 @@ interface PaneHeaderProps {
   onKill: () => void;
   /** Devolve o foco ao terminal quando a edição do nome termina. */
   onRenameEnd?: () => void;
+  detached?: boolean;
 }
 
-export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderProps) {
+export function PaneHeader({ pane, onDetach, onKill, onRenameEnd, detached = false }: PaneHeaderProps) {
   const renamePane = usePanesStore((state: any) => state.renamePane);
   const [editing, setEditing] = React.useState(false);
   const [detailsAnchor, setDetailsAnchor] = React.useState<DOMRect | null>(null);
@@ -208,7 +211,7 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
     <div
       className="cb-pane-head agent-terminal-header"
       data-editing={editing}
-      draggable={!editing}
+      draggable={!editing && !detached}
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = "move";
         event.dataTransfer.setData(CODEBRAIN_PANE_DRAG_TYPE, pane.id);
@@ -219,7 +222,7 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
       <PaneTitle
         pane={pane}
         editing={editing}
-        onStartEdit={() => setEditing(true)}
+        onStartEdit={detached ? undefined : () => setEditing(true)}
         onFinishEdit={finishRename}
       />
 
@@ -261,7 +264,7 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
           >
             <MoreHorizontal size={13} strokeWidth={1.5} aria-hidden />
           </button>
-          <button
+          {!detached && <button
             type="button"
             className="cb-pane-action cb-pane-detach"
             aria-label={t("pane.detachLabel")}
@@ -269,8 +272,8 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
             onClick={(event) => { stop(event); onDetach(); }}
           >
             <ExternalLink size={11} strokeWidth={1.5} aria-hidden />
-          </button>
-          <button
+          </button>}
+          {!detached && <button
             type="button"
             className="cb-pane-action cb-pane-close"
             data-danger="true"
@@ -279,7 +282,7 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
             onClick={(event) => { stop(event); onKill(); }}
           >
             <X size={13} strokeWidth={1.5} aria-hidden />
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -291,6 +294,7 @@ export function PaneHeader({ pane, onDetach, onKill, onRenameEnd }: PaneHeaderPr
           onRename={() => { setDetailsAnchor(null); setEditing(true); }}
           onDetach={() => { setDetailsAnchor(null); onDetach(); }}
           onKill={() => { setDetailsAnchor(null); onKill(); }}
+          detached={detached}
         />
       )}
     </div>

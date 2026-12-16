@@ -26,5 +26,5 @@ export function ChatWindowView({ paneId }: { paneId: string }) {
   }, [paneId]);
   if (missing) return <main role="alert">{t("chat.window.unavailable")}</main>;
   if (!pane) return <main role="status">{t("chat.window.loading")}</main>;
-  return <div style={{ height: "100vh", display: "flex", paddingTop: 38 }}><ChatView pane={pane} state={state} panes={[pane]} /></div>;
+  return <div className="cb-chat-window"><ChatView pane={pane} state={state} panes={[pane]} /></div>;
 }

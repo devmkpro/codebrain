@@ -49,7 +49,8 @@ async function waitForReplayFit(container: HTMLElement, fitAddon: any, term: any
 export function TerminalPane({
   pane,
   isActive,
-  onClick
+  onClick,
+  detached = false
 }) {
   const containerRef = React.useRef(null);
   const termRef = React.useRef(null);
@@ -519,8 +520,7 @@ export function TerminalPane({
   const { name: paneName } = paneDisplayName(pane);
 
   const removePane = () => {
-    const panel = useChatViewStore.getState();
-    if (pane.ssh && panel.sidePanel === "ssh" && panel.sshPaneId === pane.id) panel.setSidePanel(null);
+    if (pane.ssh) useChatViewStore.getState().removeSshTerminal(pane.id);
     usePanesStore.getState().removePane(pane.id);
   };
 
@@ -583,7 +583,7 @@ export function TerminalPane({
       </>
     )}
 
-    <PaneHeader pane={pane} onDetach={detachPane} onKill={killPane} onRenameEnd={() => termRef.current?.focus()} />
+    <PaneHeader pane={pane} onDetach={detachPane} onKill={killPane} onRenameEnd={() => termRef.current?.focus()} detached={detached} />
 
     <div className="cb-pane-body">
       <SavedContextPanel pane={pane} open={showSavedContext} onToggle={() => setShowSavedContext(v2 => !v2)} />

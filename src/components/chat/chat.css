@@ -19,27 +19,54 @@
   overflow-y: auto;
 }
 
-/* Cabeçalho: as abas encolhem antes do seletor de modelo, que corta. */
 .conversation-panel > .conversation-header {
   container-type: inline-size;
   display: flex;
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 38px;
   min-width: 0;
   align-items: center;
-  gap: var(--openbot-space-2);
+  gap: var(--openbot-space-1) var(--openbot-space-2);
+  padding-block: 4px;
 }
 
 .conversation-panel > .conversation-header > .conversation-heading-group {
   min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
+  flex: 1 1 124px;
+  gap: var(--openbot-space-1);
+  margin-inline-end: 0;
 }
 
 .conversation-panel > .conversation-header > .conversation-header-actions {
   min-width: 0;
+  max-width: 100%;
   flex: 0 1 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
+  margin-inline-start: auto;
   gap: var(--openbot-space-1);
+}
+
+.conversation-header :is(.header-panel-toggle, .agent-threads-new),
+.conversation-header-actions .provider-model-trigger,
+.conversation-header-actions .cb-branch-trigger {
+  height: 28px;
+  align-items: center;
+}
+
+.conversation-header :is(.header-panel-toggle, .agent-threads-new) {
+  width: 28px;
+  min-width: 28px;
+  flex: 0 0 28px;
+  justify-content: center;
+  padding: 0;
+}
+
+.conversation-header .provider-model-picker {
+  min-width: 28px;
 }
 
 .conversation-title .conversation-agent-name {
@@ -54,6 +81,15 @@
   min-width: 0;
   align-items: center;
   gap: var(--openbot-space-1);
+}
+
+.conversation-heading-group > .agent-threads-header[data-mode="tabs"] {
+  margin-inline-start: 0;
+}
+
+.conversation-header-actions .cb-branch-trigger {
+  max-width: clamp(96px, 22cqw, 220px);
+  padding-block: 0;
 }
 
 .agent-threads-tabs {
@@ -88,7 +124,7 @@
 
 .provider-model-trigger {
   display: inline-flex;
-  max-width: min(300px, 40cqw);
+  max-width: min(300px, 32cqw);
   min-width: 0;
   height: var(--openbot-control-sm);
   align-items: center;
@@ -127,17 +163,22 @@
   overflow: hidden;
 }
 
-/* Cabeçalho estreito: o seletor vira só o ícone, e a aba do agente fica inteira. */
-@container (max-width: 520px) {
-  /* Fica a marca do provedor (ícone); somem o nome e a seta. */
+@container (max-width: 600px) {
   .provider-model-trigger-name,
   .provider-model-trigger-effort,
-  .provider-model-chevron {
+  .provider-model-chevron,
+  .conversation-header-actions .cb-branch-trigger bdi {
     display: none;
   }
 
-  .provider-model-trigger {
-    padding-inline: var(--openbot-space-1-5);
+  .conversation-header-actions :is(.provider-model-trigger, .cb-branch-trigger) {
+    width: 28px;
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .conversation-header-actions .cb-branch-trigger > svg:last-child {
+    display: none;
   }
 }
 
@@ -320,14 +361,10 @@
   height: var(--openbot-icon-md);
 }
 
-/* Aba do agente: nunca corta antes do seletor de modelo. */
-.conversation-panel > .conversation-header > .conversation-heading-group {
-  flex: 0 1 auto;
-}
-
 .agent-threads-tab.conversation-title {
   max-width: 100%;
-  flex: none;
+  min-width: 0;
+  flex: 0 1 auto;
 }
 
 .conversation-title .conversation-agent-name {
@@ -526,7 +563,29 @@
 }
 
 .cb-side-launcher > .side-panel-launcher {
-  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  flex: 1 1 0;
+  overflow: auto;
+}
+
+.cb-side-launcher .side-panel-launch {
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+  justify-content: flex-start;
+}
+
+.cb-side-launcher .side-panel-launch > svg {
+  flex: none;
+}
+
+.cb-side-launcher .side-panel-launch > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cb-agent-dock-shelf {
@@ -857,4 +916,22 @@
 
 .composer-wrap {
   position: relative;
+}
+
+.conversation-panel[data-dragging-files] .composer {
+  outline: 2px dashed var(--openbot-text-primary);
+  outline-offset: -2px;
+}
+
+.cb-chat-window {
+  display: flex;
+  box-sizing: border-box;
+  height: 100dvh;
+  padding-block-start: var(--cb-window-controls-height, 0px);
+}
+
+.cb-chat-window > .conversation-panel {
+  min-width: 0;
+  min-height: 0;
+  flex: 1 1 auto;
 }

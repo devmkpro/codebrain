@@ -12,12 +12,11 @@ import { SquadGallery } from "../../squads";
 import { useChatStates } from "../chat/chat-data";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { useAgentsStore } from "../../stores/agents-store";
-import { Maximize2, Minimize2, X } from "lucide-react";
 import { ClarifyPrompt } from "../clarify/ClarifyPrompt";
 import { PaneLauncher } from "../panes/PaneLauncher";
 import { CommandPalette } from "../palette/CommandPalette";
 import { SessionHistoryPanel } from "../session/SessionHistoryPanel";
-import { TerminalPane } from "../terminal/TerminalPane";
+import { SshTerminalPanel } from "../terminal/SshTerminalPanel";
 import { GlobalModalsHost } from "../ui/AppHeader";
 import { SquadDialogsHost, SquadsPage } from "../../squads";
 import { PageRoutes, PagesHost } from "../../pages";
@@ -87,12 +86,16 @@ function ShellLayout({ appVersion }: Props) {
   const openingAgent = useAgentsStore((state) => opening ? state.agents.find((agent) => agent.id === opening.agentId) : undefined);
   const sidebarClosed = useShellStore((state) => state.railCollapsed);
   const sidePanel = useChatViewStore((state) => state.sidePanel);
-  const sshPaneId = useChatViewStore((state) => state.sshPaneId);
-  const maximized = useChatViewStore((state) => state.maximized);
-  const setSidePanel = useChatViewStore((state) => state.setSidePanel);
-  const setMaximized = useChatViewStore((state) => state.setMaximized);
+  const sshPaneIds = useChatViewStore((state) => state.sshPaneIds);
+  const removeSshTerminal = useChatViewStore((state) => state.removeSshTerminal);
   const states = useChatStates();
   const compact = useNarrowWindow();
+
+  React.useEffect(() => {
+    for (const id of sshPaneIds) {
+      if (!panes.some((pane) => pane.id === id && pane.ssh)) removeSshTerminal(id);
+    }
+  }, [panes, sshPaneIds, removeSshTerminal]);
 
   const onPage = onHome && (HOME_PAGES as readonly string[]).includes(route);
   const workspace = !onHome ? tabs[activeTabIndex]?.workspacePath ?? null : null;
@@ -111,9 +114,7 @@ function ShellLayout({ appVersion }: Props) {
     opening: true,
   } : null;
   const chatPane = onHome && route === "/" ? null : openingPane ?? chatPaneFor(agents, activePaneId, workspace);
-  const sshPane = sidePanel === "ssh" ? panes.find((pane) => pane.id === sshPaneId && pane.ssh === true) : undefined;
-  const workspacePanel = showChat && !newAgentOpen && chatPane && sshPane;
-  const title = t(sshPane ? "sidePanel.pane.ssh" : "sidePanel.pane.files");
+  const workspacePanel = showChat && !newAgentOpen && chatPane && sidePanel === "ssh";
   const panelWidth = sidePanel === "browser" ? "min(56%, 820px)" : "340px";
   // Em Configurações, a navegação da página ocupa o lugar da barra lateral (SettingsPageFrame do OpenBot).
   const settingsPage = onPage && route === "/settings";
@@ -154,31 +155,10 @@ function ShellLayout({ appVersion }: Props) {
           </div>
 
           {workspacePanel && (
-            <aside
-              className="browser-panel cb-workspace-panel"
-              data-maximized={maximized ? "" : undefined}
-              aria-label={title}
-              data-shown=""
-            >
-              <header className="file-preview-header side-panel-pane-header">
-                <h2>{title}</h2>
-                <button
-                  type="button"
-                  className="browser-toolbar-button"
-                  aria-label={maximized ? t("sidePanel.restore") : t("sidePanel.maximize")}
-                  title={maximized ? t("sidePanel.restore") : t("sidePanel.maximize")}
-                  onClick={() => setMaximized(!maximized)}
-                >
-                  {maximized ? <Minimize2 className="browser-toolbar-icon" aria-hidden /> : <Maximize2 className="browser-toolbar-icon" aria-hidden />}
-                </button>
-                <button type="button" className="browser-toolbar-button side-panel-pane-close" aria-label={t("sidePanel.close", { name: title })} onClick={() => setSidePanel(null)}>
-                  <X className="browser-toolbar-icon" aria-hidden />
-                </button>
-              </header>
-              <div className="cb-workspace-panel-body">
-                {sshPane && <TerminalPane key={sshPane.id} pane={sshPane} isActive onClick={() => {}} />}
-              </div>
-            </aside>
+            <SshTerminalPanel panes={sshPanes} onOpenAccesses={() => {
+              useNavStore.getState().goHome();
+              navigate("/acessos");
+            }} />
           )}
 
           <SessionHistoryPanel />

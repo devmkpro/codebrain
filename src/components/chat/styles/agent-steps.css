@@ -160,8 +160,8 @@
 }
 
 .agent-steps-viewport {
-  max-height: 220px;
-  overflow: hidden;
+  max-height: min(220px, 32dvh);
+  overflow: auto;
   padding-inline-start: var(--openbot-space-3);
   border-inline-start: 1px solid var(--openbot-border);
 }
@@ -177,6 +177,7 @@
 
 .agent-steps-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--openbot-space-1);
   margin: 0;
   padding: var(--openbot-space-1-5) 0;
@@ -216,6 +217,105 @@
 
 .agent-step .agent-step-icon {
   margin-top: 2px;
+}
+
+.agent-step[data-status="error"] .agent-step-icon {
+  color: var(--openbot-danger-text);
+}
+
+.agent-step-preview,
+.agent-step-result > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-step-result {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1);
+  border-radius: var(--openbot-radius-xs);
+  padding-inline: var(--openbot-space-1);
+  text-align: start;
+  cursor: pointer;
+}
+
+.agent-step-result:is(:hover, :focus-visible) {
+  background: var(--openbot-hover);
+  color: var(--openbot-text-primary);
+}
+
+.agent-step-output {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(720px, calc(100% - 32px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  overflow: hidden;
+  border: 1px solid var(--openbot-border);
+  border-radius: var(--openbot-radius-lg);
+  background: var(--openbot-bg-control);
+  color: var(--openbot-text-primary);
+}
+
+.agent-step-output::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+
+.agent-step-output-frame {
+  display: flex;
+  max-height: min(72dvh, 640px);
+  flex-direction: column;
+}
+
+.agent-step-output-frame > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-2);
+  border-bottom: 1px solid var(--openbot-border);
+  padding: var(--openbot-space-2) var(--openbot-space-3);
+}
+
+.agent-step-output-frame h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: inherit;
+  font-weight: var(--openbot-weight-medium);
+}
+
+.agent-step-output-frame button {
+  flex: 0 0 auto;
+}
+
+.agent-step-output-frame button svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+.agent-step-output-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--openbot-space-3);
+  font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-sm);
+}
+
+.agent-step-output-scroll > p {
+  margin: 0 0 var(--openbot-space-3);
+  color: var(--openbot-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.agent-step-output-scroll > pre {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .agent-step[data-kind="thinking"] .agent-step-text {

@@ -31,12 +31,14 @@ export function registerAppHandlers(ctx: AppContext): void {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (!win || win.isDestroyed()) return false;
     const light = theme === "light";
-    win.setTitleBarOverlay({
-      color: light ? "#f7f7fa" : "#0c0c14",
-      symbolColor: light ? "#3d3d52" : "#94a3b8",
-      height: 38,
-    });
     win.setBackgroundColor(light ? "#ececef" : "#000000");
+    if (process.platform === "linux") {
+      win.setTitleBarOverlay({
+        color: light ? "#f7f7fa" : "#0c0c14",
+        symbolColor: light ? "#3d3d52" : "#94a3b8",
+        height: 38,
+      });
+    }
     return true;
   });
 }

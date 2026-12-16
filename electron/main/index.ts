@@ -14,7 +14,7 @@ import { platform } from "./platform";
 import { enrichShellPath } from "./shell-path";
 import { setupAutoUpdater, teardownAutoUpdater, isUpdateInstallRequested } from "./auto-updater";
 import { createAppContext, safeSend } from "./context";
-import { createWindow } from "./window";
+import { createWindow, getDetachedPaneWindow } from "./window";
 import { registerAllIpcHandlers } from "./ipc/register-all";
 import { startMcpServer } from "./services/mcp";
 import { disposeCommands, hasRunningCommands } from "./services/command-runtime";
@@ -176,17 +176,25 @@ app.whenReady().then(async () => {
   const ptyEchoBatches = new Map<string, string[]>();
   let ptyOutputTimer: ReturnType<typeof setTimeout> | null = null;
 
+  function sendPtyEvent(channel: "pty:output" | "pty:exit", paneId: string, ...payload: unknown[]) {
+    safeSend(ctx, channel, paneId, ...payload);
+    const detached = getDetachedPaneWindow(paneId);
+    if (detached && !detached.isDestroyed() && !detached.webContents.isDestroyed()) {
+      detached.webContents.send(channel, paneId, ...payload);
+    }
+  }
+
   function flushPtyOutput() {
     if (ptyOutputTimer) { clearTimeout(ptyOutputTimer); ptyOutputTimer = null; }
     for (const [id, chunks] of ptyOutputBatches) {
       if (chunks.length === 0) continue;
       ptyOutputBatches.delete(id);
-      safeSend(ctx, "pty:output", id, chunks.join(""), false);
+      sendPtyEvent("pty:output", id, chunks.join(""), false);
     }
     for (const [id, chunks] of ptyEchoBatches) {
       if (chunks.length === 0) continue;
       ptyEchoBatches.delete(id);
-      safeSend(ctx, "pty:output", id, chunks.join(""), true);
+      sendPtyEvent("pty:output", id, chunks.join(""), true);
     }
   }
 
@@ -203,7 +211,8 @@ app.whenReady().then(async () => {
 
   ipcMain.handle("pty:replaySshOutput", (event, paneId: string, requestId: string) => {
     const config = ctx.paneConfigs.get(paneId);
-    if (!config || !("sshHostId" in config) || event.sender !== ctx.mainWindow?.webContents) return false;
+    if (!config || !("sshHostId" in config)) return false;
+    if (event.sender !== ctx.mainWindow?.webContents && event.sender !== getDetachedPaneWindow(paneId)?.webContents) return false;
     // Use the live stream so earlier batches arrive before the replay marker.
     flushPtyOutput();
     event.sender.send("pty:output", paneId, ctx.ptyManager.readRawText(paneId), false, requestId);
@@ -221,7 +230,8 @@ app.whenReady().then(async () => {
   });
   ctx.ptyManager.on("exit", (paneId: string, exitCode: number) => {
     recordPaneUsage(paneId);
-    safeSend(ctx, "pty:exit", paneId, exitCode);
+    if (getDetachedPaneWindow(paneId)) flushPtyOutput();
+    sendPtyEvent("pty:exit", paneId, exitCode);
 
     // Auto-save to session history BEFORE deleting config/registry
     try {

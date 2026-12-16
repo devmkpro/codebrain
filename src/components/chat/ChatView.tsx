@@ -46,7 +46,7 @@ import { LoginCard, cliDisplayName } from "../cli-login/LoginCard";
 import { ProviderModelPicker, type PickerProvider, type ProviderModelValue } from "../providers/ProviderModelPicker";
 import { useProvidersStore } from "../../stores/providers-store";
 import { useCliLogin } from "../cli-login/use-cli-login";
-import { useCustomAcpAgents } from "../agents/use-custom-acp";
+import { useCustomAcpAgents, useKiroModelCatalog } from "../agents/use-custom-acp";
 import { LoginDialog } from "../cli-login/LoginDialog";
 import { AgentAvatar } from "../ui/ob/AgentAvatar";
 import { AgentHeatTagFor, HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
@@ -239,12 +239,12 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
 
   return (
     <header className="window-drag conversation-header" data-tabs="">
-      {sidebarClosed && (
-        <button type="button" className={`${ICON_BUTTON} header-panel-toggle cb-sidebar-reopen no-drag`} aria-label={t("chat.header.showSidebar")} title={t("chat.header.showSidebar")} onClick={toggleSidebar}>
-          <PanelLeft aria-hidden />
-        </button>
-      )}
       <div className="conversation-heading-group">
+        {sidebarClosed && (
+          <button type="button" className={`${ICON_BUTTON} header-panel-toggle cb-sidebar-reopen no-drag`} aria-label={t("chat.header.showSidebar")} title={t("chat.header.showSidebar")} onClick={toggleSidebar}>
+            <PanelLeft aria-hidden />
+          </button>
+        )}
         <div className="agent-threads-header" data-mode="tabs">
           <div className="agent-threads-tabs" role="tablist" aria-label={t("chat.header.tabs")}>
             <button
@@ -298,7 +298,9 @@ function ConversationHeader({ pane, status, sshPanes, chatId, onJump }: { pane: 
             aria-label={t("sidePanel.pane.ssh")}
             title={t("sidePanel.pane.ssh")}
             onClick={() => {
-              if (sshPanes.length === 1) openSshTerminal(sshPanes[0].id);
+              const active = sshPanes.find((pane) => pane.id === useChatViewStore.getState().sshPaneId);
+              if (active) openSshTerminal(active.id);
+              else if (sshPanes.length === 1) openSshTerminal(sshPanes[0].id);
               else setSidePanel("launcher");
             }}
           >
@@ -329,8 +331,7 @@ function HeaderModelPicker({ pane }: { pane: ChatPane }) {
   const registered = usePaneAgent(pane);
   const customAgents = useCustomAcpAgents();
   const [changing, setChanging] = React.useState(false);
-  const [customModels, setCustomModels] = React.useState<Record<string, string[] | null>>({});
-  const modelRequests = React.useRef(new Set<string>());
+  const { models: customModels, load: discoverModels } = useKiroModelCatalog(customAgents, pane.id);
   React.useEffect(() => {
     if (!loaded) void (useProvidersStore.getState() as { load: () => Promise<void> }).load();
   }, [loaded]);
@@ -354,21 +355,6 @@ function HeaderModelPicker({ pane }: { pane: ChatPane }) {
       ? Object.entries(item.env ?? {}).some(([name, value]) => /(?:API_KEY|AUTH_TOKEN|TOKEN|SECRET|PASSWORD)$/i.test(name) && Boolean(value?.trim()))
       : statusFor(item.host)?.state === "signed-in"
   ));
-
-  const discoverModels = React.useCallback((id: string) => {
-    const api = window.codeBrainApp?.customAcp;
-    if (!customAgents.some((agent) => agent.id === id && agent.kind === "kiro") || !api?.models || customModels[id]?.length || modelRequests.current.has(id)) return;
-    modelRequests.current.add(id);
-    setCustomModels((previous) => ({ ...previous, [id]: null }));
-    const load = () => api.models(id, pane.id).catch(() => []);
-    void load().then(async (models) => {
-      if (models.length) return models;
-      await new Promise((resolve) => window.setTimeout(resolve, 1_000));
-      return load();
-    }).then((models) => {
-      setCustomModels((previous) => ({ ...previous, [id]: models }));
-    }).finally(() => modelRequests.current.delete(id));
-  }, [customAgents, customModels, pane.id]);
 
   React.useEffect(() => {
     if (pane.opening) return;
@@ -942,15 +928,15 @@ interface DraftFile {
 
 function filePath(file: File): string | null {
   try {
-    return (window as any).codeBrainApp?.files?.pathForFile?.(file) || null;
+    return window.codeBrainApp?.files?.pathForFile?.(file) || null;
   } catch {
     return null;
   }
 }
 
-async function savePasted(file: File): Promise<string | null> {
+async function saveAttachment(file: File): Promise<string | null> {
   try {
-    const saved = await window.codeBrainApp?.files?.saveDropped?.(file.name || "imagem.png", await file.arrayBuffer());
+    const saved = await window.codeBrainApp?.files?.saveDropped?.(file.name || "arquivo", await file.arrayBuffer());
     return typeof saved === "string" && saved ? saved : null;
   } catch {
     return null;
@@ -975,6 +961,9 @@ function ConversationComposer({
   reply,
   onCancelReply,
   agents,
+  files,
+  setFiles,
+  addFiles,
 }: {
   reply: ChatMessage | null;
   onCancelReply: () => void;
@@ -987,11 +976,13 @@ function ConversationComposer({
   onSent: () => void;
   messages: ChatMessage[];
   stack?: React.ReactNode;
+  files: DraftFile[];
+  setFiles: (action: React.SetStateAction<DraftFile[]>) => void;
+  addFiles: (files: File[]) => Promise<void>;
 }) {
   const t = useT();
   const [sending, setSending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [files, setFiles] = React.useState<DraftFile[]>([]);
   const textarea = React.useRef<HTMLTextAreaElement>(null);
   const picker = React.useRef<HTMLInputElement>(null);
   const openPalette = usePaletteStore((store) => store.openPalette);
@@ -1177,20 +1168,9 @@ function ConversationComposer({
 
   React.useEffect(() => {
     setError(null);
-    setFiles([]);
     const frame = requestAnimationFrame(() => textarea.current?.focus({ preventScroll: true }));
     return () => cancelAnimationFrame(frame);
   }, [pane.id]);
-
-  const addFiles = async (list: FileList | File[]) => {
-    const next: DraftFile[] = [];
-    for (const file of Array.from(list)) {
-      if (!imagesAllowed && file.type.startsWith("image/")) continue;
-      const path = filePath(file) ?? (await savePasted(file));
-      if (path) next.push({ name: file.name || pathBasename(path), path });
-    }
-    if (next.length) setFiles((current) => [...current, ...next.filter((item) => !current.some((existing) => existing.path === item.path))]);
-  };
 
   const submit = async () => {
     const text = withAttachments(draft.trim(), files);
@@ -1205,7 +1185,7 @@ function ConversationComposer({
       if (result.ok) onCancelReply();
       if (!result.ok) {
         setDraft((current) => current || draft);
-        setFiles(sentFiles);
+        setFiles((current) => [...sentFiles, ...current.filter((file) => !sentFiles.some((sent) => sent.path === file.path))]);
         setError(result.error || t("composer.send.failed"));
       } else onSent();
     } finally {
@@ -1248,14 +1228,6 @@ function ConversationComposer({
           if ((event.target as Element).closest("button, textarea, input")) return;
           event.preventDefault();
           textarea.current?.focus();
-        }}
-        onDragOver={(event) => {
-          if (event.dataTransfer.types.includes("Files")) event.preventDefault();
-        }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.files.length) return;
-          event.preventDefault();
-          void addFiles(event.dataTransfer.files);
         }}
       >
         {files.length > 0 && (
@@ -1318,9 +1290,8 @@ function ConversationComposer({
             multiple
             hidden
             tabIndex={-1}
-            accept={imagesAllowed ? undefined : ".txt,.md,.json,.csv,.log,.pdf,.ts,.tsx,.js,.py"}
             onChange={(event) => {
-              if (event.currentTarget.files) void addFiles(event.currentTarget.files);
+              void addFiles(Array.from(event.currentTarget.files ?? []));
               event.currentTarget.value = "";
             }}
           />
@@ -1424,18 +1395,21 @@ function SidePanelLauncher({ pane, panes, sshPanes }: { pane: ChatPane; panes: C
   return (
     <aside id="side-panel-launcher" className="browser-panel side-panel-empty cb-side-launcher" aria-label={t("sidePanel.label")}>
       <nav className="side-panel-launcher" aria-label={t("sidePanel.launcher")}>
-        {sshPanes.map((sshPane) => (
-          <button key={sshPane.id} type="button" className="ui-button ui-button-variant-secondary side-panel-launch" onClick={() => openSshTerminal(sshPane.id)}>
-            <Terminal aria-hidden />
-            {sshPane.label || t("sidePanel.pane.ssh")}
-          </button>
-        ))}
+        {sshPanes.map((sshPane) => {
+          const label = sshPane.label || t("sidePanel.pane.ssh");
+          return (
+            <button key={sshPane.id} type="button" className="ui-button ui-button-variant-secondary side-panel-launch" title={label} onClick={() => openSshTerminal(sshPane.id)}>
+              <Terminal aria-hidden />
+              <span>{label}</span>
+            </button>
+          );
+        })}
         {items.map((item) => {
           const Icon = item.icon;
           return (
             <button key={item.id} type="button" className="ui-button ui-button-variant-secondary side-panel-launch" onClick={item.run}>
               <Icon aria-hidden />
-              {t("sidePanel.openPane", { name: t(`sidePanel.pane.${item.id}`) })}
+              <span>{t("sidePanel.openPane", { name: t(`sidePanel.pane.${item.id}`) })}</span>
             </button>
           );
         })}
@@ -1556,6 +1530,34 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
   const [terminalNoticeClosed, setTerminalNoticeClosed] = React.useState(false);
   const status = agentStatus(pane, state);
   const name = agentName(pane);
+  const [attachmentDraft, setAttachmentDraft] = React.useState<{ paneId: string; files: DraftFile[]; failed: boolean }>({
+    paneId: pane.id, files: [], failed: false,
+  });
+  const [draggingFiles, setDraggingFiles] = React.useState(false);
+  const canAttach = status !== "exited" && status !== "failed";
+  const setFiles = (action: React.SetStateAction<DraftFile[]>) => {
+    setAttachmentDraft((current) => current.paneId !== pane.id ? current : {
+      ...current, files: typeof action === "function" ? action(current.files) : action,
+    });
+  };
+  const addFiles = async (list: File[]) => {
+    if (!canAttach || list.length === 0) return;
+    const resolved: DraftFile[] = [];
+    for (const file of list) {
+      const path = filePath(file) ?? (await saveAttachment(file));
+      if (path) resolved.push({ path, name: file.name || pathBasename(path) });
+    }
+    setAttachmentDraft((current) => {
+      if (current.paneId !== pane.id) return current;
+      const unique = new Map(current.files.map((file) => [file.path, file]));
+      for (const file of resolved) if (!unique.has(file.path)) unique.set(file.path, file);
+      return { ...current, files: [...unique.values()], failed: resolved.length < list.length };
+    });
+  };
+  React.useLayoutEffect(() => {
+    setAttachmentDraft({ paneId: pane.id, files: [], failed: false });
+    setDraggingFiles(false);
+  }, [pane.id]);
   const originalTopic = registered?.conversations?.at(-1);
   const chatId = registered && (!originalTopic || originalTopic.paneId === pane.id) ? registered.id : pane.id;
   const pins = usePins(chatId);
@@ -1635,6 +1637,9 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
   );
 
   const notices: React.ReactNode[] = [];
+  if (attachmentDraft.paneId === pane.id && attachmentDraft.failed) {
+    notices.push(<ComposerNotice key="attachment" tone="warning" onDismiss={() => setAttachmentDraft((current) => ({ ...current, failed: false }))}>{t("composer.attachment.failed")}</ComposerNotice>);
+  }
   if (pane.opening) {
     notices.push(<ComposerNotice key="opening">{t("chat.notice.opening", { name })}</ComposerNotice>);
   }
@@ -1657,7 +1662,25 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
     <main
       className={`conversation-panel${sidePanel && sidePanel !== "ssh" ? " side-panel-docked" : sidePanel ? " side-panel-docked cb-workspace-docked" : ""}`}
       data-side-panel={sidePanel ?? undefined}
+      data-dragging-files={draggingFiles ? "" : undefined}
       aria-label={t("chat.view.label", { name })}
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = canAttach ? "copy" : "none";
+        if (canAttach) setDraggingFiles(true);
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDraggingFiles(false);
+      }}
+      onDrop={(event) => {
+        const files = Array.from(event.dataTransfer.files);
+        if (!files.length && !event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDraggingFiles(false);
+        void addFiles(files);
+      }}
     >
       <ConversationHeader pane={pane} status={status} sshPanes={sshPanes} chatId={chatId} onJump={setJump} />
       {search > 0 && <ChatSearch root={scroller} revision={messages} focusRequest={search} onClose={() => setSearch(0)} />}
@@ -1691,6 +1714,9 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
         reply={reply}
         onCancelReply={cancelReply}
         agents={others}
+        files={attachmentDraft.paneId === pane.id ? attachmentDraft.files : []}
+        setFiles={setFiles}
+        addFiles={addFiles}
         stack={
           <>
             <AwaitingReplies key={pane.id} paneId={pane.id} items={state?.awaiting ?? []} nameFor={nameFor} />
