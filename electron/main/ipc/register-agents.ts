@@ -6,7 +6,7 @@ import { AgentsService, defaultDataDir } from "../services/agents/agents-store";
 import { scanAgentSkills } from "../services/agents/agent-skills";
 import { accountEnv } from "../services/accounts";
 import { claudeTranscriptFile } from "../services/chat/transcript";
-import type { AgentCreateInput, AgentPatch } from "../../../src/types/agents";
+import type { AgentCreateInput, AgentPatch, AgentTrashResult } from "../../../src/types/agents";
 
 /* Agentes persistentes (contrato C2). Canais `agents:*`; o renderer recebe a
    lista nova em `agents:changed` depois de cada mudança. */
@@ -36,6 +36,7 @@ export function registerAgentsHandlers(ctx: AppContext): void {
   const failed = { ok: false, error: "Não foi possível salvar o agente. Tente de novo." };
 
   ipcMain.handle("agents:list", () => guard(() => agents.list(), []));
+  ipcMain.handle("agents:listTrash", () => guard<AgentTrashResult>(() => ({ ok: true, items: agents.listTrash() }), { ok: false }));
   ipcMain.handle("agents:get", (_event, args) => guard(() => agents.get(id(args)), null));
   ipcMain.handle("agents:create", (_event, input: AgentCreateInput) => guard(() => agents.create(input), failed));
   ipcMain.handle("agents:update", (_event, args: { id: string; patch: AgentPatch }) => guard(() => agents.update(id(args), args?.patch ?? {}), failed));

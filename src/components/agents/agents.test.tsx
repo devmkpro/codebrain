@@ -15,6 +15,7 @@ vi.mock("../cli-login/use-cli-login", () => ({
 }));
 
 import { AgentDeleteUndoToast, AgentSettingsPanel, FirstAgentSetup, buildAgentSpawnConfig, cliFolderSupport, defaultCliChoice, openAgent, saveQuickAgent, useAgentsUi } from "./index";
+import { AgentTrashDialog } from "./AgentTrashDialog";
 import { mergedPaneIds } from "./use-agents";
 
 /* Fake do main: o mesmo contrato da ponte window.codeBrainApp.agents. */
@@ -25,6 +26,10 @@ function fakeAgentsBridge() {
   const listeners = new Set<(list: Agent[]) => void>();
   const emit = () => listeners.forEach((cb) => cb(agents.map((a) => ({ ...a }))));
   const bridge = {
+    listTrash: vi.fn(async () => ({
+      ok: true as const,
+      items: trash.map(({ id, name, workspacePath }) => ({ id, name, workspacePath, expiresAt: Date.now() + 60_000 })),
+    })),
     list: vi.fn(async () => agents.map((a) => ({ ...a }))),
     get: vi.fn(async ({ id }: { id: string }) => agents.find((a) => a.id === id) ?? null),
     create: vi.fn(async (input: AgentCreateInput) => {
@@ -104,7 +109,7 @@ beforeEach(() => {
   useProvidersStore.setState({ providers: PROVIDERS, loaded: true } as any);
   usePanesStore.setState({ panes: [], activePaneId: null, layouts: {} } as any);
   useNavStore.setState({ tabs: [{ workspacePath: "D:\\proj", view: { kind: "workspace" } }], activeTabIndex: 0, onHome: false } as any);
-  useAgentsUi.setState({ newAgentOpen: false, newAgentTemplate: null, settingsAgentId: null, settingsPage: null, pendingUndo: null });
+  useAgentsUi.setState({ newAgentOpen: false, newAgentTemplate: null, settingsAgentId: null, settingsPage: null, pendingUndo: null, trashOpen: false });
   navigateToPane.mockReset();
 });
 afterEach(() => {
@@ -401,5 +406,19 @@ describe("Configurações do agente", () => {
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^Duplicar agente/ })); });
     await waitFor(() => expect(useAgentsUi.getState().settingsAgentId).toBe("agt_000000000002"));
     expect(useAgentsStore.getState().agents.map((a) => a.name)).toEqual(["Backend", "Backend (cópia)"]);
+  });
+
+  it("restaura um agente da lixeira quando o aviso de desfazer já sumiu", async () => {
+    const agent = await seed();
+    await useAgentsUi.getState().removeWithUndo(agent.id);
+    useAgentsUi.getState().dismissUndo();
+    useAgentsUi.getState().setTrashOpen(true);
+    render(<><AgentTrashDialog /><AgentDeleteUndoToast /></>);
+    expect(screen.queryByRole("button", { name: "Desfazer" })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: `Restaurar ${agent.name}` }));
+    expect(await screen.findByText(`${agent.name} voltou para a lista de agentes.`)).toBeTruthy();
+    expect(bridge.restore).toHaveBeenCalledWith({ id: agent.id });
+    expect(useAgentsStore.getState().agents.find((record) => record.id === agent.id)?.instructions).toBe(agent.instructions);
+    expect(spawn).not.toHaveBeenCalled();
   });
 });

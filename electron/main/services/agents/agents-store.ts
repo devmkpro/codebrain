@@ -13,6 +13,7 @@ import {
   type AgentModelChoice,
   type AgentPatch,
   type AgentResult,
+  type AgentTrashEntry,
 } from "../../../../src/types/agents";
 
 /* Agentes persistentes (contrato C2).
@@ -320,6 +321,15 @@ export class AgentsService {
     return this.load().agents.map((agent) => this.view(agent));
   }
 
+  listTrash(): AgentTrashEntry[] {
+    const { trash } = this.load();
+    const now = this.now();
+    return trash
+      .filter((item) => item.deletedAt + AGENT_TRASH_MS > now)
+      .sort((a, b) => b.deletedAt - a.deletedAt)
+      .map(({ id, name, workspacePath, deletedAt }) => ({ id, name, workspacePath, expiresAt: deletedAt + AGENT_TRASH_MS }));
+  }
+
   get(id: string): Agent | null {
     const found = this.load().agents.find((agent) => agent.id === id);
     return found ? this.view(found) : null;
@@ -390,9 +400,9 @@ export class AgentsService {
     this.purgeTrash();
     const index = data.trash.findIndex((item) => item.id === id);
     if (index < 0) return { ok: false, error: "Este agente não pode mais ser restaurado." };
-    const [item] = data.trash.splice(index, 1);
-    const { deletedAt: _deletedAt, deletedIndex, ...stored } = item;
+    const { deletedAt: _deletedAt, deletedIndex, ...stored } = data.trash[index];
     if (data.agents.some((agent) => agent.id === stored.id)) return { ok: false, error: "Este agente já está na lista." };
+    data.trash.splice(index, 1);
     // Volta ao lugar de antes, para o desfazer não reordenar a lista.
     const at = typeof deletedIndex === "number" ? Math.min(Math.max(0, deletedIndex), data.agents.length) : data.agents.length;
     data.agents.splice(at, 0, { ...stored, updatedAt: this.now() });

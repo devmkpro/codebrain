@@ -250,6 +250,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     duplicate: (args: { id: string }) => ipcRenderer.invoke("agents:duplicate", args),
     remove: (args: { id: string }) => ipcRenderer.invoke("agents:remove", args),
     restore: (args: { id: string }) => ipcRenderer.invoke("agents:restore", args),
+    listTrash: () => ipcRenderer.invoke("agents:listTrash"),
     attachPane: (args: { agentId: string; paneId: string }) => ipcRenderer.invoke("agents:attachPane", args),
     conversationSession: (args: { agentId: string; paneId: string }) => ipcRenderer.invoke("agents:conversationSession", args),
     detachPane: (args: { paneId: string }) => ipcRenderer.invoke("agents:detachPane", args),

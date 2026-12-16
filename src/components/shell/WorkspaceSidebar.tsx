@@ -1,7 +1,7 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
 import React from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowRight, ChevronDown, Clock3, Folder, FolderOpen, FolderPlus, MessageCircleQuestionMark, PanelLeft, Plus, Search, Unlink, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, Clock3, Folder, FolderOpen, FolderPlus, MessageCircleQuestionMark, PanelLeft, Plus, Search, Trash2, Unlink, X } from "lucide-react";
 import type { ChatAgentState } from "../../types/chat";
 import { CODEBRAIN_PANE_DRAG_TYPE } from "../../lib/pane-drag";
 import { useRouter } from "../../lib/router";
@@ -994,6 +994,10 @@ export function WorkspaceSidebar({ appVersion: _appVersion, compact = false }: {
       <nav className="agent-list" aria-label={tab === "all" ? t("sidebar.nav.agents") : tab === "unread" ? t("sidebar.tabs.unread") : t("sidebar.nav.projects")} id="sidebar-tab-panel" role="tabpanel" aria-labelledby={`sidebar-tab-${tab}`}>
         <div className="agent-list-content">{tab === "projects" ? <SidebarProjects /> : <SidebarAgents states={states} inbox={inbox} unreadOnly={tab === "unread"} />}</div>
       </nav>
+      <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm cb-sidebar-trash" aria-label={t("agents.trash.title")} title={t("agents.trash.title")} aria-haspopup="dialog" onClick={() => useAgentsUi.getState().setTrashOpen(true)}>
+        <Trash2 aria-hidden />
+        {!compact && <span>{t("agents.trash.title")}</span>}
+      </button>
     </aside>
   );
 }

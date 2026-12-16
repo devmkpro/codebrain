@@ -77,6 +77,7 @@ interface AgentsUiState {
   settingsAgentId: string | null;
   settingsPage: AgentSettingsPage;
   pendingUndo: PendingUndo | null;
+  trashOpen: boolean;
   openNewAgent: (templateId?: string | null) => void;
   closeNewAgent: () => void;
   openSettings: (agentId: string, page?: AgentSettingsPage) => void;
@@ -86,6 +87,7 @@ interface AgentsUiState {
   removeWithUndo: (agentId: string) => Promise<{ ok: boolean; error?: string }>;
   undoRemove: () => Promise<{ ok: boolean; error?: string }>;
   dismissUndo: () => void;
+  setTrashOpen: (open: boolean) => void;
 }
 
 export const useAgentsUi = create<AgentsUiState>((set, get) => ({
@@ -94,6 +96,8 @@ export const useAgentsUi = create<AgentsUiState>((set, get) => ({
   settingsAgentId: null,
   settingsPage: null,
   pendingUndo: null,
+  trashOpen: false,
+  setTrashOpen: (trashOpen) => set({ trashOpen }),
   openNewAgent: (templateId = null) => set({ newAgentOpen: true, newAgentTemplate: templateId }),
   closeNewAgent: () => set({ newAgentOpen: false, newAgentTemplate: null }),
   openSettings: (agentId, page = null) => set({ settingsAgentId: agentId, settingsPage: page }),

@@ -89,6 +89,15 @@ export interface AgentResult {
   /** Em pt-BR, pronto para a UI. */
   error?: string;
 }
+export interface AgentTrashEntry {
+  id: string;
+  name: string;
+  workspacePath: string | null;
+  expiresAt: number;
+}
+
+export type AgentTrashResult = { ok: true; items: AgentTrashEntry[] } | { ok: false };
+
 export interface AgentSkillInfo {
   id: string;
   name: string;
@@ -98,6 +107,7 @@ export interface AgentSkillInfo {
 
 export interface AgentsBridge {
   list: () => Promise<Agent[]>;
+  listTrash: () => Promise<AgentTrashResult>;
   get: (args: { id: string }) => Promise<Agent | null>;
   create: (input: AgentCreateInput) => Promise<AgentResult>;
   update: (args: { id: string; patch: AgentPatch }) => Promise<AgentResult>;

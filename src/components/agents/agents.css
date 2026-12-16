@@ -1,5 +1,59 @@
 /* Agentes (C2): só o que o CSS portado do OpenBot não cobre. Tokens do tema. */
 
+.cb-agent-trash {
+  display: flex;
+  width: min(520px, 100%);
+  max-height: min(620px, calc(100dvh - 48px));
+  flex-direction: column;
+  gap: var(--openbot-space-3);
+  padding: var(--openbot-space-4);
+  background: var(--openbot-bg-surface);
+  color: var(--openbot-text-primary);
+}
+
+.cb-agent-trash-header,
+.cb-agent-trash-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--openbot-space-3);
+}
+
+.cb-agent-trash-header h2,
+.cb-agent-trash-row strong {
+  font-weight: 600;
+}
+
+.cb-agent-trash > p,
+.cb-agent-trash-row :is(span, time) {
+  color: var(--openbot-text-secondary);
+  font-size: var(--openbot-text-sm);
+}
+
+.cb-agent-trash-list {
+  min-height: 0;
+  overflow: auto;
+  border-block-start: 1px solid var(--openbot-border);
+}
+
+.cb-agent-trash-row {
+  border-block-end: 1px solid var(--openbot-border);
+  padding-block: var(--openbot-space-2);
+}
+
+.cb-agent-trash-row > div {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: var(--openbot-space-1);
+}
+
+.cb-agent-trash-row :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* "Novo agente" ocupa a área do app, como a tela de criar agente do OpenBot. */
 .cb-new-agent-dialog {
   position: fixed;

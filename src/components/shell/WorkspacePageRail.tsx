@@ -18,6 +18,7 @@ import {
   Sparkles,
   Store,
   Timer,
+  Trash2,
   Users,
 } from "lucide-react";
 import { useT } from "@/i18n";
@@ -180,6 +181,7 @@ export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }
     { id: "skills", label: t("shell.more.skills"), icon: <Sparkles aria-hidden />, checked: page("/skills") || undefined, onSelect: () => goPage("/skills") },
     { id: "findings", label: t("findings.title"), icon: <Bug aria-hidden />, checked: page("/findings") || undefined, onSelect: () => goPage("/findings") },
     { id: "ssh", label: t("shell.more.ssh"), icon: <Server aria-hidden />, checked: page("/acessos") || undefined, onSelect: () => goPage("/acessos") },
+    { id: "agent-trash", label: t("agents.trash.title"), icon: <Trash2 aria-hidden />, onSelect: () => useAgentsUi.getState().setTrashOpen(true) },
     { id: "workspaces", label: t("shell.more.projects"), icon: <FolderOpen aria-hidden />, checked: page("/workspaces") || undefined, onSelect: () => goPage("/workspaces") },
     {
       id: "density",

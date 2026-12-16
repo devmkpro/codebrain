@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Agent, AgentCreateInput, AgentPatch, AgentResult, AgentSkillInfo, AgentsBridge } from "../types/agents";
+import type { Agent, AgentCreateInput, AgentPatch, AgentResult, AgentSkillInfo, AgentTrashEntry, AgentsBridge } from "../types/agents";
 
 /* Lista de agentes persistentes (C2), espelho do agents.json do main.
    Uma assinatura de `agents:changed` por janela. */
@@ -10,6 +10,7 @@ interface AgentsStoreState {
   error: string | null;
   skills: AgentSkillInfo[] | null;
   load: () => Promise<void>;
+  listTrash: () => Promise<AgentTrashEntry[]>;
   loadSkills: () => Promise<AgentSkillInfo[]>;
   create: (input: AgentCreateInput) => Promise<AgentResult>;
   update: (id: string, patch: AgentPatch) => Promise<AgentResult>;
@@ -70,6 +71,11 @@ export const useAgentsStore = create<AgentsStoreState>((set, get) => {
       const skills = (await agentsBridge()?.skills().catch(() => [])) ?? [];
       set({ skills });
       return skills;
+    },
+    listTrash: async () => {
+      const reply = await agentsBridge()?.listTrash();
+      if (!reply?.ok) throw new Error(UNAVAILABLE.error);
+      return reply.items;
     },
     create: (input) => run((b) => b.create(input), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     update: (id, patch) => run((b) => b.update({ id, patch }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),

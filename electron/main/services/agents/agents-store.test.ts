@@ -93,11 +93,15 @@ describe("AgentsService (C2)", () => {
     expect(svc.remove(a.id).ok).toBe(true);
     expect(svc.list().map((x) => x.name)).toEqual(["B"]);
     expect(svc.agentForPane("p1")).toBeNull();
-    expect(svc.restore(a.id).ok).toBe(true);
-    expect(svc.list().map((x) => x.name)).toEqual(["A", "B"]);
-    svc.remove(b.id);
+    const reopened = make();
+    expect(reopened.listTrash()).toEqual([{ id: a.id, name: "A", workspacePath: null, expiresAt: clock + AGENT_TRASH_MS }]);
+    expect(reopened.restore(a.id).agent?.conversations).toMatchObject([{ paneId: "p1" }]);
+    expect(reopened.list().map((x) => x.name)).toEqual(["A", "B"]);
+    expect(reopened.listTrash()).toEqual([]);
+    reopened.remove(b.id);
     clock += AGENT_TRASH_MS + 1;
-    expect(svc.restore(b.id).ok).toBe(false);
+    expect(reopened.listTrash()).toEqual([]);
+    expect(reopened.restore(b.id).ok).toBe(false);
   });
 
   it("persiste silenciamento e mant?m sess?es existentes", () => {
