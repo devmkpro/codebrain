@@ -25,7 +25,7 @@ import {
 import { cliFolderSupport, type ProviderLike, type RegistryCli } from "./agent-launch";
 import { useAgentsUi, type AgentSettingsPage } from "./use-agents";
 import { HeatedAgentAvatar } from "./HeatedAgentAvatar";
-import { useCustomAcpAgents } from "./use-custom-acp";
+import { useCustomAcpAgents, useSelectedKiroModels } from "./use-custom-acp";
 import "./styles/agent-settings.css";
 import "./agents.css";
 
@@ -264,6 +264,7 @@ function ProfilePage({ agent, providers, registry, save, openPage }: { agent: Ag
 function ModelPage({ agent, providers, registry, save }: { agent: Agent; providers: ProviderLike[]; registry: RegistryCli[] | null; save: Save }) {
   const t = useT();
   const customAgents = useCustomAcpAgents();
+  const kiro = useSelectedKiroModels(customAgents, agent.cli, agent.paneIds.at(-1));
   const usable = providers.filter((p) => p.host && (p.models?.length ?? 0) > 0);
   const hasCustomKiro = customAgents.some((entry) => entry.kind === "kiro");
   const hosts = [...new Set([...usable.filter((p) => !hasCustomKiro || p.host !== "kiro").map((p) => p.host!), ...customAgents.map((item) => item.id)])];
@@ -278,9 +279,10 @@ function ModelPage({ agent, providers, registry, save }: { agent: Agent; provide
     const list = usable.filter((p) => p.host === cli);
     return list.flatMap((p) => (p.models ?? []).map((model) => ({ value: `${p.id}\u0000${model}`, label: list.length > 1 ? `${model} · ${p.label ?? p.id}` : model })));
   };
-  const modelOptions = modelOptionsFor(agent.cli);
+  const modelOptions = kiro.selected ? kiro.options : modelOptionsFor(agent.cli);
   const allModels = usable.flatMap((p) => (p.models ?? []).map((model) => ({ value: `${p.id}\u0000${model}`, label: `${model} · ${cliLabel(p.host!, registry, providers)}` })));
-  const current = agent.providerId && agent.model ? `${agent.providerId}\u0000${agent.model}` : null;
+  const modelProvider = kiro.selected?.id ?? agent.providerId;
+  const current = modelProvider && agent.model ? `${modelProvider}\u0000${agent.model}` : null;
   const backups = agent.backupModels;
   const setBackups = (next: AgentModelChoice[]) => void save({ backupModels: next });
   const [adding, setAdding] = React.useState(false);
@@ -310,15 +312,16 @@ function ModelPage({ agent, providers, registry, save }: { agent: Agent; provide
               options={modelOptions}
               value={current}
               disabled={modelOptions.length === 0}
-              placeholder={t("agents.setup.modelNone")}
+              placeholder={t(kiro.loading ? "modelPicker.loadingModels" : "agents.setup.modelNone")}
               onChange={(value) => {
                 const [providerId, model] = value.split("\u0000");
-                void save({ providerId, model });
+                void save({ providerId: kiro.selected ? null : providerId, model });
               }}
             />
           }
         />
       </SettingsGroup>
+      {kiro.failed && <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" onClick={kiro.retry}>{t("modelPicker.retryModels")}</button>}
       {agent.cli === "codex" && <SettingsRow label={t("agents.effort")} control={
         <Select className="agent-settings-runtime-select" value={agent.effort ?? (agent.model === "gpt-6.2-sol" ? "medium" : "default")}
           options={["default", "low", "medium", "high"].map(value => ({ value, label: t(`agents.effort.${value}`) }))}

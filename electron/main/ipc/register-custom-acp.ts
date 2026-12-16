@@ -1,4 +1,5 @@
 ﻿import { ipcMain } from 'electron';
+import { randomUUID } from 'node:crypto';
 import type { AppContext } from '../context';
 import { listEffectiveCustomAcpAgents, getCustomAcpAgent, saveCustomAcpAgent, deleteCustomAcpAgent, isKiroAcpCommand, type CustomAcpDraft } from '../services/custom-acp-store';
 import { checkCustomAcp } from '../services/custom-acp-check';
@@ -11,10 +12,10 @@ export function registerCustomAcpHandlers(ctx: AppContext): void {
   for (const name of ['list', 'models', 'save', 'delete']) ipcMain.removeHandler(`customAcp:${name}`);
   ipcMain.handle('customAcp:list', async () => listEffectiveCustomAcpAgents(ctx.DATA_DIR, (await ctx.cliDetector.getAllAsync()).kiro?.path));
   ipcMain.handle('customAcp:models', async (_event, input: { id?: string; paneId?: string }): Promise<string[]> => {
-    if (typeof input?.id !== 'string' || typeof input?.paneId !== 'string') return [];
+    if (typeof input?.id !== 'string' || (input.paneId !== undefined && typeof input.paneId !== 'string')) return [];
     const saved = getCustomAcpAgent(ctx.DATA_DIR, input.id, (await ctx.cliDetector.getAllAsync()).kiro?.path);
     if (!saved || !isKiroAcpCommand(saved.command, saved.args)) return [];
-    const live = (ctx.ptyManager.structured?.(input.paneId) as StructuredPane | undefined)?.current;
+    const live = input.paneId ? (ctx.ptyManager.structured?.(input.paneId) as StructuredPane | undefined)?.current : undefined;
     if (live instanceof AcpTransport && live.agent === saved.id && live.listModels().length) return live.listModels();
 
     const key = JSON.stringify([saved.id, saved.command, saved.args]);
@@ -23,7 +24,7 @@ export function registerCustomAcpHandlers(ctx: AppContext): void {
     const running = inFlight.get(key);
     if (running) return running;
     // Like OpenBot, discover from an ACP session without MCP servers or a project dependency.
-    const transport = new AcpTransport({ paneId: input.paneId, agent: saved.id, cwd: ctx.DATA_DIR, customAcp: saved }, { startTimeoutMs: 30_000 });
+    const transport = new AcpTransport({ paneId: `catalog-${randomUUID()}`, agent: saved.id, cwd: ctx.DATA_DIR, customAcp: saved }, { startTimeoutMs: 30_000 });
     const pending = (async () => {
       try {
         await transport.start();

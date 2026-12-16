@@ -11,7 +11,7 @@ import { activeWorkspace, defaultCliChoice, openAgent, type ProviderLike, type R
 import { AGENT_TEMPLATES, templateKey, type AgentTemplate } from "./agent-templates";
 import { firstSuggestion, ProjectPicker, useProjects } from "../projects";
 import { SquadGallery } from "../../squads/ui/SquadGallery";
-import { useCustomAcpAgents } from "./use-custom-acp";
+import { useCustomAcpAgents, useSelectedKiroModels } from "./use-custom-acp";
 import "./styles/first-agent-setup.css";
 import "./styles/agent-template.css";
 import "./agents.css";
@@ -71,6 +71,7 @@ export function FirstAgentSetup({ mode = "first", templateId = null, onCancel, o
   const customAgents = useCustomAcpAgents();
   const { statusFor } = useCliLogin();
   const [draft, setDraft] = React.useState<AgentDraft>(() => ({ ...createAgentDraft(), workspacePath: activeWorkspace() }));
+  const kiro = useSelectedKiroModels(customAgents, draft.cli);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const titleId = React.useId();
@@ -92,16 +93,21 @@ export function FirstAgentSetup({ mode = "first", templateId = null, onCancel, o
   }, [providersLoaded]);
 
   const usable = React.useMemo(() => providers.filter((p) => p.host && (p.models?.length ?? 0) > 0), [providers]);
+  const detectedKiro = customAgents.find((agent) => agent.kind === "kiro");
 
   // CLI e modelo autodetectados: o primeiro CLI instalado e conectado.
   React.useEffect(() => {
+    if (!submitting && draft.cli === "kiro" && detectedKiro) {
+      setDraft((d) => d.cli === "kiro" ? { ...d, cli: detectedKiro.id, providerId: null, model: null } : d);
+      return;
+    }
     if (draft.cli || usable.length === 0) return;
     const choice = defaultCliChoice(usable, registry, (cli) => {
       const state = statusFor(cli)?.state;
       return state === "signed-in" ? true : state === "signed-out" ? false : undefined;
     });
     if (choice) setDraft((d) => (d.cli ? d : { ...d, ...choice }));
-  }, [usable, registry, statusFor, draft.cli]);
+  }, [usable, registry, statusFor, draft.cli, detectedKiro, submitting]);
 
   const update = (patch: Partial<AgentDraft>) => {
     if (submitting) return;
@@ -157,8 +163,9 @@ export function FirstAgentSetup({ mode = "first", templateId = null, onCancel, o
     return [...seen].map(([value, label]) => ({ value, label }));
   }, [usable, registry, customAgents]);
   const cliProviders = usable.filter((p) => p.host === draft.cli);
-  const modelOptions = cliProviders.flatMap((p) => (p.models ?? []).map((model) => ({ value: `${p.id}\u0000${model}`, label: cliProviders.length > 1 ? `${model} · ${p.label ?? p.id}` : model })));
-  const modelValue = draft.providerId && draft.model ? `${draft.providerId}\u0000${draft.model}` : null;
+  const modelOptions = kiro.selected ? kiro.options : cliProviders.flatMap((p) => (p.models ?? []).map((model) => ({ value: `${p.id}\u0000${model}`, label: cliProviders.length > 1 ? `${model} · ${p.label ?? p.id}` : model })));
+  const modelProvider = kiro.selected?.id ?? draft.providerId;
+  const modelValue = modelProvider && draft.model ? `${modelProvider}\u0000${draft.model}` : null;
 
   const name = draft.name.trim();
   const tooLong = draft.description.length > AGENT_LIMITS.description;
@@ -310,12 +317,13 @@ export function FirstAgentSetup({ mode = "first", templateId = null, onCancel, o
                   options={modelOptions}
                   value={modelValue}
                   disabled={submitting || modelOptions.length === 0}
-                  placeholder={t("agents.setup.modelNone")}
+                  placeholder={t(kiro.loading ? "modelPicker.loadingModels" : "agents.setup.modelNone")}
                   onChange={(value) => {
                     const [providerId, model] = value.split("\u0000");
-                    update({ providerId, model });
+                    update({ providerId: kiro.selected ? null : providerId, model });
                   }}
                 />
+                {kiro.failed && <Button type="button" variant="ghost" size="sm" disabled={submitting} onClick={kiro.retry}>{t("modelPicker.retryModels")}</Button>}
               </Field>
             </div>
             {noCli && <p className="cb-agent-setup-hint" role="status">{t("agents.setup.noCliHint")}</p>}

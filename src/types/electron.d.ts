@@ -619,7 +619,7 @@ export interface CodebrainApp {
   };
   customAcp: {
     list: () => Promise<CustomAcpAgent[]>;
-    models: (id: string, paneId: string) => Promise<string[]>;
+    models: (id: string, paneId?: string) => Promise<string[]>;
     save: (draft: Omit<CustomAcpAgent, "id"> & { id?: string }) => Promise<{ ok: boolean; error?: string; agent?: CustomAcpAgent }>;
     delete: (id: string) => Promise<{ ok: boolean }>;
   };

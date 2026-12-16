@@ -181,6 +181,26 @@ describe("Novo agente", () => {
     expect(bridge.create.mock.calls[0][0]).toMatchObject({ cli: id, providerId: null, model: null });
     expect(spawn.mock.calls[0][0].agent).toBe(id);
   });
+
+  it("mostra os modelos ACP do Kiro antes de criar ou abrir o agente", async () => {
+    const id = "custom-acp:22222222-2222-4222-8222-222222222222";
+    const models = vi.fn(async () => ["auto", "kiro-modelo-de-teste"]);
+    Object.assign(window.codeBrainApp, { customAcp: { list: async () => [{ id, name: "Kiro CLI", kind: "kiro" }], models } });
+    render(<FirstAgentSetup mode="additional" onCancel={() => {}} />);
+    await screen.findByText("gpt-5.5");
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Kiro CLI" }));
+    const selector = await screen.findByRole("button", { name: "Escolha um modelo" });
+    await waitFor(() => expect((selector as HTMLButtonElement).disabled).toBe(false));
+    expect(models).toHaveBeenCalledExactlyOnceWith(id, undefined);
+    expect(spawn).not.toHaveBeenCalled();
+    fireEvent.click(selector);
+    fireEvent.click(await screen.findByRole("option", { name: "kiro-modelo-de-teste" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Revisor:/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Criar agente" }));
+    await waitFor(() => expect(bridge.create).toHaveBeenCalledWith(expect.objectContaining({ cli: id, providerId: null, model: "kiro-modelo-de-teste" })));
+    await waitFor(() => expect(spawn).toHaveBeenCalledWith(expect.objectContaining({ agent: id, model: "kiro-modelo-de-teste" })));
+  });
   it("vem com CLI, modelo e projeto ativo; um modelo preenche tudo; criar inicia o agente com as regras", async () => {
     render(<FirstAgentSetup mode="additional" onCancel={() => {}} />);
     await waitFor(() => expect(screen.getByText("gpt-5.5")).toBeTruthy());

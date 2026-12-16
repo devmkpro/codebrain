@@ -403,7 +403,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
 
   customAcp: {
     list: () => ipcRenderer.invoke("customAcp:list"),
-    models: (id: string, paneId: string) => ipcRenderer.invoke("customAcp:models", { id, paneId }),
+    models: (id: string, paneId?: string) => ipcRenderer.invoke("customAcp:models", { id, paneId }),
     save: (draft: unknown) => ipcRenderer.invoke("customAcp:save", draft),
     delete: (id: string) => ipcRenderer.invoke("customAcp:delete", id),
   },
