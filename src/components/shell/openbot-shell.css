@@ -140,8 +140,36 @@
 /* Terminal e arquivos do agente: a aba de workspace no painel à direita. */
 .cb-shell-main > .cb-workspace-panel {
   z-index: 15;
-  width: min(56%, 820px);
+  width: var(--cb-ssh-panel-width, min(56%, 820px));
   min-width: 0;
+}
+
+.cb-ssh-panel-resizer {
+  position: absolute;
+  z-index: 16;
+  inset-block: var(--cb-window-controls-height, 0px) 0;
+  inset-inline-end: calc(var(--cb-ssh-panel-width) - 5px);
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-app-region: no-drag;
+}
+
+.cb-ssh-panel-resizer::after {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 4px;
+  width: 2px;
+  background: var(--openbot-border-strong);
+  content: "";
+}
+
+.cb-ssh-panel-resizer:is(:hover, :focus-visible, [data-dragging])::after {
+  background: var(--openbot-accent);
+}
+
+.cb-shell-main:has(> .cb-ssh-panel-resizer[data-dragging]) {
+  --panel-resize-duration: 0ms;
 }
 
 /* Escondido sem sair do layout: o xterm continua medindo a largura real. */
@@ -198,6 +226,16 @@
 
 .cb-sidebar-history {
   margin-inline-end: auto;
+}
+
+.sidebar > .cb-sidebar-trash {
+  flex: none;
+  justify-content: flex-start;
+  margin: var(--openbot-space-1) var(--openbot-space-2) var(--openbot-space-2);
+}
+
+.sidebar-compact > .cb-sidebar-trash {
+  justify-content: center;
 }
 
 .sidebar-icon-button svg,

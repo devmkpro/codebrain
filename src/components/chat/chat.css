@@ -372,7 +372,7 @@
 }
 
 .conversation-panel.cb-workspace-docked {
-  padding-inline-end: min(56%, 820px);
+  padding-inline-end: var(--cb-ssh-panel-width, min(56%, 820px));
 }
 
 /* Avisos acima do composer (ComposerNotice / PendingSendStatus do OpenBot). */

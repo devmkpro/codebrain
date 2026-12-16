@@ -17,11 +17,13 @@ interface ShellState {
   railCollapsed: boolean;
   density: Density;
   hiddenSshAccessIds: string[];
+  sshPanelWidth: number | null;
 
   toggleRail: () => void;
   setRailCollapsed: (value: boolean) => void;
   setDensity: (value: Density) => void;
   setSshAccessHidden: (id: string, hidden: boolean) => void;
+  setSshPanelWidth: (width: number) => void;
 }
 
 export const useShellStore = create<ShellState>()(
@@ -30,6 +32,7 @@ export const useShellStore = create<ShellState>()(
       railCollapsed: false,
       density: "normal",
       hiddenSshAccessIds: [],
+      sshPanelWidth: null,
 
       toggleRail: () => set((state) => ({ railCollapsed: !state.railCollapsed })),
       setRailCollapsed: (value) => set({ railCollapsed: value }),
@@ -39,6 +42,7 @@ export const useShellStore = create<ShellState>()(
           ? [...new Set([...state.hiddenSshAccessIds, id])]
           : state.hiddenSshAccessIds.filter((item) => item !== id),
       })),
+      setSshPanelWidth: (sshPanelWidth) => set({ sshPanelWidth }),
     }),
     { name: "codebrain.shell", storage: appStorage },
   ),

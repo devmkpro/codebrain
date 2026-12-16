@@ -46,44 +46,77 @@ function readWidth(): number {
   }
 }
 
-function LeftPanelResizer({ width, onWidth }: { width: number; onWidth: (width: number) => void }) {
+interface PanelWidthResizerProps {
+  className: string;
+  label: string;
+  width: number;
+  min: number;
+  max: number;
+  defaultWidth: number;
+  growsTo?: "left" | "right";
+  onWidth: (width: number) => void;
+  onCommit?: (width: number) => void;
+  onCancel?: () => void;
+}
+
+export function PanelWidthResizer({ className, label, width, min, max, defaultWidth, growsTo = "right", onWidth, onCommit, onCancel }: PanelWidthResizerProps) {
   const [dragging, setDragging] = React.useState(false);
-  const start = React.useRef<{ x: number; width: number } | null>(null);
+  const start = React.useRef<{ x: number; width: number; pointerId: number } | null>(null);
+  const clamp = (value: number) => Math.round(Math.min(max, Math.max(min, value)));
+  const direction = growsTo === "right" ? 1 : -1;
+  const pointerWidth = (event: React.PointerEvent) => {
+    const drag = start.current;
+    return drag?.pointerId === event.pointerId ? clamp(drag.width + direction * (event.clientX - drag.x)) : null;
+  };
+  const finish = (next: number) => {
+    onWidth(next);
+    onCommit?.(next);
+  };
+  const cancel = (event: React.PointerEvent) => {
+    if (start.current?.pointerId !== event.pointerId) return;
+    const initial = start.current.width;
+    start.current = null;
+    setDragging(false);
+    if (onCancel) onCancel();
+    else onWidth(clamp(initial));
+  };
   return (
     <div
-      className="left-panel-resizer"
+      className={className}
       role="separator"
       aria-orientation="vertical"
-      aria-label={t("shell.frame.resize")}
-      aria-valuemin={SIDEBAR_MIN_WIDTH}
-      aria-valuemax={SIDEBAR_MAX_WIDTH}
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
       aria-valuenow={width}
       tabIndex={0}
       data-dragging={dragging ? "" : undefined}
       onPointerDown={(event) => {
+        if (event.button !== 0 || start.current) return;
         event.preventDefault();
+        event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture?.(event.pointerId);
-        start.current = { x: event.clientX, width };
+        start.current = { x: event.clientX, width, pointerId: event.pointerId };
         setDragging(true);
       }}
       onPointerMove={(event) => {
-        if (!start.current) return;
-        onWidth(clampSidebarWidth(start.current.width + event.clientX - start.current.x));
+        const next = pointerWidth(event);
+        if (next !== null) onWidth(next);
       }}
       onPointerUp={(event) => {
-        event.currentTarget.releasePointerCapture?.(event.pointerId);
+        const next = pointerWidth(event);
+        if (next === null) return;
         start.current = null;
         setDragging(false);
+        finish(next);
       }}
-      onPointerCancel={() => {
-        start.current = null;
-        setDragging(false);
-      }}
-      onDoubleClick={() => onWidth(SIDEBAR_DEFAULT_WIDTH)}
+      onPointerCancel={cancel}
+      onLostPointerCapture={cancel}
+      onDoubleClick={() => finish(clamp(defaultWidth))}
       onKeyDown={(event) => {
         const step = event.shiftKey ? 40 : 10;
-        if (event.key === "ArrowLeft") onWidth(clampSidebarWidth(width - step));
-        else if (event.key === "ArrowRight") onWidth(clampSidebarWidth(width + step));
+        if (event.key === "ArrowLeft") finish(clamp(width - direction * step));
+        else if (event.key === "ArrowRight") finish(clamp(width + direction * step));
         else return;
         event.preventDefault();
       }}
@@ -125,7 +158,9 @@ export function WorkspaceFrame({ rail, sidebar, sidebarClosed, compact = false, 
       <div className="cb-sidebar-slot" aria-hidden={sidebarClosed ? "true" : undefined} inert={sidebarClosed ? true : undefined}>
         {sidebar}
       </div>
-      {sidebarClosed || compact ? <div className="left-panel-resizer" aria-hidden /> : <LeftPanelResizer width={width} onWidth={setWidth} />}
+      {sidebarClosed || compact ? <div className="left-panel-resizer" aria-hidden /> : (
+        <PanelWidthResizer className="left-panel-resizer" label={t("shell.frame.resize")} width={width} min={SIDEBAR_MIN_WIDTH} max={SIDEBAR_MAX_WIDTH} defaultWidth={SIDEBAR_DEFAULT_WIDTH} onWidth={setWidth} />
+      )}
       <div className="app-frame-panes server-connection-workspace">
         <div className="server-connection-content cb-terminal-shell">{children}</div>
       </div>

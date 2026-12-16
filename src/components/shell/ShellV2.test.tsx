@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetRouter, getLocation, navigate } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
 import { usePanesStore } from "../../stores/panes-store";
+import { useShellStore } from "../../stores/shell-store";
+import { __resetAgentsStore } from "../../stores/agents-store";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { useAgentsUi } from "../agents/use-agents";
 import { ingestMissionPane } from "../missions/mission-association";
@@ -35,11 +37,34 @@ beforeEach(() => {
   useNavStore.setState({ tabs: [], activeTabIndex: 0, onHome: true, history: [] } as any);
   usePanesStore.setState({ panes: [], activePaneId: null } as any);
   useChatViewStore.setState({ sidePanel: null, sshPaneId: null, sshPaneIds: [], maximized: false });
+  useShellStore.setState({ sshPanelWidth: null });
   useAgentsUi.getState().closeNewAgent();
+  useAgentsUi.getState().setTrashOpen(false);
 });
 afterEach(cleanup);
 
 describe("ShellV2", () => {
+  it("abre a lixeira pela lateral e pelo menu global", async () => {
+    const app = window.codeBrainApp;
+    const listTrash = vi.fn(async () => ({ ok: true, items: [] }));
+    Object.assign(window, { codeBrainApp: { agents: { listTrash, list: async () => [], onChanged: () => () => {} } } });
+    try {
+      render(<ShellV2 appVersion={null} />);
+      fireEvent.click(screen.getByRole("button", { name: "Lixeira de agentes" }));
+      const dialog = screen.getByRole("dialog", { name: "Lixeira de agentes" });
+      expect(await within(dialog).findByText("Nenhum agente disponível para restaurar.")).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
+      expect(screen.queryByRole("dialog", { name: "Lixeira de agentes" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Mais" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Lixeira de agentes" }));
+      expect(await screen.findByRole("dialog", { name: "Lixeira de agentes" })).toBeTruthy();
+      expect(listTrash).toHaveBeenCalledTimes(2);
+    } finally {
+      __resetAgentsStore();
+      Object.assign(window, { codeBrainApp: app });
+    }
+  });
+
   it("redireciona a Central legada para o início", () => {
     render(<ShellV2 appVersion={null} />);
     act(() => navigate("/central", { query: { s: "diario" } }));
@@ -131,6 +156,38 @@ describe("ShellV2", () => {
     expect(useChatViewStore.getState().sidePanel).toBe("files");
     expect(screen.getByRole("complementary", { name: "Arquivos" })).toBeTruthy();
     expect(screen.queryByTestId("terminal-p1")).toBeNull();
+  });
+
+  it("redimensiona o painel SSH e mantém a largura depois de maximizar", () => {
+    const measure = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
+    try {
+      act(() => {
+        nav().openWorkspace("D:/a");
+        usePanesStore.setState({
+          panes: [
+            { id: "p1", agent: "codex", label: "Revisor", cwd: "D:/a" },
+            { id: "ssh1", agent: "shell", ssh: true, cwd: "D:/a" },
+          ],
+          activePaneId: "p1",
+        } as any);
+        useChatViewStore.getState().openSshTerminal("ssh1");
+      });
+      render(<ShellV2 appVersion={null} />);
+      const separator = () => screen.getByRole("separator", { name: "Ajustar largura entre o chat e os terminais SSH" });
+      expect(separator().getAttribute("aria-valuenow")).toBe("560");
+      const terminal = screen.getByTestId("terminal-ssh1");
+      fireEvent.keyDown(separator(), { key: "ArrowRight", shiftKey: true });
+      expect(separator().getAttribute("aria-valuenow")).toBe("520");
+      expect(useShellStore.getState().sshPanelWidth).toBe(520);
+      expect(screen.getByTestId("terminal-ssh1")).toBe(terminal);
+      fireEvent.click(screen.getByRole("button", { name: "Maximizar painel" }));
+      expect(screen.queryByRole("separator", { name: "Ajustar largura entre o chat e os terminais SSH" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Restaurar painel" }));
+      expect(separator().getAttribute("aria-valuenow")).toBe("520");
+      expect(screen.getByTestId("terminal-ssh1")).toBe(terminal);
+    } finally {
+      measure.mockRestore();
+    }
   });
 
   it("adiciona e remove sessões da grade sem trocar de conversa", async () => {

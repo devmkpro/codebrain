@@ -128,6 +128,7 @@
   "sidePanel.pane.ssh": "SSH terminal",
   "sidePanel.ssh.terminals": "SSH terminals",
   "sidePanel.ssh.add": "Add SSH terminal",
+  "sidePanel.ssh.resize": "Resize chat and SSH terminals",
   "sidePanel.ssh.openMachines": "Open SSH and machines",
   "sidePanel.close": "Close {name}",
   "sidePanel.maximize": "Maximize panel",

@@ -451,11 +451,11 @@
 .cb-pane .xterm .scrollbar .slider.active { background: var(--cb-line-2) !important; }
 
 /* ── Divisórias da grade ───────────────────────────────────────────────── */
-.cb-terminal-shell [role="separator"][aria-orientation="vertical"] { flex-basis: 6px; width: 6px; }
-.cb-terminal-shell [role="separator"][aria-orientation="horizontal"] { flex-basis: 6px; height: 6px; }
-.cb-terminal-shell [role="separator"] { position: relative; background: transparent; }
-.cb-terminal-shell [role="separator"]:hover,
-.cb-terminal-shell [role="separator"][data-separator="active"] { background: var(--cb-accent-wash-strong); }
+.cb-terminal-shell [data-separator][aria-orientation="vertical"] { flex-basis: 6px; width: 6px; }
+.cb-terminal-shell [data-separator][aria-orientation="horizontal"] { flex-basis: 6px; height: 6px; }
+.cb-terminal-shell [data-separator] { position: relative; background: transparent; }
+.cb-terminal-shell [data-separator]:hover,
+.cb-terminal-shell [data-separator="active"] { background: var(--cb-accent-wash-strong); }
 
 /* ── Estado vazio ──────────────────────────────────────────────────────── */
 .cb-terminal-empty {
