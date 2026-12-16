@@ -2,6 +2,25 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.2.0] — 2026-12-16
+
+### Features
+
+- A interface foi redesenhada: chat, páginas, busca e barra lateral têm visual novo, e os agentes animados mostram o que estão fazendo.
+- Agentes ganham níveis, missões e recompensas conforme trabalham. A página de progresso reúne a evolução do time.
+- Um onboarding animado apresenta o Codebrain em novas instalações e mostra as novidades a quem já usa. Ele pode ser pulado e revisto pelo menu Ajuda.
+- Squads podem ser criados do zero, com edição de cada agente antes de instalar.
+- As conversas ficam agrupadas por agente na barra lateral.
+- A densidade compacta, normal ou ampla ajusta espaço, letra e controles no app. A escolha fica em Configurações, em Geral.
+- Os atalhos seguem o sistema, com as teclas do Mac quando o app roda em macOS.
+
+### Fixes
+
+- Quando o login do Claude expira, o Codebrain avisa e permite entrar de novo com um clique.
+- A janela de credencial protegida tem visual novo, tema claro e escuro e opção de mostrar o valor. O agente continua vendo só o nome da variável.
+- A Lixeira foi refeita, e os botões de fechar têm mais contraste.
+- As animações vêm ligadas por padrão e podem ser reduzidas nas Configurações.
+
 ## [3.1.17] — 2026-12-16
 
 ### Fixes
