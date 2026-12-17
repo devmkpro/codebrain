@@ -2,6 +2,19 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.2.4] — 2026-12-17
+
+### Features
+
+- Copiar segredo para um servidor agora tem "Sempre neste servidor" e "Sempre em qualquer servidor". O botão de revogar nas Configurações apaga essas permissões também.
+- A cópia para o servidor pode gravar com sudo, mantém o dono e as permissões do arquivo e devolve quantos caracteres gravou.
+- A consulta de API com variável protegida aceita cabeçalhos próprios, como X-Enterprise-Token.
+
+### Fixes
+
+- Os erros do cofre dizem o motivo: recusa do usuário, falta de permissão, sudo pedindo senha, falha de SSH, variável inexistente ou em formato não aceito.
+- A leitura do terminal SSH mostra se o comando terminou, ainda roda ou espera senha ou confirmação, e a escrita recusada explica por quê.
+
 ## [3.2.3] — 2026-12-17
 
 ### Fixes

@@ -14,12 +14,38 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.2.3",
+    "version": "3.2.4",
     "date": "17/12/2026",
     "highlights": [
       {
+        "kind": "feat",
+        "text": "Copiar segredo para um servidor agora tem \"Sempre neste servidor\" e \"Sempre em qualquer servidor\". O botão de revogar nas Configurações apaga essas permissões também."
+      },
+      {
+        "kind": "feat",
+        "text": "A cópia para o servidor pode gravar com sudo, mantém o dono e as permissões do arquivo e devolve quantos caracteres gravou."
+      },
+      {
+        "kind": "feat",
+        "text": "A consulta de API com variável protegida aceita cabeçalhos próprios, como X-Enterprise-Token."
+      },
+      {
         "kind": "fix",
-        "text": "O menu do botão direito dos agentes, das conversas e das pastas de time não some mais assim que abre."
+        "text": "Os erros do cofre dizem o motivo: recusa do usuário, falta de permissão, sudo pedindo senha, falha de SSH, variável inexistente ou em formato não aceito."
+      },
+      {
+        "kind": "fix",
+        "text": "A leitura do terminal SSH mostra se o comando terminou, ainda roda ou espera senha ou confirmação, e a escrita recusada explica por quê."
+      }
+    ]
+  },
+  {
+    "version": "3.2.3",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "keep sidebar right-click menus visible"
       }
     ]
   },
