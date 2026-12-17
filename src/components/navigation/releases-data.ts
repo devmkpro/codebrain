@@ -14,28 +14,38 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.3.0",
+    "version": "3.3.1",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Agentes Codex compartilham um único processo por MCP stdio sem estado (ex.: http-toolkit, aws-mcp), em vez de uma cópia por agente. Desligue em `~/.codebrain/mcp-sharing.json`."
+        "text": "Agentes copiam qualquer arquivo, inclusive .env, de um host SSH do cofre (direto ou por túnel SSM) para a pasta do usuário com `access_ssh_download`, sem aprovação por cópia. O conteúdo vai direto ao disco e não passa pela conversa."
+      }
+    ]
+  },
+  {
+    "version": "3.3.0",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "contador de FPS e travamentos e teste de carga em modo dev"
+      },
+      {
+        "kind": "fix",
+        "text": "interface não redesenha tudo a cada evento dos agentes"
       },
       {
         "kind": "feat",
-        "text": "Modo dev ganha um contador de FPS e travamentos (Ctrl+Alt+P) e um teste de carga com agentes e terminais (`scripts/dev-stress/run.ps1`), com perfis de CPU e relatórios."
+        "text": "agentes Codex compartilham um processo por MCP stdio"
       },
       {
         "kind": "fix",
-        "text": "A busca de arquivos do MCP não bloqueia mais o processo principal, que congelava a interface por segundos com vários agentes."
+        "text": "proxy OAuth aceita tokens com dois-pontos, como os da Cloudflare"
       },
       {
         "kind": "fix",
-        "text": "A interface não redesenha tudo a cada evento dos agentes: com 6 agentes e 4 terminais, o FPS médio no teste foi de 18 para 37 e os bloqueios do processo principal sumiram."
-      },
-      {
-        "kind": "fix",
-        "text": "O MCP da Cloudflare volta a aparecer nas sessões: o proxy OAuth aceita tokens com dois-pontos."
+        "text": "busca de arquivos não bloqueia mais o processo principal"
       }
     ]
   },

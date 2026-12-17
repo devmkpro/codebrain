@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.1] — 2026-12-17
+
+### Features
+
+- Agentes copiam qualquer arquivo, inclusive .env, de um host SSH do cofre (direto ou por túnel SSM) para a pasta do usuário com `access_ssh_download`, sem aprovação por cópia. O conteúdo vai direto ao disco e não passa pela conversa.
+
 ## [3.3.0] — 2026-12-17
 
 ### Features
