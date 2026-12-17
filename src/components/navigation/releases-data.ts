@@ -14,28 +14,34 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.2.4",
+    "version": "3.2.5",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "Copiar segredo para um servidor agora tem \"Sempre neste servidor\" e \"Sempre em qualquer servidor\". O botão de revogar nas Configurações apaga essas permissões também."
+        "text": "A cópia de variáveis protegidas para servidores aceita permissões permanentes e pode gravar com sudo, preservando o dono e as permissões do arquivo."
       },
       {
         "kind": "feat",
-        "text": "A cópia para o servidor pode gravar com sudo, mantém o dono e as permissões do arquivo e devolve quantos caracteres gravou."
+        "text": "Consultas a APIs com variáveis protegidas aceitam cabeçalhos personalizados."
       },
+      {
+        "kind": "fix",
+        "text": "Descrições MCP mais curtas mantêm o catálogo inicial dentro do limite de tamanho."
+      },
+      {
+        "kind": "fix",
+        "text": "O cofre explica por que uma operação foi recusada e o terminal SSH indica quando espera senha ou confirmação."
+      }
+    ]
+  },
+  {
+    "version": "3.2.4",
+    "date": "dezembro 2026",
+    "highlights": [
       {
         "kind": "feat",
-        "text": "A consulta de API com variável protegida aceita cabeçalhos próprios, como X-Enterprise-Token."
-      },
-      {
-        "kind": "fix",
-        "text": "Os erros do cofre dizem o motivo: recusa do usuário, falta de permissão, sudo pedindo senha, falha de SSH, variável inexistente ou em formato não aceito."
-      },
-      {
-        "kind": "fix",
-        "text": "A leitura do terminal SSH mostra se o comando terminou, ainda roda ou espera senha ou confirmação, e a escrita recusada explica por quê."
+        "text": "clearer vault errors, sudo env copy, custom API headers and shell state"
       }
     ]
   },

@@ -2,6 +2,18 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.2.5] — 2026-12-17
+
+### Features
+
+- A cópia de variáveis protegidas para servidores aceita permissões permanentes e pode gravar com sudo, preservando o dono e as permissões do arquivo.
+- Consultas a APIs com variáveis protegidas aceitam cabeçalhos personalizados.
+
+### Fixes
+
+- Descrições MCP mais curtas mantêm o catálogo inicial dentro do limite de tamanho.
+- O cofre explica por que uma operação foi recusada e o terminal SSH indica quando espera senha ou confirmação.
+
 ## [3.2.4] — 2026-12-17
 
 ### Features
