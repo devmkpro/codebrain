@@ -71,7 +71,10 @@ async function forward(req: IncomingMessage, res: ServerResponse) {
     }
     const secret = await route.token().catch(() => undefined);
     if (signal.aborted) return;
-    if (!secret || !/^[A-Za-z0-9._~+/-]+=*$/.test(secret)) return fail(res, 401);
+    // Só ASCII visível, sem espaço nem quebra de linha: impede injeção de
+    // cabeçalho sem recusar formatos reais. A Cloudflare (workers-oauth-provider)
+    // emite `userId:grantId:segredo`, com `:`, fora do b64token do RFC 6750.
+    if (!secret || !/^[\x21-\x7e]+$/.test(secret)) return fail(res, 401);
     const headers = new Headers({ Authorization: "Bearer " + secret });
     for (const [name, value] of Object.entries(req.headers)) {
       if (typeof value === "string" && (requestHeaders.has(name) || name.startsWith("mcp-param-"))) headers.set(name, value);
