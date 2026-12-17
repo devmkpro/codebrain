@@ -26,6 +26,22 @@ describe("protected API reads", () => {
     expect(JSON.parse(result.body!)).toEqual({ zones: [42], reflected: "[protegido]" });
   });
 
+  it("sends the raw value in a custom header the user approves", async () => {
+    const deps = ports();
+    await useProtectedHttp({ ...input, header: "X-Enterprise-Token" }, deps);
+    expect(deps.approve).toHaveBeenCalledWith(input.url, "x-enterprise-token");
+    expect(deps.get).toHaveBeenCalledWith(expect.anything(), "x-enterprise-token", secret);
+  });
+
+  it("refuses transport headers and header together with auth", async () => {
+    for (const header of ["Host", "Cookie", "Proxy-Authorization", "Transfer-Encoding", "x y", "Sec-Fetch-Site"]) {
+      const deps = ports();
+      await expect(useProtectedHttp({ ...input, header }, deps)).rejects.toMatchObject({ code: "API_INVALID_HEADER" });
+      expect(deps.approve).not.toHaveBeenCalled();
+    }
+    await expect(useProtectedHttp({ ...input, header: "X-Token", auth: "bearer" }, ports())).rejects.toMatchObject({ code: "API_INVALID_HEADER" });
+  });
+
   it("supports an API key header and refuses to send a changed or unapproved credential", async () => {
     const deps = ports();
     deps.approve.mockResolvedValueOnce(false);

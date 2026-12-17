@@ -105,6 +105,7 @@ export class ConfigStore {
     return {
       bindings: Array.isArray(saved?.bindings) ? saved.bindings.filter(item => item && typeof item.name === "string" && typeof item.origin === "string" && typeof item.header === "string") : [],
       agents: Array.isArray(saved?.agents) ? saved.agents.filter(item => item && typeof item.agentId === "string") : [],
+      copies: Array.isArray(saved?.copies) ? saved.copies.filter(item => item && typeof item.name === "string" && (item.hostId === undefined || (typeof item.hostId === "string" && typeof item.target === "string"))) : [],
     };
   }
   saveProtectedApiGrants(grants: ProtectedApiGrants): void {

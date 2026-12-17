@@ -80,7 +80,7 @@ function buildMcpBridge(ctx: AppContext) {
       return { names: names.sort() };
     }),
     accessSecretCreate: (input: { name: string }) => accessVaultResult(() => createGlobalSecret(ctx, input.name)),
-    accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string }) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input)),
+    accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string; sudo?: boolean }) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input)),
     accessSecretCopyProtected: (input: { source: string; destination: string }) => accessVaultResult(() => copyGlobalSecret(ctx, input)),
     accessSecretCompare: (input: { left: string; right: string }) => accessVaultResult(() => compareGlobalSecrets(ctx, input)),
     accessSecretCheckGitlab: (input: { name: string; urlName: string }) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input)),

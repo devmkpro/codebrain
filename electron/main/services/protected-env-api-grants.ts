@@ -13,9 +13,33 @@ interface AgentApiApproval {
   destination?: ApiDestination;
 }
 
+/** Gravar `name` num .env remoto sem perguntar: num servidor (hostId e destino) ou em qualquer um. */
+export interface SecretCopyGrant {
+  name: string;
+  hostId?: string;
+  target?: string;
+}
+
 export interface ProtectedApiGrants {
   bindings: ApiBinding[];
   agents: AgentApiApproval[];
+  copies?: SecretCopyGrant[];
+}
+
+export type CopyScope = { hostId: string; target: string } | "any";
+
+export function allowsSecretCopy(grants: ProtectedApiGrants, name: string, hostId: string, target: string): boolean {
+  return (grants.copies ?? []).some(item => item.name === name && (
+    item.hostId === undefined || (item.hostId === hostId && item.target === target)
+  ));
+}
+
+export function rememberSecretCopy(grants: ProtectedApiGrants, name: string, scope: CopyScope): ProtectedApiGrants {
+  const entry: SecretCopyGrant = scope === "any" ? { name } : { name, hostId: scope.hostId, target: scope.target };
+  const copies = (grants.copies ?? []).filter(item => item.name !== name || (
+    scope !== "any" && item.hostId !== undefined && (item.hostId !== scope.hostId || item.target !== scope.target)
+  ));
+  return { ...grants, copies: [...copies, entry] };
 }
 
 export type ApiApproval = "once" | "variable" | "all";
@@ -42,12 +66,13 @@ export function rememberProtectedApi(
   const agents = grants.agents.filter(item => item.agentId !== agentId || (
     approval !== "all" && (item.name !== name || !item.destination || !sameDestination(item.destination, destination))
   ));
-  return { bindings, agents: [...agents, entry] };
+  return { ...grants, bindings, agents: [...agents, entry] };
 }
 
 export function forgetRemovedBindings(grants: ProtectedApiGrants, env: Record<string, string>): ProtectedApiGrants {
   return {
     bindings: grants.bindings.filter(item => Object.hasOwn(env, item.name)),
     agents: grants.agents.filter(item => item.name === undefined || Object.hasOwn(env, item.name)),
+    copies: (grants.copies ?? []).filter(item => Object.hasOwn(env, item.name)),
   };
 }

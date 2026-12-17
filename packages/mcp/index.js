@@ -492,7 +492,7 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__pane_read ──────────────────────────────────────────────
   server.tool(
     "pane_read",
-    "Read recent output from a pane's terminal buffer.",
+    "Read recent output from a pane's terminal buffer. For a shell pane the last line is [shell: idle|running|password|confirm]: idle means the last command finished and the prompt is back; password means the terminal waits for a password the user must type.",
     {
       paneId: z.string().describe("The target pane ID."),
       lastN: z.number().optional().describe("Number of recent lines to return (default 200)."),
@@ -501,7 +501,8 @@ function createCodebrainMCPServer(bridge) {
       try {
         const result = await bridge.readPane(args.paneId, args.lastN ?? 200);
         const text = Array.isArray(result?.lines) ? result.lines.join("\n") : (result?.lines ?? "");
-        return { content: [{ type: "text", text }] };
+        const state = typeof result?.shell === "string" ? `\n[shell: ${result.shell}]` : "";
+        return { content: [{ type: "text", text: text + state }] };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
       }
@@ -5376,6 +5377,7 @@ function createCodebrainMCPServer(bridge) {
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       url: z.string().min(1).max(1400).describe("Exact HTTPS endpoint including any non-secret query parameters."),
       auth: z.enum(["bearer", "x-api-key", "api-key", "private-token"]).optional().describe("Authentication header. Default: Authorization: Bearer."),
+      header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{1,63}$/).optional().describe("Custom header that receives the raw value, e.g. X-Enterprise-Token. Use instead of auth."),
     },
     async (args) => accessResponse(await accessCall("accessSecretHttpGet", args)),
   );
@@ -5387,11 +5389,12 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_copy_env",
-    "Request a one-time user approval to copy a protected variable by name to an absolute .env file on an authorized SSH host. Never pass or request its value. Only direct noninteractive SSH and simple unquoted values are supported; the destination is plaintext.",
+    "Copy a protected variable by name into an absolute .env file on an SSH host. The call waits while the user decides in a desktop dialog (or uses a saved permission). Never pass or request its value. Only direct noninteractive SSH and simple unquoted values are supported; the destination is plaintext. Owner and mode of an existing file are kept. On success returns bytes written, created, owner and mode. Errors have a code: APPROVAL_DENIED (stop and ask the user), APPROVAL_UNAVAILABLE, PERMISSION_DENIED (retry with sudo: true if the SSH user has passwordless sudo), SUDO_PASSWORD_REQUIRED, SUDO_NOT_ALLOWED, SECRET_NOT_FOUND, SECRET_FORMAT_UNSUPPORTED, SSH_FAILED, SSH_HOST_UNAVAILABLE, PYTHON_MISSING, DIRECTORY_NOT_FOUND, TIMEOUT, ACCESS_CHANGED.",
     {
       hostId: z.string().uuid(),
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       remotePath: z.string().min(6).max(1024).describe("Absolute remote .env or .env.NAME path; no shell expansion."),
+      sudo: z.boolean().optional().describe("Write with sudo -n (passwordless sudo only), keeping the file's owner and mode. Use after PERMISSION_DENIED."),
     },
     async (args) => accessResponse(await accessCall("accessSecretCopyEnv", args)),
   );

@@ -6,7 +6,7 @@ const { describeEvidence, evaluateHandoff } = require("./contract.js");
 const { createSessionHandlers, paneIdentity, workspaceKey } = require("./session-handlers.js");
 const { deliverHandoff } = require("./handoff-handlers.js");
 const { canDeliver, composeAgentMessage, deliverToAgent, findAgentRequest, teamActivity } = require("./agent-messages.js");
-const { paneSafety, shellWriteGuard, isGitDiffPager, isSystemctlPager, isShellInputRecovery } = require("./coordination/pane-safety.js");
+const { paneSafety, shellWriteGuard, describeShell, isGitDiffPager, isSystemctlPager, isShellInputRecovery } = require("./coordination/pane-safety.js");
 
 /**
  * Memory protocol injected into pane_write so the AI agent is
@@ -640,7 +640,11 @@ function createPaneHandlers(ptyManager, opts) {
     },
 
     async readPane(paneId, lastN = 200) {
-      return { lines: ptyManager.read(paneId, lastN) };
+      const lines = ptyManager.read(paneId, lastN);
+      // Shell: diz se terminou (idle), roda, pede senha ou confirmação.
+      const agent = ptyManager.list?.().find((pane) => pane.paneId === paneId)?.agent ?? opts.paneConfigs?.get?.(paneId)?.agent;
+      if (agent !== "shell") return { lines };
+      return { lines, shell: describeShell(ptyManager, paneId).state };
     },
 
     async waitPaneIdle(paneId, timeout = 300000) {

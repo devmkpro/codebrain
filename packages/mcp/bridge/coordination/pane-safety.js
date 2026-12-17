@@ -86,6 +86,30 @@ function inferShellBusyFromPrompt(ptyManager, paneId) {
   return null;
 }
 
+const PASSWORD_PROMPT = /(?:\[sudo\] password for [^:]{1,64}:|^password:|'s password:|passphrase for [^:]{1,256}:|senha(?: para [^:]{1,64})?:|verification code:)\s*$/i;
+const CONFIRM_PROMPT = /(?:\(yes\/no(?:\/\[fingerprint\])?\)\?|\[y\/n\]|\[s\/n\]|\(y\/n\)|continue\?|proceed\?)\s*$/i;
+
+/**
+ * Para um shell sem estado confirmado: diz se ele está livre ("idle"), pedindo
+ * senha ("password"), pedindo confirmação ("confirm") ou rodando ("running"),
+ * com a última linha visível. A senha nunca é digitada pelo agente.
+ */
+function describeShell(ptyManager, paneId) {
+  const busy = inferShellBusyFromPrompt(ptyManager, paneId);
+  let lastLine = "";
+  try {
+    const lines = ptyManager.read(paneId, 20) || [];
+    for (let index = lines.length - 1; index >= 0 && !lastLine; index -= 1) {
+      lastLine = String(lines[index] ?? "").replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]/g, "").split("\r").pop().trim();
+    }
+  } catch { /* painel sem leitura */ }
+  lastLine = lastLine.slice(-160);
+  if (busy === false) return { state: "idle", lastLine };
+  if (PASSWORD_PROMPT.test(lastLine)) return { state: "password", lastLine };
+  if (CONFIRM_PROMPT.test(lastLine)) return { state: "confirm", lastLine };
+  return { state: "running", lastLine };
+}
+
 // Only recognize the visible git diff pager, not arbitrary interactive prompts.
 function isGitDiffPager(ptyManager, paneId) {
   if (typeof ptyManager?.read !== "function") return false;
@@ -139,7 +163,10 @@ function paneSafety(ptyManager, opts, paneId) {
   ];
   let shellBusy = busyValues.includes(true) ? true : busyValues.includes(false) ? false : null;
   if (shellBusy === null && agent === "shell") shellBusy = inferShellBusyFromPrompt(ptyManager, paneId);
+  const waiting = agent === "shell" && shellBusy !== false ? describeShell(ptyManager, paneId) : null;
   return {
+    waiting: waiting?.state ?? null,
+    lastLine: waiting?.lastLine ?? null,
     agent,
     ownerPaneId,
     shell: state.shell || config?.shellExecutable || live?.shell || null,
@@ -172,15 +199,21 @@ function shellWriteGuard(info, fromPaneId) {
       code: "shell_owner_mismatch",
       error: "Shell pertence a outro pane. Abra um shell próprio, sem reuse.",
     };
-  if (info.readOnly || info.shellBusy !== false)
+  if (info.readOnly || info.shellBusy !== false) {
+    const reason = info.readOnly ? "Shell somente leitura."
+      : info.waiting === "password" ? "O terminal está pedindo senha. Peça ao usuário para digitá-la no terminal; nunca digite senhas."
+      : info.waiting === "confirm" ? "O terminal está pedindo uma confirmação (sim/não). Responda com pane_write e interactiveInput: true se for seguro, ou pergunte ao usuário."
+      : "Um comando ainda está rodando. Espere com pane_read até shell ficar idle, ou interrompa com \\x03 se ele travou.";
     return {
       ok: false,
       ...details,
+      waiting: info.waiting ?? null,
+      lastLine: info.lastLine ?? null,
       code: info.shellBusy ? "shell_busy" : "shell_state_unknown",
-      error:
-        "Shell ocupado, somente leitura ou sem estado de execução confirmado; stdin não foi alterado.",
+      error: `${reason} Nada foi digitado.`,
     };
+  }
   return { ok: true };
 }
 
-module.exports = { paneSafety, shellWriteGuard, inferShellBusyFromPrompt, isGitDiffPager, isSystemctlPager, isShellInputRecovery };
+module.exports = { paneSafety, shellWriteGuard, describeShell, inferShellBusyFromPrompt, isGitDiffPager, isSystemctlPager, isShellInputRecovery };

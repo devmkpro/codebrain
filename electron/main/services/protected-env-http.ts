@@ -9,6 +9,18 @@ export interface ProtectedHttpInput {
   name: string;
   url: string;
   auth?: AuthHeader;
+  /** Cabeçalho próprio da API (ex.: X-Enterprise-Token); recebe o valor puro. */
+  header?: string;
+}
+
+const HEADER_NAME = /^[A-Za-z][A-Za-z0-9-]{1,63}$/;
+// Cabeçalhos que mudam o transporte ou o destino nunca levam a credencial.
+const RESERVED_HEADERS = new Set(["host", "connection", "content-length", "transfer-encoding", "te", "trailer", "upgrade", "expect", "keep-alive", "proxy-authorization", "proxy-connection", "cookie"]);
+
+export function customHeaderName(value: unknown): string | null {
+  if (typeof value !== "string" || !HEADER_NAME.test(value)) return null;
+  const name = value.toLowerCase();
+  return RESERVED_HEADERS.has(name) || name.startsWith("sec-") || name.startsWith("proxy-") ? null : name;
 }
 
 const MAX_RESPONSE_BYTES = 128 * 1024;
@@ -104,6 +116,10 @@ export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
   get?: typeof getApiResponse;
 }) {
   const { name, url, auth = "bearer" } = input;
+  const custom = input.header === undefined ? null : customHeaderName(input.header);
+  if (input.header !== undefined && (!custom || input.auth !== undefined)) {
+    throw new AccessVaultError("API_INVALID_HEADER", "Use header com um nome de cabeçalho simples (ex.: X-Enterprise-Token), sem auth junto. Host, Cookie, Proxy-* e cabeçalhos de transporte não são aceitos.");
+  }
   const endpoint = parseEndpoint(url);
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || !AUTH_HEADERS.includes(auth) ||
       !endpoint || endpoint.protocol !== "https:" || endpoint.username || endpoint.password || endpoint.port ||
@@ -114,13 +130,13 @@ export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
   if (hideCredential(endpoint.href, token) !== endpoint.href) {
     throw new AccessVaultError("API_INVALID_REQUEST", "Use a credencial apenas no cabeçalho gerenciado pelo Codebrain.");
   }
-  const header = auth === "bearer" ? "authorization" : auth;
+  const header = custom ?? (auth === "bearer" ? "authorization" : auth);
   if (!await ports.approve(endpoint.href, header)) throw new AccessVaultError("APPROVAL_DENIED", "Consulta não autorizada.");
   if (protectedValue(ports.read(), name) !== token) {
     throw new AccessVaultError("CONFIG_CHANGED", "A variável mudou durante a aprovação. Solicite a consulta novamente.");
   }
   ports.authorized?.();
-  const response = await (ports.get ?? getApiResponse)(endpoint, header, auth === "bearer" ? `Bearer ${token}` : token);
+  const response = await (ports.get ?? getApiResponse)(endpoint, header, !custom && auth === "bearer" ? `Bearer ${token}` : token);
   if (response.body === undefined) return { status: response.status };
   let text = response.body;
   try { text = JSON.stringify(JSON.parse(text)); } catch { /* Keep text/plain responses. */ }

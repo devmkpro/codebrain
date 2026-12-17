@@ -4,7 +4,7 @@ import { copyProtectedLocal } from "./protected-env-local";
 import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitlab";
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
 import { useProtectedHttp, type ProtectedHttpInput } from "./protected-env-http";
-import { allowsProtectedApi, rememberProtectedApi, type ApiDestination } from "./protected-env-api-grants";
+import { allowsProtectedApi, allowsSecretCopy, rememberProtectedApi, rememberSecretCopy, type ApiDestination } from "./protected-env-api-grants";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -270,22 +270,27 @@ export async function requestGlobalProtectedApi(ctx: AppContext, input: Protecte
 }
 
 /** Each secret transfer requires a fresh, destination-specific human decision. */
-export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopyRequest): Promise<{ ok: true }> {
+export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopyRequest) {
   if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
   if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
   return copyProtectedEnv(request, {
     connect: (id) => getAccessVault(ctx).secretTransferConnection(id),
     readSecret: (name) => ctx.configStore.getGlobalEnvironment()[name],
-    approve: async ({ name, remotePath, target, hostLabel }) => {
-      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
+    approve: async ({ name, remotePath, target, hostLabel, hostId, sudo }) => {
+      if (allowsSecretCopy(ctx.configStore.getProtectedApiGrants(), name, hostId, target)) return true;
+      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_UNAVAILABLE", "A janela do Codebrain está fechada; o usuário não pode aprovar agora.");
       const result = await dialog.showMessageBox(ctx.mainWindow, {
         type: "warning", title: "Copiar segredo", message: "Permitir gravar um segredo neste servidor?",
-        detail: `Variável: ${name}\nServidor: ${hostLabel} (${target})\nArquivo: ${remotePath}\n\nO arquivo remoto terá o valor em texto puro e a variável existente será substituída.`,
-        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+        detail: `Variável: ${name}\nServidor: ${hostLabel} (${target})\nArquivo: ${remotePath}${sudo ? "\nGravação: com sudo (mantém dono e permissões do arquivo)" : ""}\n\nO arquivo remoto terá o valor em texto puro e a variável existente será substituída.\n\n"Sempre" vale para esta variável em qualquer agente. Revogue em Configurações › Variáveis de ambiente.`,
+        buttons: ["Cancelar", "Permitir uma vez", "Sempre neste servidor", "Sempre em qualquer servidor"], defaultId: 0, cancelId: 0, noLink: true,
       });
-      return result.response === 1;
+      if (result.response === 2 || result.response === 3) {
+        const scope = result.response === 2 ? { hostId, target } : "any" as const;
+        ctx.configStore.saveProtectedApiGrants(rememberSecretCopy(ctx.configStore.getProtectedApiGrants(), name, scope));
+      }
+      return result.response >= 1 && result.response <= 3;
     },
-    transfer: (plan, payload) => sendProtectedEnvOverSsh(systemSsh(), plan, payload),
+    transfer: (plan, payload, options) => sendProtectedEnvOverSsh(systemSsh(), plan, payload, options),
   });
 }
 
@@ -366,6 +371,7 @@ export async function accessVaultResult<T extends object>(run: () => Promise<T>)
   catch (error) {
     return error instanceof AccessVaultError
       ? { ok: false as const, code: error.code, error: error.message }
-      : { ok: false as const, code: "VAULT_OPERATION_FAILED", error: "Não foi possível concluir a operação segura de acesso." };
+      : (console.warn("[access-vault] falha sem código:", error instanceof Error ? error.name : typeof error),
+        { ok: false as const, code: "VAULT_OPERATION_FAILED", error: "Não foi possível concluir a operação segura de acesso." });
   }
 }

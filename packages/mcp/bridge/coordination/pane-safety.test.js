@@ -1,6 +1,6 @@
 ﻿// @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { inferShellBusyFromPrompt, paneSafety, shellWriteGuard } from "./pane-safety.js";
+import { describeShell, inferShellBusyFromPrompt, paneSafety, shellWriteGuard } from "./pane-safety.js";
 
 const ptyWith = (lines) => ({ list: () => [{ paneId: "ssh", agent: "shell" }], read: () => lines });
 const opts = { paneConfigs: new Map([["ssh", { agent: "shell", ownerPaneId: "worker" }]]) };
@@ -70,5 +70,22 @@ describe("paneSafety com terminal SSH sem estado explícito", () => {
     const busy = { paneConfigs: new Map([["ssh", { agent: "shell", ownerPaneId: "worker", shellBusy: true }]]) };
     const info = paneSafety(ptyWith(["deploy@example-host:~$"]), busy, "ssh");
     expect(shellWriteGuard(info, "worker")).toMatchObject({ ok: false, code: "shell_busy" });
+  });
+});
+
+describe("describeShell", () => {
+  const pty = (lines) => ({ read: () => lines });
+  it("tells a password prompt, a confirmation, a finished prompt and a running command apart", () => {
+    expect(describeShell(pty(["$ sudo find /", "[sudo] password for devmk: "]), "p").state).toBe("password");
+    expect(describeShell(pty(["Are you sure you want to continue connecting (yes/no/[fingerprint])? "]), "p").state).toBe("confirm");
+    expect(describeShell(pty(["devmk@tom:~$ ls", "a b", "devmk@tom:~$ "]), "p").state).toBe("idle");
+    expect(describeShell(pty(["devmk@tom:~$ sudo find / -name x", "/usr/x"]), "p")).toEqual({ state: "running", lastLine: "/usr/x" });
+  });
+  it("explains why a write was refused", () => {
+    const base = { agent: "shell", ownerPaneId: "me", shellBusy: null, readOnly: false };
+    const password = shellWriteGuard({ ...base, waiting: "password", lastLine: "[sudo] password for devmk:" }, "me");
+    expect(password).toMatchObject({ ok: false, code: "shell_state_unknown", waiting: "password" });
+    expect(password.error).toMatch(/senha/);
+    expect(shellWriteGuard({ ...base, waiting: "running" }, "me").error).toMatch(/rodando/);
   });
 });
