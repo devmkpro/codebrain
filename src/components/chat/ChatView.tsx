@@ -1543,7 +1543,7 @@ function AgentInfoPanel({ pane, state, status }: { pane: ChatPane; state?: ChatA
 
 // ── Vista ────────────────────────────────────────────────────────────────────
 
-export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; state?: ChatAgentState; panes: ChatPane[]; sshPanes?: ChatPane[] }) {
+function ChatViewImpl({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; state?: ChatAgentState; panes: ChatPane[]; sshPanes?: ChatPane[] }) {
   const t = useT();
   const workspace = pane.workspacePath ?? pane.cwd;
   const history = useChatHistory(pane.opening ? null : pane.id, workspace, cliDisplayName(pane.agent));
@@ -1789,3 +1789,6 @@ export function ChatView({ pane, state, panes, sshPanes = [] }: { pane: ChatPane
     </main>
   );
 }
+
+/** Redesenha quando o pane, o estado ou as listas mudam, não a cada renderização do shell. */
+export const ChatView = React.memo(ChatViewImpl);

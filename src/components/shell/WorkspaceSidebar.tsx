@@ -1018,7 +1018,7 @@ function SidebarTabs({ tab, onTab, count }: { tab: SidebarTab; onTab: (tab: Side
   );
 }
 
-export function WorkspaceSidebar({ appVersion: _appVersion, compact = false }: { appVersion?: string | null; compact?: boolean }) {
+function WorkspaceSidebarView({ appVersion: _appVersion, compact = false }: { appVersion?: string | null; compact?: boolean }) {
   const t = useT();
   const { route } = useRouter();
   const states = useChatStates();
@@ -1045,3 +1045,5 @@ export function WorkspaceSidebar({ appVersion: _appVersion, compact = false }: {
   );
 }
 
+/** Assina os próprios stores; o shell renderizar não basta para redesenhar a lista. */
+export const WorkspaceSidebar = React.memo(WorkspaceSidebarView);

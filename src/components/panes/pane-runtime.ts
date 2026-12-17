@@ -25,7 +25,14 @@ const TAIL_LIMIT = 4_000;
 interface Tracked {
   lastOutput: number;
   lastInput: number;
+  /** Conta as mudanças do texto (saída nova ou limpeza por digitação). */
+  version: number;
+  /** Versão e estado da última classificação do texto. */
+  classifiedVersion: number;
+  classifiedBusy: boolean;
   tail: string;
+  /** Saída recebida desde a última leitura; juntada só quando o tick precisa do texto. */
+  pending: string[];
 }
 
 const tracked = new Map<string, Tracked>();
@@ -33,7 +40,7 @@ const tracked = new Map<string, Tracked>();
 function entry(paneId: string): Tracked {
   let item = tracked.get(paneId);
   if (!item) {
-    item = { lastOutput: 0, lastInput: 0, tail: "" };
+    item = { lastOutput: 0, lastInput: 0, version: 0, classifiedVersion: -1, classifiedBusy: false, tail: "", pending: [] };
     tracked.set(paneId, item);
   }
   return item;
@@ -44,6 +51,8 @@ export function notePaneInput(paneId: string) {
   const item = entry(paneId);
   item.lastInput = Date.now();
   item.tail = "";
+  item.pending = [];
+  item.version++;
 }
 
 function panesState() {
@@ -51,18 +60,30 @@ function panesState() {
 }
 
 function tickActivity() {
-  const { panes, setPaneLive } = panesState();
+  const { panes, setPanesLive } = panesState();
   const now = Date.now();
+  // Um único set no store por tick: com N panes, N sets eram N renderizações da interface.
+  const updates = new Map<string, string | null>();
   for (const pane of panes) {
     if (pane.kind === "browser" || pane.kind === "office") continue;
     const item = tracked.get(pane.id);
     if (!item || pane.status !== "running") {
-      if (pane.live) setPaneLive(pane.id, null);
+      if (pane.live) updates.set(pane.id, null);
       continue;
     }
     const busy = item.lastOutput > 0 && now - item.lastOutput < BUSY_WINDOW_MS;
-    setPaneLive(pane.id, classifyTerminalOutput(pane.agent, item.tail, busy));
+    // Sem saída nova desde o último tick, o texto não mudou: não há o que reclassificar.
+    if (item.classifiedVersion === item.version && item.classifiedBusy === busy) continue;
+    item.classifiedVersion = item.version;
+    item.classifiedBusy = busy;
+    if (item.pending.length) {
+      item.tail = (item.tail + item.pending.join("")).slice(-TAIL_LIMIT);
+      item.pending = [];
+    }
+    const live = classifyTerminalOutput(pane.agent, item.tail, busy);
+    if ((pane.live ?? null) !== live) updates.set(pane.id, live);
   }
+  if (updates.size) setPanesLive(updates);
   for (const paneId of tracked.keys()) {
     if (!panes.some((pane: any) => pane.id === paneId)) tracked.delete(paneId);
   }
@@ -96,7 +117,14 @@ function startPaneRuntime(): () => void {
     const item = entry(paneId);
     const now = Date.now();
     if (now - item.lastInput > ECHO_WINDOW_MS) item.lastOutput = now;
-    item.tail = (item.tail + data).slice(-TAIL_LIMIT);
+    item.version++;
+    // Juntar 4 KB a cada pedaço gerava lixo de sobra com terminais rápidos.
+    item.pending.push(data);
+    // Pane que o tick não lê (parado, ou sem status de execução) não pode acumular sem limite.
+    if (item.pending.length > 256) {
+      item.tail = (item.tail + item.pending.join("")).slice(-TAIL_LIMIT);
+      item.pending = [];
+    }
   });
   const stopAdded = api?.pty?.onPaneAdded?.(applyMeta);
   const stopMeta = api?.pane?.onMeta?.(applyMeta);

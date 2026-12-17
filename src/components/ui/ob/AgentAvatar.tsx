@@ -186,7 +186,42 @@ function AvatarIndicator({ kind, label }: { kind: AgentAvatarIndicator; label?: 
   );
 }
 
-export function AgentAvatar({
+/* A geometria só depende da forma e da expressão, que têm poucos valores.
+   Calcular uma vez por combinação evita refazer os caminhos SVG a cada
+   renderização de cada avatar da lista. */
+const eyesCache = new Map<string, ReturnType<typeof eyeLayout>>();
+function cachedEyes(shown: AvatarExpressionId, closed: boolean): ReturnType<typeof eyeLayout> {
+  const key = `${shown}|${closed ? 1 : 0}`;
+  let eyes = eyesCache.get(key);
+  if (!eyes) eyesCache.set(key, eyes = eyeLayout(shown, BODY_RADIUS, { closed, eyeScale: EYE_SCALE }));
+  return eyes;
+}
+const silhouetteCache = new Map<string, string>();
+function cachedSilhouette(shape: Parameters<typeof silhouettePath>[0], scale: number): string {
+  const key = `${String(shape)}|${scale}`;
+  let body = silhouetteCache.get(key);
+  if (body === undefined) silhouetteCache.set(key, body = silhouettePath(shape, BODY_RADIUS, scale));
+  return body;
+}
+
+function shallowEqualStyle(a: React.CSSProperties | undefined, b: React.CSSProperties | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => (a as Record<string, unknown>)[key] === (b as Record<string, unknown>)[key]);
+}
+
+/** Só renderiza de novo quando alguma prop muda de verdade (style comparado por valor). */
+function sameAvatarProps(prev: AgentAvatarProps, next: AgentAvatarProps): boolean {
+  const keys = new Set([...Object.keys(prev), ...Object.keys(next)]) as Set<keyof AgentAvatarProps>;
+  for (const key of keys) {
+    if (key === "style") { if (!shallowEqualStyle(prev.style, next.style)) return false; }
+    else if (prev[key] !== next[key]) return false;
+  }
+  return true;
+}
+
+function AgentAvatarView({
   seed,
   color = null,
   url = null,
@@ -214,6 +249,7 @@ export function AgentAvatar({
   const heatAttrs = flames ? { "data-heat": String(flames.heat), "data-fire-paused": paused ? "" : undefined } : {};
 
   const presentation = avatarMoodPresentation(mood);
+  const profile = React.useMemo(() => avatarProfile(seed, color), [seed, color]);
   const breathe = presentation.breathe > 0 && !paused ? String(presentation.breathe) : undefined;
   const classes = cx("agent-avatar", `agent-avatar-motion-${motion}`, className);
   const sizing = { ...style, width: `${size}px`, height: `${size}px` } as React.CSSProperties;
@@ -250,7 +286,6 @@ export function AgentAvatar({
     );
   }
 
-  const profile = avatarProfile(seed, color);
   const hoverExpression = hoverFace(seed, profile.expression);
   const shown: AvatarExpressionId =
     expression ??
@@ -259,9 +294,9 @@ export function AgentAvatar({
     presentation.expression ??
     profile.expression;
   const shape = silhouette ?? profile.silhouette;
-  const eyes = eyeLayout(shown, BODY_RADIUS, { closed: presentation.asleep, eyeScale: EYE_SCALE });
+  const eyes = cachedEyes(shown, Boolean(presentation.asleep));
   const plush = profile.style === "plush";
-  const body = silhouettePath(shape, BODY_RADIUS, plush ? 0.98 : 1);
+  const body = cachedSilhouette(shape, plush ? 0.98 : 1);
   // Cor fixa, não token: no OpenBot o avatar é igual nos dois temas, e as
   // ANSI do tema claro são escurecidas para texto, o que deixaria o corpo
   // barrento. Os olhos usam a tinta do logo, que também não muda de tema.
@@ -419,3 +454,5 @@ export function AgentAvatarChoice({
     </button>
   );
 }
+
+export const AgentAvatar = React.memo(AgentAvatarView, sameAvatarProps);

@@ -173,7 +173,7 @@ function RailProgress({ current }: { current: boolean }) {
   );
 }
 
-export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }) {
+function WorkspacePageRailView({ appVersion }: { appVersion?: string | null }) {
   const t = useT();
   const { route, query } = useRouter();
   const onHome = useNavStore((state: any) => state.onHome) as boolean;
@@ -252,3 +252,6 @@ export function WorkspacePageRail({ appVersion }: { appVersion?: string | null }
     </nav>
   );
 }
+
+/** Só depende de appVersion e dos próprios stores: não acompanha cada renderização do shell. */
+export const WorkspacePageRail = React.memo(WorkspacePageRailView);

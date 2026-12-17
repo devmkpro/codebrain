@@ -7,7 +7,7 @@ import { useShellStore } from "../../stores/shell-store";
 import { ChatView, type ChatPane } from "../chat/ChatView";
 import { AgentDeleteUndoToast, FirstAgentSetup, useAgentsUi } from "../agents";
 import { SquadGallery } from "../../squads";
-import { useChatStates } from "../chat/chat-data";
+import { useChatState } from "../chat/chat-data";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { AgentTrashDialog } from "../agents/AgentTrashDialog";
 import { useAgentsStore } from "../../stores/agents-store";
@@ -96,7 +96,6 @@ function ShellLayout({ appVersion }: Props) {
   const maximized = useChatViewStore((state) => state.maximized);
   const sshPaneIds = useChatViewStore((state) => state.sshPaneIds);
   const removeSshTerminal = useChatViewStore((state) => state.removeSshTerminal);
-  const states = useChatStates();
   const compact = useNarrowWindow();
   const shellMain = React.useRef<HTMLElement>(null);
   const [shellWidth, setShellWidth] = React.useState(0);
@@ -111,8 +110,9 @@ function ShellLayout({ appVersion }: Props) {
   const onPage = onHome && (HOME_PAGES as readonly string[]).includes(route);
   const workspace = !onHome ? tabs[activeTabIndex]?.workspacePath ?? null : null;
   const showChat = !onPage;
-  const agents = panes.filter((pane) => !pane.ssh);
-  const sshPanes = panes.filter((pane) => pane.ssh === true);
+  // Listas estáveis enquanto os panes não mudam: filhos memorizados não renderizam à toa.
+  const agents = React.useMemo(() => panes.filter((pane) => !pane.ssh), [panes]);
+  const sshPanes = React.useMemo(() => panes.filter((pane) => pane.ssh === true), [panes]);
   const openingPane: ChatPane | null = opening && openingAgent && sameWorkspace(opening.workspace, workspace) ? {
     id: opening.paneId,
     agentId: openingAgent.id,
@@ -126,6 +126,8 @@ function ShellLayout({ appVersion }: Props) {
   } : null;
   const chatPane = onHome && route === "/" ? null : openingPane ?? chatPaneFor(agents, activePaneId, workspace);
   const workspacePanel = showChat && !newAgentOpen && !!chatPane && sidePanel === "ssh";
+  // Só o estado do chat aberto: o mapa inteiro mudava a cada evento de qualquer agente.
+  const chatState = useChatState(chatPane?.id);
   React.useLayoutEffect(() => {
     const element = shellMain.current;
     if (!workspacePanel || !element) return;
@@ -169,7 +171,7 @@ function ShellLayout({ appVersion }: Props) {
               (newAgentOpen ? (
                 <FirstAgentSetup mode="additional" templateId={newAgentTemplate} onCancel={closeNewAgent} />
               ) : chatPane ? (
-                <ChatView key={chatPane.id} pane={chatPane} state={states[chatPane.id]} panes={agents} sshPanes={sshPanes} />
+                <ChatView key={chatPane.id} pane={chatPane} state={chatState} panes={agents} sshPanes={sshPanes} />
               ) : (
                 <div className="cb-first-run">
                   <FirstAgentSetup mode="first" onProjectPick={(path) => void openProjectFolder(path)} />

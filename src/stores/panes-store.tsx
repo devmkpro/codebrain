@@ -252,6 +252,16 @@ export const usePanesStore = create(combine(initialPanes, (set, get) => ({
   },
 
   /** Sinal vivo lido da saída do terminal. Escreve só quando muda. */
+  /** Vários sinais de atividade de uma vez: uma atualização do store, não uma por pane. */
+  setPanesLive: (updates: ReadonlyMap<string, string | null>) => {
+    const panes = (get() as any).panes as any[];
+    if (!panes.some((p: any) => updates.has(p.id) && (p.live ?? null) !== updates.get(p.id))) return;
+    set((s: any) => ({
+      panes: s.panes.map((p: any) => updates.has(p.id) && (p.live ?? null) !== updates.get(p.id)
+        ? withActivityClock(p, { ...p, live: updates.get(p.id) })
+        : p),
+    }));
+  },
   setPaneLive: (id: string, live: string | null) => {
     const pane = (get() as any).panes.find((p: any) => p.id === id);
     if (!pane || (pane.live ?? null) === live) return;
