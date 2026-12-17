@@ -492,7 +492,7 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__pane_read ──────────────────────────────────────────────
   server.tool(
     "pane_read",
-    "Read recent output from a pane's terminal buffer. For a shell pane the last line is [shell: idle|running|password|confirm]: idle means the last command finished and the prompt is back; password means the terminal waits for a password the user must type.",
+    "Read recent terminal output. Shell panes end with [shell: idle|running|password|confirm]. Idle means the prompt is back. Only the user enters passwords.",
     {
       paneId: z.string().describe("The target pane ID."),
       lastN: z.number().optional().describe("Number of recent lines to return (default 200)."),
@@ -5342,59 +5342,59 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_list",
-    "List saved Codebrain variable names without their protected values. For authenticated HTTPS API reads use access_secret_http_get with the variable name.",
+    "List protected variable names. Use access_secret_http_get for authenticated HTTPS reads.",
     {},
     async (args) => accessResponse(await accessCall("accessSecretList", args)),
   );
   server.tool(
     "access_secret_create",
-    "Ask the user to enter a new global environment variable directly in Codebrain. Pass only its name, never its value. The user can cancel; existing variables are never overwritten. The value is not returned to you.",
+    "Ask the user to enter a new protected variable in Codebrain. Pass its name only. Can be cancelled; never overwrites.",
     { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCreate", args)),
   );
   server.tool(
     "access_secret_copy_protected",
-    "With one-time user approval, copy a protected global variable to a new protected name without revealing its value. Existing names cannot be overwritten. Only pass variable names.",
+    "With one-time approval, copy a protected variable to an unused name. Values stay hidden; pass names only.",
     { source: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), destination: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCopyProtected", args)),
   );
   server.tool(
     "access_secret_compare",
-    "With one-time user approval, check whether two saved protected variables have equal values, for example after copying a variable or staging a rotation. Only pass variable names. The result contains a boolean, never either value.",
+    "With one-time approval, compare two protected variables by name. Returns equality without revealing either value.",
     { left: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), right: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCompare", args)),
   );
   server.tool(
     "access_secret_check_gitlab",
-    "Check GitLab authentication directly via HTTPS GET /api/v4/user with one-time user approval. Supply paired protected variable names only, for example GITLAB_HUBBI_TOKEN and GITLAB_HUBBI_URL. Returns accepted, rejected, forbidden or unavailable. Never pass a token value or URL.",
+    "Check GitLab via HTTPS GET /api/v4/user with one-time approval. Pass paired variable names only, e.g. GITLAB_HUBBI_TOKEN and GITLAB_HUBBI_URL. Returns accepted, rejected, forbidden or unavailable.",
     { name: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_TOKEN$/), urlName: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_URL$/) },
     async (args) => accessResponse(await accessCall("accessSecretCheckGitlab", args)),
   );
   server.tool(
     "access_secret_http_get",
-    "Query a public HTTPS API using a protected variable name. Codebrain uses the saved agent's permission or asks the user to approve. The credential stays hidden. GET only. Returns status and masked JSON or plain text. Never ask the user to paste the credential.",
+    "GET a public HTTPS API using a protected variable name. Uses saved permission or asks for approval. Returns status and masked JSON or text. Never request the credential.",
     {
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       url: z.string().min(1).max(1400).describe("Exact HTTPS endpoint including any non-secret query parameters."),
       auth: z.enum(["bearer", "x-api-key", "api-key", "private-token"]).optional().describe("Authentication header. Default: Authorization: Bearer."),
-      header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{1,63}$/).optional().describe("Custom header that receives the raw value, e.g. X-Enterprise-Token. Use instead of auth."),
+      header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{1,63}$/).optional().describe("Header for the raw value, e.g. X-Enterprise-Token. Use instead of auth."),
     },
     async (args) => accessResponse(await accessCall("accessSecretHttpGet", args)),
   );
   server.tool(
     "access_secret_check_github",
-    "With one-time user approval, send a named protected variable as a bearer token only to GitHub's fixed authenticated-user endpoint to check whether it is accepted. Returns only accepted, rejected, or unavailable. No response body, account details, or token is returned. Never pass a token value.",
+    "With one-time approval, check a named protected bearer token at GitHub's fixed user endpoint. Returns accepted, rejected or unavailable. Pass the variable name only.",
     { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCheckGithub", args)),
   );
   server.tool(
     "access_secret_copy_env",
-    "Copy a protected variable by name into an absolute .env file on an SSH host. The call waits while the user decides in a desktop dialog (or uses a saved permission). Never pass or request its value. Only direct noninteractive SSH and simple unquoted values are supported; the destination is plaintext. Owner and mode of an existing file are kept. On success returns bytes written, created, owner and mode. Errors have a code: APPROVAL_DENIED (stop and ask the user), APPROVAL_UNAVAILABLE, PERMISSION_DENIED (retry with sudo: true if the SSH user has passwordless sudo), SUDO_PASSWORD_REQUIRED, SUDO_NOT_ALLOWED, SECRET_NOT_FOUND, SECRET_FORMAT_UNSUPPORTED, SSH_FAILED, SSH_HOST_UNAVAILABLE, PYTHON_MISSING, DIRECTORY_NOT_FOUND, TIMEOUT, ACCESS_CHANGED.",
+    "Copy a named protected variable to a plaintext .env via direct noninteractive SSH. Approval or saved permission is required. Pass its name only. Keeps file owner and mode. Stop on APPROVAL_DENIED.",
     {
       hostId: z.string().uuid(),
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       remotePath: z.string().min(6).max(1024).describe("Absolute remote .env or .env.NAME path; no shell expansion."),
-      sudo: z.boolean().optional().describe("Write with sudo -n (passwordless sudo only), keeping the file's owner and mode. Use after PERMISSION_DENIED."),
+      sudo: z.boolean().optional().describe("Retry PERMISSION_DENIED with sudo -n if passwordless sudo is available."),
     },
     async (args) => accessResponse(await accessCall("accessSecretCopyEnv", args)),
   );
