@@ -541,7 +541,7 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError }: { agent
     }
     return names.join(" / ");
   };
-  return createPortal(<div ref={ref} role="menu" aria-label={t("sidebar.menu.label", { name: agent.name })} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 260)) }} onKeyDown={(event) => {
+  return createPortal(<div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.menu.label", { name: agent.name })} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 260)) }} onKeyDown={(event) => {
     if (event.key === "Escape") { event.preventDefault(); onClose(); }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
@@ -807,7 +807,7 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
       {teamMenu && <TeamContextMenu section={teamMenu.section} x={teamMenu.x} y={teamMenu.y} onClose={closeTeamMenu} />}
       {projectMenu && <ProjectSectionMenu name={projectMenu.name} agentIds={projectMenu.agentIds} x={projectMenu.x} y={projectMenu.y} onClose={closeProjectMenu} />}
       {menu && <AgentContextMenu agent={menu.agent} x={menu.x} y={menu.y} onClose={closeMenu} onError={setMenuError} onSettings={(page) => { useAgentsUi.getState().openSettings(menu.agent.id, page); setSettings(menu.agent.id); }} />}
-      {quickMenu && createPortal(<div role="menu" className="ui-action-menu cb-agent-context-menu" aria-label={t("sidebar.menu.quickLabel")} style={{ left: Math.max(0, Math.min(quickMenu.x, window.innerWidth - 250)), top: Math.max(0, Math.min(quickMenu.y, window.innerHeight - 80)) }} onKeyDown={(event) => { if (event.key === "Escape") setQuickMenu(null); }}><button type="button" role="menuitem" autoFocus onBlur={() => setQuickMenu(null)} onClick={() => { closePane(quickMenu.pane.id); setQuickMenu(null); }}>{t("sidebar.row.close", { name: agentName(quickMenu.pane) })}</button></div>, document.body)}
+      {quickMenu && createPortal(<div role="menu" data-expanded="" className="ui-action-menu cb-agent-context-menu" aria-label={t("sidebar.menu.quickLabel")} style={{ left: Math.max(0, Math.min(quickMenu.x, window.innerWidth - 250)), top: Math.max(0, Math.min(quickMenu.y, window.innerHeight - 80)) }} onKeyDown={(event) => { if (event.key === "Escape") setQuickMenu(null); }}><button type="button" role="menuitem" autoFocus onBlur={() => setQuickMenu(null)} onClick={() => { closePane(quickMenu.pane.id); setQuickMenu(null); }}>{t("sidebar.row.close", { name: agentName(quickMenu.pane) })}</button></div>, document.body)}
       {settings && createPortal(<div className="cb-sidebar-settings-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.menu.edit")}><button type="button" className="cb-sidebar-settings-scrim" aria-label={t("sidebar.menu.close")} onClick={() => setSettings(null)} /><AgentSettingsPanel agentId={settings} onClose={() => { setSettings(null); useAgentsUi.getState().closeSettings(); }} /></div>, document.body)}
     </>
   );

@@ -136,7 +136,7 @@ export function TeamContextMenu({ section, x, y, onClose }: { section: TeamSecti
     if (!(await mutate({ type: "remove", id: section.id })).ok) throw new Error();
   });
   return createPortal(<div className={dialog ? "cb-team-dialog-overlay" : ""}>
-    {!dialog ? <div ref={ref} role="menu" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 300)), maxHeight: "100vh", overflowY: "auto" }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+    {!dialog ? <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 300)), maxHeight: "100vh", overflowY: "auto" }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
       <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("rename")}>{t("sidebar.team.rename")}</button>
       <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("move")}>{t("sidebar.team.moveTo")}</button>
       <button role="menuitem" type="button" disabled={busy} onClick={() => void duplicate()}>{t("sidebar.team.duplicate")}</button>
@@ -216,5 +216,5 @@ export function ProjectSectionMenu({ name, agentIds, x, y, onClose }: { name: st
     </form>
     {error && <p role="alert">{error}</p>}
     <button type="button" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
-  </div></div> : <div ref={ref} role="menu" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}><button type="button" role="menuitem" onClick={() => setEditing(true)}>{t("sidebar.team.createFromProject")}</button></div>, document.body);
+  </div></div> : <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}><button type="button" role="menuitem" onClick={() => setEditing(true)}>{t("sidebar.team.createFromProject")}</button></div>, document.body);
 }
