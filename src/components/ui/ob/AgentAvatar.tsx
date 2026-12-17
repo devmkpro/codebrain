@@ -351,7 +351,8 @@ function AgentAvatarView({
     <span
       {...props}
       className={cx(classes, "agent-avatar-bloub")}
-      style={withBreathe}
+      // A respiração do desenho roda no próprio avatar (agent-avatar.css) e usa a mesma fase do SVG.
+      style={breathe ? ({ ...withBreathe, ["--agent-avatar-phase" as string]: `-${avatarAnimationPhase(seed).toFixed(3)}s` } as React.CSSProperties) : withBreathe}
       data-avatar="generated"
       data-mood={mood}
       data-style={profile.style}

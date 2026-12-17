@@ -130,7 +130,8 @@ html body .app-window .cb-window-page :is(.cb-ob-page-topbar, .agent-usage-heade
 .cb-window-page .cb-usage-quotas > ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 
 /* No Mac, os botões da janela ficam onde estaria a marca do trilho. */
-.app-window:has(> .app-frame-platform-darwin) .window-rail-logo { display: none; }
+/* No macOS o rail não mostra o logo. Sem :has() na janela inteira (WorkspaceFrame marca a raiz). */
+html[data-platform="darwin"] .window-rail-logo { display: none; }
 
 /* Painel de detalhe: título alinhado ao texto, inteiro em até duas linhas. */
 .cb-window-page .settings-panel-header { height: auto; min-height: calc(52px * var(--cb-d)); gap: calc(12px * var(--cb-d)); }

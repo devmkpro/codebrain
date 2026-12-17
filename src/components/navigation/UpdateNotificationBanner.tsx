@@ -73,6 +73,15 @@ export function UpdateNotificationBanner() {
     };
   }, []);
   const versionLabel = version ? `v${version}` : "";
+  // Avisa o CSS (padding da barra lateral) sem :has() na página inteira.
+  const cardMode = state.kind === "idle" || state.kind === "checking" || state.kind === "up_to_date" ? null
+    : state.kind === "downloaded" || state.kind === "error" ? "action" : "plain";
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (cardMode) root.setAttribute("data-update-card", cardMode);
+    else root.removeAttribute("data-update-card");
+    return () => root.removeAttribute("data-update-card");
+  }, [cardMode]);
   // O OpenBot não tem faixa de título: o aviso só aparece quando há uma
   // atualização em andamento, como um card no pé da barra lateral.
   if (state.kind === "idle" || state.kind === "checking" || state.kind === "up_to_date") return null;

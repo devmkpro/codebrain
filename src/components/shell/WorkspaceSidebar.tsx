@@ -19,7 +19,8 @@ import type { TeamLayout, TeamSection } from "../../types/teams";
 import { agentStatus, agentStatusLabel, onePanePerAgent, prefetchChatHistory, shortTime, useChatStates, type AgentStatusKind } from "../chat/chat-data";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { agentForPane, agentName, avatarFor, moodFor } from "../chat/ChatView";
-import { AgentHeatTagFor, HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
+import { AgentHeatTag, AgentHeatTagFor, HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
+import { useAvatarHeat } from "../../stores/agent-heat-store";
 import { openAgent, type OpenAgentResult } from "../agents/agent-launch";
 import { ProjectPicker } from "../projects";
 import { TeamHud } from "../agents/Missions";
@@ -217,6 +218,8 @@ function SidebarAgentRow({
 }) {
   const t = useT();
   const offscreenRef = useOffscreenMotion<HTMLDivElement>();
+  // O CSS da linha usa estes atributos no lugar de :has(), que reavaliava a lista a cada frame animado.
+  const rowHeat = useAvatarHeat({ paneId: pane.id, agentId: agentForPane(pane)?.id ?? null });
   const kind: AgentStatusKind = agentStatus(pane, state);
   const activity = rowActivity(pane, state);
   const stateLabel = agentStatusLabel(kind);
@@ -258,7 +261,7 @@ function SidebarAgentRow({
         </span>
         <span className="agent-row-copy">
           <span className="agent-row-heading">
-            <span className="agent-row-title">
+            <span className="agent-row-title" data-role={role ? "" : undefined} data-heat-tag={rowHeat > 0 ? "" : undefined}>
               <span className="agent-row-name">
                 <strong dir="auto">{name}</strong>
               </span>
@@ -267,7 +270,7 @@ function SidebarAgentRow({
                   <span>{role}</span>
                 </span>
               )}
-              <AgentHeatTagFor paneId={pane.id} agentId={agentForPane(pane)?.id} />
+              <AgentHeatTag heat={rowHeat} />
             </span>
             {time && <span className="agent-row-time">{time}</span>}
           </span>
@@ -1031,8 +1034,11 @@ function WorkspaceSidebarView({ appVersion: _appVersion, compact = false }: { ap
     if (route === "/workspaces") { setTab("projects"); useShellStore.getState().setRailCollapsed(false); }
     else if (compact) setTab("all");
   }, [route, compact]);
+  // Mesma condição do TeamHud: o CSS ajusta a lista sem `.sidebar:has(> .cb-team-hud)`,
+  // que fazia cada linha inserida recalcular a barra lateral inteira.
+  const hasTeamHud = useAgentsStore((state) => state.agents.length > 0);
   return (
-    <aside id="agent-sidebar" className={`sidebar panel-edge${compact ? " sidebar-compact" : ""}`} aria-label={t("sidebar.label")}>
+    <aside id="agent-sidebar" className={`sidebar panel-edge${compact ? " sidebar-compact" : ""}`} data-team-hud={hasTeamHud ? "" : undefined} aria-label={t("sidebar.label")}>
       <SidebarTopbar />
       <SidebarSearch compact={compact} />
       {!compact && <SidebarTabs tab={tab} onTab={setTab} count={inbox.ids.length} />}

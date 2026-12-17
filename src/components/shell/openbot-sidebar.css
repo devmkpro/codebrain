@@ -431,7 +431,7 @@
 .cb-team-dialog button { padding: 8px 12px; color: inherit; background: var(--openbot-bg-sidebar); border: 1px solid var(--openbot-border); border-radius: 6px; cursor: pointer; }
 
 /* Selo do nível de uso ao lado do papel: terceira coluna, sem quebrar a linha. */
-.agent-row-title:has(.agent-role-badge):has(.agent-heat-tag) {
+.agent-row-title[data-role][data-heat-tag] {
   grid-template-columns:
     fit-content(calc(100% - var(--agent-role-badge-collapsed-width) - 5px))
     minmax(var(--agent-role-badge-collapsed-width), 1fr)
@@ -507,7 +507,7 @@
 }
 
 /* ── Desempenho da lista de agentes ──────────────────────────────────────
-   Linhas fora da tela (data-offscreen, posto por useOffscreenMotion) param as
+   Só as linhas na tela (data-onscreen, posto por useOffscreenMotion) animam; as outras param as
    animações: com dezenas de agentes, elas recalculavam estilo e layout a cada
    frame sem ninguém ver. As linhas visíveis continuam animadas. O
    content-visibility também pula estilo e pintura dessas linhas. */
@@ -516,11 +516,15 @@
   contain-intrinsic-size: auto 56px;
 }
 
-.sidebar-agent-item[data-offscreen],
-.sidebar-agent-item[data-offscreen] *,
-.sidebar-agent-item[data-offscreen] *::before,
-.sidebar-agent-item[data-offscreen] *::after {
+.sidebar-agent-item:not([data-onscreen]),
+.sidebar-agent-item:not([data-onscreen]) *,
+.sidebar-agent-item:not([data-onscreen]) *::before,
+.sidebar-agent-item:not([data-onscreen]) *::after {
   animation: none !important;
+  /* Uma transição que começa e a linha sai da tela nunca termina: com
+     content-visibility a linha não atualiza estilo, e cada transição presa era
+     recalculada a cada frame, acumulando (de ~130 para ~80 FPS em minutos). */
+  transition: none !important;
 }
 
 /* Cada avatar é uma ilha de layout: o que muda dentro dele não recalcula a

@@ -148,6 +148,10 @@ export function WorkspaceFrame({ rail, sidebar, sidebarClosed, compact = false, 
   }, [width]);
 
   const platform = isMac() ? " app-frame-platform-darwin" : "";
+  // Marca a raiz para o CSS que esconde o logo do rail no macOS, sem :has() na janela inteira.
+  React.useLayoutEffect(() => {
+    if (isMac()) document.documentElement.setAttribute("data-platform", "darwin");
+  }, []);
 
   return (
     <div

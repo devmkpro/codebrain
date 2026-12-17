@@ -55,10 +55,47 @@
 /* ── Respiração ──────────────────────────────────────────────────────────
    `--agent-avatar-breathe` é a amplitude que o componente escreve quando o
    agente está trabalhando. Sem ela, nada se move.                         */
-.agent-avatar[data-breathe] .bloub-avatar-svg,
 .agent-avatar[data-breathe] > img {
   animation: agent-avatar-breathe 1.3s ease-in-out infinite alternate;
   animation-delay: var(--agent-avatar-phase, 0s);
+}
+
+/* No desenho, a respiração de 1.3 s ia no <svg>, que a GPU não compõe: cada
+   avatar trabalhando refazia a página a cada frame. Ela passa para o próprio
+   avatar, na propriedade `scale`, ao lado da onda de 2.6 s em `transform`
+   (app-shell.css). As duas se multiplicam como antes e rodam na GPU. Durante
+   uma atividade o SVG não respirava; continua assim. */
+.agent-avatar.agent-avatar-bloub[data-breathe]:not([data-activity]) {
+  animation:
+    agent-avatar-breathe 2.6s ease-in-out infinite,
+    agent-avatar-breathe-inner 1.3s ease-in-out var(--agent-avatar-phase, 0s) infinite alternate;
+}
+
+@keyframes agent-avatar-breathe-inner {
+  from {
+    scale: 0.97;
+  }
+  to {
+    scale: 1.03;
+  }
+}
+
+/* Movimento reduzido, com as mesmas regras de antes: a opção do app parava só
+   a respiração do SVG; a preferência do sistema parava a onda (app-shell.css)
+   e, sem "agents-animated", as duas. */
+.reduced-motion .agent-avatar.agent-avatar-bloub[data-breathe]:not([data-activity]) {
+  animation: agent-avatar-breathe 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-avatar.agent-avatar-bloub[data-breathe]:not([data-activity]) {
+    animation: agent-avatar-breathe-inner 1.3s ease-in-out var(--agent-avatar-phase, 0s) infinite alternate;
+  }
+
+  :root:not(.agents-animated) .agent-avatar.agent-avatar-bloub[data-breathe]:not([data-activity]),
+  .reduced-motion .agent-avatar.agent-avatar-bloub[data-breathe]:not([data-activity]) {
+    animation: none;
+  }
 }
 
 /* Valores fixos, sem var(): keyframe com variável não roda na GPU e refazia o
@@ -415,12 +452,12 @@
 }
 
 /* Com o papel ao lado falta espaço para o nome: o selo vira só a chama. */
-.agent-row-title:has(.agent-role-badge) .agent-heat-tag {
+.agent-row-title[data-role] .agent-heat-tag {
   gap: 0;
   padding: 0 4px;
 }
 
-.agent-row-title:has(.agent-role-badge) .agent-heat-tag > span {
+.agent-row-title[data-role] .agent-heat-tag > span {
   display: none;
 }
 

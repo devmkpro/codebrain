@@ -866,7 +866,8 @@ html.panel-resizing {
   transform: translateY(-50%);
 }
 
-html.panel-resizing:has(.panel-resizer-vertical.panel-resizer-active) {
+/* panel-resizing-vertical vem com panel-resizing (sem :has() na página inteira). */
+html.panel-resizing.panel-resizing-vertical {
   cursor: row-resize;
 }
 
@@ -2786,7 +2787,7 @@ textarea {
   overflow: hidden;
 }
 
-.agent-row-title:has(.agent-role-badge) {
+.agent-row-title[data-role] {
   --agent-role-badge-collapsed-width: calc(2ch + 9px);
 
   display: grid;

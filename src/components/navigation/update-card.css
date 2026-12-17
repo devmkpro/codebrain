@@ -62,10 +62,12 @@
 @keyframes cb-update-spin { to { transform: rotate(360deg); } }
 .reduced-motion .cb-update-card, .reduced-motion .cb-update-card * { animation: none !important; }
 /* Enquanto o card aparece, a barra lateral abre espaço para ele em vez de ficar por baixo. */
-body:has(.cb-update-card) #agent-sidebar:not(.sidebar-compact) { padding-bottom: 82px; }
+/* `data-update-card` vem do UpdateNotificationBanner. Antes era body:has(...): cada nó inserido
+   em qualquer lugar fazia o navegador recalcular a barra lateral inteira. */
+html[data-update-card] #agent-sidebar:not(.sidebar-compact) { padding-bottom: 82px; }
 /* Com botão, ele desce para a linha de baixo e o texto fica inteiro. */
 .cb-update-card { grid-template-columns: auto minmax(0, 1fr); }
 .cb-update-action { grid-column: 2; justify-self: start; margin-top: 6px; }
 .cb-update-card:has(.cb-update-action) .cb-update-copy small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .cb-update-card:has(.cb-update-action) .cb-update-mark { align-self: start; }
-body:has(.cb-update-card .cb-update-action) #agent-sidebar:not(.sidebar-compact) { padding-bottom: 124px; }
+html[data-update-card="action"] #agent-sidebar:not(.sidebar-compact) { padding-bottom: 124px; }
