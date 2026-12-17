@@ -6,6 +6,46 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const PROVIDERS_UPDATED = "providers:updated";
 
+// ── Monitor de desempenho (somente dev) ───────────────────────────────────
+// Em dev, cada ipcRenderer.invoke tem a duração registrada e cada mensagem
+// vinda do main é contada por canal. O overlay do renderer lê e esvazia esses buffers a
+// cada segundo por `codeBrainApp.devPerf`. No app empacotado nada é trocado.
+const DEV_PERF = !!process.env.ELECTRON_RENDERER_URL;
+const DEV_PERF_MAX_CALLS = 1000;
+const rawInvoke = ipcRenderer.invoke.bind(ipcRenderer);
+const devIpcCalls: Array<{ channel: string; start: number; ms: number; ok: boolean }> = [];
+/** Mensagens main → renderer por canal: quantidade, caracteres de texto e tempo nos handlers. */
+const devIncoming = new Map<string, { count: number; chars: number; ms: number }>();
+
+if (DEV_PERF) {
+  (ipcRenderer as { invoke: typeof ipcRenderer.invoke }).invoke = (channel: string, ...args: unknown[]) => {
+    const start = performance.now();
+    const pending = rawInvoke(channel, ...args);
+    const record = (ok: boolean) => {
+      devIpcCalls.push({ channel, start, ms: performance.now() - start, ok });
+      if (devIpcCalls.length > DEV_PERF_MAX_CALLS) devIpcCalls.shift();
+    };
+    pending.then(() => record(true), () => record(false));
+    return pending;
+  };
+
+  // O Electron entrega cada mensagem do main chamando ipcRenderer.emit.
+  const rawEmit = ipcRenderer.emit.bind(ipcRenderer);
+  (ipcRenderer as { emit: typeof ipcRenderer.emit }).emit = (channel: string | symbol, ...args: unknown[]) => {
+    const start = performance.now();
+    try {
+      return rawEmit(channel, ...args);
+    } finally {
+      const key = String(channel);
+      const stat = devIncoming.get(key) ?? { count: 0, chars: 0, ms: 0 };
+      stat.count++;
+      stat.ms += performance.now() - start;
+      for (const arg of args) if (typeof arg === "string") stat.chars += arg.length;
+      devIncoming.set(key, stat);
+    }
+  };
+}
+
 // PTY output is high-frequency — use a shared listener + fanout to avoid
 // registering N separate ipcRenderer.on handlers.
 const ptyOutputCallbacks = new Set<(paneId: string, data: string, echo: boolean, replayId?: string) => void>();
@@ -719,4 +759,16 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     },
   },
 
+  devPerf: DEV_PERF
+    ? {
+        drain: () => {
+          const calls = devIpcCalls.splice(0, devIpcCalls.length);
+          const incoming = [...devIncoming].map(([channel, stat]) => ({ channel, ...stat }));
+          devIncoming.clear();
+          return { calls, incoming };
+        },
+        main: () => rawInvoke("devperf:main"),
+        save: (json: string) => rawInvoke("devperf:save", json),
+      }
+    : undefined,
 });

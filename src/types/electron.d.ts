@@ -651,6 +651,20 @@ export interface CodebrainApp {
       panes: Array<{ paneId: string; agent: string; model?: string | null; pid: number | null; rssMB: number | null }>;
     }>;
   };
+  /** Monitor de FPS e travamentos. Existe apenas em modo dev. */
+  devPerf?: {
+    drain: () => {
+      calls: Array<{ channel: string; start: number; ms: number; ok: boolean }>;
+      incoming: Array<{ channel: string; count: number; chars: number; ms: number }>;
+    };
+    main: () => Promise<{
+      loop: { mean: number; p50: number; p99: number; max: number };
+      utilization: number;
+      stalls: Array<{ at: number; ms: number }>;
+      processes: Array<{ pid: number; type: string; name?: string; cpu: number; memMB: number }>;
+    }>;
+    save: (json: string) => Promise<{ ok: boolean }>;
+  };
   tokens: {
     byPane: (args: { paneId: string }) => Promise<{ ok: boolean; data?: TokenCounts | null; error?: string }>;
     byMission: (args: { missionId?: string; paneIds: string[] }) => Promise<{ ok: boolean; data?: TokenCounts; error?: string }>;

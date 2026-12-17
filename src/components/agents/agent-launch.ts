@@ -13,6 +13,7 @@ import type { PtyConfig } from "../../types/electron";
 import { navigateToPane, openAgentWorkspace } from "../shell/shell-navigation";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { useSidebarAgentPreferences } from "../../stores/sidebar-agent-preferences";
+import { measurePerfTask } from "../../lib/dev-perf/monitor";
 
 /* Abrir um agente salvo como pane (C2), pelo `pty.spawn`,
    com as regras do agente: instruções, nome, skills e acesso a
@@ -160,7 +161,13 @@ function focusOpeningAgent(agentId: string, paneId: string, workspace: string): 
   openAgentWorkspace(workspace);
 }
 
-export async function openAgent(agent: Agent, options: { newTopic?: boolean; paneId?: string; showWhileOpening?: boolean; background?: boolean } = {}): Promise<OpenAgentResult> {
+type OpenAgentOptions = { newTopic?: boolean; paneId?: string; showWhileOpening?: boolean; background?: boolean };
+
+export function openAgent(agent: Agent, options: OpenAgentOptions = {}): Promise<OpenAgentResult> {
+  return measurePerfTask("abrir agente", () => openAgentNow(agent, options));
+}
+
+async function openAgentNow(agent: Agent, options: OpenAgentOptions): Promise<OpenAgentResult> {
   const conversation = options.newTopic ? undefined : options.paneId
     ? agent.conversations?.find((item) => item.paneId === options.paneId)
     : agent.paneIds.some(livePane) ? undefined : agent.conversations?.[0];

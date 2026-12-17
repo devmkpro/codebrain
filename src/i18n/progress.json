@@ -1,6 +1,6 @@
 {
   "generatedBy": "src/i18n/no-hardcoded-text.test.ts",
-  "totalFindings": 542,
+  "totalFindings": 576,
   "strictDirs": [
     "components/ui/ob",
     "i18n",
@@ -34,6 +34,12 @@
       "area": "components/missions",
       "files": 3,
       "findings": 51,
+      "strict": false
+    },
+    {
+      "area": "lib",
+      "files": 3,
+      "findings": 34,
       "strict": false
     },
     {
@@ -179,12 +185,6 @@
       "files": 2,
       "findings": 0,
       "strict": true
-    },
-    {
-      "area": "lib",
-      "files": 1,
-      "findings": 0,
-      "strict": false
     },
     {
       "area": "pages",

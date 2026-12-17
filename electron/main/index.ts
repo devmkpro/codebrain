@@ -33,6 +33,7 @@ import { structuredPane } from "./ipc/register-chat";
 import { getTokenTracker } from "./services/token-tracker";
 import { installRoleSkills } from "./services/role-skills";
 import { startUsageRefresh } from "./services/accounts";
+import { closeSharedMcpHub } from "./services/shared-mcp";
 
 guardConsoleOutput(log.transports.console);
 log.initialize();
@@ -42,6 +43,9 @@ const HEADLESS_MCP = process.argv.includes("--mcp-server") || process.argv.inclu
 
 // As animações vêm ligadas mesmo com o Windows sem efeitos; quem quiser desliga em Configurações, Reduzir animações.
 app.commandLine.appendSwitch("force-prefers-no-reduced-motion");
+
+// Perfil separado para o teste de carga (scripts/dev-stress/run.ps1). Só em dev.
+if (!app.isPackaged && process.env.CODEBRAIN_DEV_USER_DATA) app.setPath("userData", path.resolve(process.env.CODEBRAIN_DEV_USER_DATA));
 
 app.whenReady().then(async () => {
   // ConfigStore needs safeStorage to be available when it loads encrypted variables.
@@ -298,6 +302,17 @@ app.whenReady().then(async () => {
   // Detect CLI tools
   await ctx.cliDetector.redetectAsync();
 
+  // Teste de carga com agentes e terminais falsos (CODEBRAIN_STRESS). Só em dev.
+  if (!app.isPackaged && process.env.CODEBRAIN_PROFILE_MAIN) {
+    const { scheduleMainProfile } = await import("./services/dev-profile");
+    scheduleMainProfile(process.env.CODEBRAIN_PROFILE_MAIN, () => ctx.mainWindow?.webContents, () => ctx.mainWindow);
+  }
+  if (!app.isPackaged && process.env.CODEBRAIN_STRESS) {
+    const { parseStressSpec, startDevStress } = await import("./services/dev-stress");
+    const spec = parseStressSpec(process.env.CODEBRAIN_STRESS);
+    if (spec) setTimeout(() => void startDevStress(ctx, spec).catch(err => log.error("[dev-stress]", err)), 5_000);
+  }
+
   app.on("activate", () => {
     const { BrowserWindow } = require("electron");
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -312,6 +327,9 @@ app.on("window-all-closed", () => {
     app.quit();
   }
 });
+
+// Encerra os processos únicos dos MCPs compartilhados entre agentes.
+app.on("will-quit", () => { void closeSharedMcpHub().catch(() => {}); });
 
 let commandQuitDrain: Promise<void> | null = null;
 app.on("before-quit", async (event) => {

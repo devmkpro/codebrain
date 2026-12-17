@@ -3,6 +3,8 @@ import type { AppContext } from "../context";
 import { getEnhancedProviders } from "../services/providers";
 import { getTokenTracker } from "../services/token-tracker";
 import { createProcessMemorySampler, summarizeProcessMemory } from "../services/process-memory";
+import { createMainPerfMonitor } from "../services/dev-perf";
+import { is } from "../platform";
 
 export function registerMiscHandlers(ctx: AppContext): void {
   ipcMain.on("notify", (_event, title: string, body: string) => {
@@ -56,6 +58,21 @@ export function registerMiscHandlers(ctx: AppContext): void {
     if (!metrics.has(process.pid)) metrics.set(process.pid, process.memoryUsage().rss / 1024);
     return summarizeProcessMemory(process.pid, metrics, await sampleProcessMemory(), panes);
   });
+
+  // Monitor de FPS e travamentos (overlay dev). Fora do modo dev o canal não existe.
+  if (is.dev) {
+    const mainPerf = createMainPerfMonitor();
+    app.once("will-quit", () => mainPerf.dispose());
+    ipcMain.handle("devperf:main", () => mainPerf.sample());
+    // O overlay grava o relatório aqui a cada 30 s: userData/devperf/report-latest.json.
+    ipcMain.handle("devperf:save", (_event, json: unknown) => {
+      if (typeof json !== "string" || json.length > 30 * 1024 * 1024) return { ok: false };
+      const dir = require("node:path").join(app.getPath("userData"), "devperf");
+      require("node:fs").mkdirSync(dir, { recursive: true });
+      require("node:fs").writeFileSync(require("node:path").join(dir, "report-latest.json"), json);
+      return { ok: true };
+    });
+  }
 
   // Feature 8: Token tracking IPC handlers
   ipcMain.handle("tokens:recordTokens", (_event, args: { paneId: string; input: number; output: number; cacheRead?: number; cacheWrite?: number; costUsd?: number; workspacePath?: string }) => {
