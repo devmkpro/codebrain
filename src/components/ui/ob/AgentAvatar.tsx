@@ -44,6 +44,8 @@ const VIEW = 118;
 const BODY_RADIUS = 100;
 /** A foto ocupa a caixa inteira, sem a folga: o fogo cresce junto com ela. */
 const PHOTO_FIRE_VIEW = "-98 -98 196 196";
+/** O SVG do desenho ocupa 128% da caixa (`.agent-avatar > svg` em app-shell.css); o fogo em HTML acompanha. */
+const GENERATED_SVG_SCALE = 1.28;
 
 /** Linhas de lista e abas cortam o que passa da caixa: nos tamanhos pequenos o
  *  corpo encolhe um pouco e desce, e a chama cabe no espaço que sobra. */
@@ -109,61 +111,111 @@ const GLOW: Record<AvatarHeat, [string, number]> = {
   4: ["#ff9a3d", 0.42],
 };
 
-function FireDefs({ id, heat }: { id: string; heat: AvatarHeat }): React.ReactElement {
-  const [glow, strength] = GLOW[heat];
+/** Caixa da língua de fogo (FLAME_TONGUE_PATH) em unidades da língua. */
+const TONGUE_BOX = { x: -0.56, y: -1, w: 1.12, h: 1.18 } as const;
+
+type ViewBox = { x: number; y: number; w: number };
+function parseView(view: string): ViewBox {
+  const [x = 0, y = 0, w = 1] = view.split(/\s+/).map(Number);
+  return { x, y, w };
+}
+const pct = (value: number) => `${Math.round(value * 10000) / 100}%`;
+
+/**
+ * Fogo em HTML, por cima e por baixo do desenho. Cada língua e cada faísca é um
+ * elemento próprio animado só com transform e opacity, que a GPU compõe sem
+ * recalcular estilo nem layout da página. Dentro do SVG, as mesmas animações
+ * refaziam a página inteira a cada frame e derrubavam a interface com muitos
+ * agentes. As posições usam o mesmo viewBox do desenho, em porcentagem da caixa.
+ */
+function FireLayer({ flames, view, part, id, px }: { flames: AvatarFlames; view: string; part: "back" | "front"; id: string; px: number }): React.ReactElement {
+  const box = parseView(view);
+  const at = (x: number, y: number): React.CSSProperties => ({ left: pct((x - box.x) / box.w), top: pct((y - box.y) / box.w) });
+  const size = (units: number) => pct(units / box.w);
+  // A língua mora numa âncora de tamanho zero (o ponto de giro): medidas em px do avatar.
+  const toPx = (units: number) => `${Math.round(((units * px) / box.w) * 100) / 100}px`;
+  if (part === "front") {
+    return (
+      <span className="agent-avatar-fire agent-avatar-fire-html agent-avatar-fire-layer-front agent-avatar-fire-front" aria-hidden="true">
+        {flames.sparks.map((spark, index) => (
+          // Trilho do tamanho da subida (|dx| × |dy|), espelhado conforme o sinal:
+          // o keyframe move translate(100%, 100%) sem var(), então roda na GPU.
+          <span
+            key={index}
+            className="agent-avatar-spark-path"
+            style={{
+              ...at(spark.x, spark.y),
+              width: size(Math.abs(spark.dx)),
+              height: size(Math.abs(spark.dy)),
+              transform: `scale(${spark.dx < 0 ? -1 : 1}, ${spark.dy < 0 ? -1 : 1})`,
+            }}
+          >
+            <span className="agent-avatar-spark-track" style={{ animationDelay: `${spark.delay}s` }}>
+              <span
+                className="agent-avatar-spark"
+                style={{
+                  left: toPx(-spark.r),
+                  top: toPx(-spark.r),
+                  width: toPx(spark.r * 2),
+                  height: toPx(spark.r * 2),
+                  background: spark.hot ? "#ffe9b0" : flames.sparkColor,
+                  animationDelay: `${spark.delay}s`,
+                }}
+              />
+            </span>
+          </span>
+        ))}
+      </span>
+    );
+  }
+  const [glow, strength] = GLOW[flames.heat];
   return (
-    <defs>
-      {(Object.keys(FLAME_STOPS) as FlameLayer[]).map((layer) => (
-        <linearGradient key={layer} id={`${id}-${layer}`} x1="0" y1="1" x2="0" y2="0">
-          {FLAME_STOPS[layer].map(([offset, color]) => (
-            <stop key={offset} offset={offset} stopColor={color} />
-          ))}
-        </linearGradient>
-      ))}
-      <radialGradient id={`${id}-glow`}>
-        <stop offset="0.35" stopColor={glow} stopOpacity={strength} />
-        <stop offset="0.7" stopColor={glow} stopOpacity={strength * 0.3} />
-        <stop offset="1" stopColor={glow} stopOpacity={0} />
-      </radialGradient>
-    </defs>
+    <span className="agent-avatar-fire agent-avatar-fire-html agent-avatar-fire-layer-back agent-avatar-fire-back" aria-hidden="true">
+      <span
+        className="agent-avatar-fire-glow"
+        style={{
+          ...at(-flames.glow, -30 - flames.glow),
+          width: size(flames.glow * 2),
+          height: size(flames.glow * 2),
+          background: `radial-gradient(closest-side, ${hexAlpha(glow, strength)} 35%, ${hexAlpha(glow, strength * 0.3)} 70%, ${hexAlpha(glow, 0)} 100%)`,
+        }}
+      />
+      {flames.tongues.map((tongue, index) => {
+        const gradient = `${id}-t${index}`;
+        return (
+          <span key={index} className="agent-avatar-flame-anchor" style={{ ...at(tongue.x, tongue.y), transform: `rotate(${tongue.rotate}deg)` }}>
+            <span
+              className="agent-avatar-flame"
+              style={{
+                left: toPx(TONGUE_BOX.x * tongue.width),
+                top: toPx(TONGUE_BOX.y * tongue.height),
+                width: toPx(TONGUE_BOX.w * tongue.width),
+                height: toPx(TONGUE_BOX.h * tongue.height),
+                animationDelay: `${tongue.delay}s`,
+              }}
+            >
+              <svg viewBox={`${TONGUE_BOX.x} ${TONGUE_BOX.y} ${TONGUE_BOX.w} ${TONGUE_BOX.h}`} preserveAspectRatio="none" focusable="false" aria-hidden="true">
+                <defs>
+                  <linearGradient id={gradient} x1="0" y1="1" x2="0" y2="0">
+                    {FLAME_STOPS[tongue.layer].map(([offset, color]) => (
+                      <stop key={offset} offset={offset} stopColor={color} />
+                    ))}
+                  </linearGradient>
+                </defs>
+                <path d={FLAME_TONGUE_PATH} transform={tongue.flip ? "scale(-1 1)" : undefined} fill={`url(#${gradient})`} />
+              </svg>
+            </span>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
-/** Halo e línguas de fogo: vai atrás do corpo, que esconde a base delas. */
-function FireBack({ flames, id }: { flames: AvatarFlames; id: string }): React.ReactElement {
-  return (
-    <g className="agent-avatar-fire-back">
-      <circle className="agent-avatar-fire-glow" cy={-30} r={flames.glow} fill={`url(#${id}-glow)`} />
-      {flames.tongues.map((tongue, index) => (
-        <g key={index} transform={`translate(${tongue.x} ${tongue.y}) rotate(${tongue.rotate})`}>
-          <g className="agent-avatar-flame" style={{ animationDelay: `${tongue.delay}s` }}>
-            <path d={FLAME_TONGUE_PATH} transform={`scale(${tongue.flip ? -tongue.width : tongue.width} ${tongue.height})`} fill={`url(#${id}-${tongue.layer})`} />
-          </g>
-        </g>
-      ))}
-    </g>
-  );
+function hexAlpha(hex: string, alpha: number): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255}, ${Math.max(0, Math.min(1, Math.round(alpha * 1000) / 1000))})`;
 }
-
-/** Faíscas que sobem, na frente do corpo. */
-function FireFront({ flames }: { flames: AvatarFlames }): React.ReactElement {
-  return (
-    <g className="agent-avatar-fire-front">
-      {flames.sparks.map((spark, index) => (
-        <circle
-          key={index}
-          className="agent-avatar-spark"
-          cx={spark.x}
-          cy={spark.y}
-          r={spark.r}
-          fill={spark.hot ? "#ffe9b0" : flames.sparkColor}
-          style={{ ["--spark-dx" as string]: `${spark.dx}px`, ["--spark-dy" as string]: `${spark.dy}px`, animationDelay: `${spark.delay}s` }}
-        />
-      ))}
-    </g>
-  );
-}
-
 export type AgentAvatarIndicator = "working" | "waiting" | "failed";
 
 function AvatarIndicator({ kind, label }: { kind: AgentAvatarIndicator; label?: string }): React.ReactElement {
@@ -269,18 +321,9 @@ function AgentAvatarView({
         {...heatAttrs}
         aria-hidden={indicatorLabel ? undefined : "true"}
       >
-        {flames ? (
-          <svg className="agent-avatar-fire agent-avatar-fire-layer-back" viewBox={PHOTO_FIRE_VIEW} focusable="false" aria-hidden="true">
-            <FireDefs id={fireId} heat={flames.heat} />
-            <FireBack flames={flames} id={fireId} />
-          </svg>
-        ) : null}
+        {flames ? <FireLayer flames={flames} view={PHOTO_FIRE_VIEW} part="back" id={fireId} px={size} /> : null}
         <img src={url} alt="" draggable={false} onError={() => setImageFailed(true)} />
-        {flames ? (
-          <svg className="agent-avatar-fire agent-avatar-fire-layer-front" viewBox={PHOTO_FIRE_VIEW} focusable="false" aria-hidden="true">
-            <FireFront flames={flames} />
-          </svg>
-        ) : null}
+        {flames ? <FireLayer flames={flames} view={PHOTO_FIRE_VIEW} part="front" id={fireId} px={size} /> : null}
         {indicator ? <AvatarIndicator kind={indicator} label={indicatorLabel} /> : null}
       </span>
     );
@@ -302,6 +345,7 @@ function AgentAvatarView({
   // barrento. Os olhos usam a tinta do logo, que também não muda de tema.
   const fill = profile.color.fallback;
   const gradientId = `agent-avatar-${rawId.replace(/:/g, "")}`;
+  const view = flames && flames.tongues.length > 0 ? fireView(size) : `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`;
 
   return (
     <span
@@ -321,9 +365,10 @@ function AgentAvatarView({
       onFocus={() => setHovered(true)}
       onBlur={() => setHovered(false)}
     >
+      {flames ? <FireLayer flames={flames} view={view} part="back" id={fireId} px={size * GENERATED_SVG_SCALE} /> : null}
       <svg
         className="bloub-avatar-svg"
-        viewBox={flames && flames.tongues.length > 0 ? fireView(size) : `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`}
+        viewBox={view}
         width="100%"
         height="100%"
         focusable="false"
@@ -347,12 +392,6 @@ function AgentAvatarView({
           </defs>
         ) : null}
         <g className="agent-avatar-figure">
-        {flames ? (
-          <>
-            <FireDefs id={fireId} heat={flames.heat} />
-            <FireBack flames={flames} id={fireId} />
-          </>
-        ) : null}
         <g className="bloub-avatar-body">
           <path d={body} fill={fill} />
           {plush ? (
@@ -377,8 +416,8 @@ function AgentAvatarView({
         {glyph ? <CodebrainGlyph /> : null}
         </g>
         {activity ? <AvatarActivityScene activity={activity} color={fill} /> : null}
-        {flames ? <FireFront flames={flames} /> : null}
       </svg>
+      {flames ? <FireLayer flames={flames} view={view} part="front" id={fireId} px={size * GENERATED_SVG_SCALE} /> : null}
       {indicator ? <AvatarIndicator kind={indicator} label={indicatorLabel} /> : null}
     </span>
   );

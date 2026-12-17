@@ -61,12 +61,15 @@
   animation-delay: var(--agent-avatar-phase, 0s);
 }
 
+/* Valores fixos, sem var(): keyframe com variável não roda na GPU e refazia o
+   estilo da página a cada frame. A única amplitude usada é 0.03 (humor
+   "working" em agent-avatar.ts); mude os dois juntos. */
 @keyframes agent-avatar-breathe {
   from {
-    transform: scale(calc(1 - var(--agent-avatar-breathe, 0)));
+    transform: scale(0.97);
   }
   to {
-    transform: scale(calc(1 + var(--agent-avatar-breathe, 0)));
+    transform: scale(1.03);
   }
 }
 
@@ -218,6 +221,47 @@
   z-index: 3;
 }
 
+/* Fogo em HTML (FireLayer): o desenho fica entre as duas camadas. */
+.agent-avatar[data-heat] > .bloub-avatar-svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* No desenho, o fogo cobre a mesma caixa do SVG: 128% centrado e o mesmo
+   ajuste óptico (ver `.agent-avatar > svg` em app-shell.css). */
+.agent-avatar-bloub > .agent-avatar-fire-html {
+  inset: auto;
+  left: -14%;
+  top: -14%;
+  width: 128%;
+  height: 128%;
+  translate: var(--agent-avatar-optical-offset-x, 0) var(--agent-avatar-optical-offset, 0);
+}
+
+.agent-avatar-fire-html > *,
+.agent-avatar-flame,
+.agent-avatar-fire-html .agent-avatar-spark {
+  position: absolute;
+}
+
+.agent-avatar-flame-anchor {
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+
+.agent-avatar-flame > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.agent-avatar-fire-html .agent-avatar-spark,
+.agent-avatar-fire-html .agent-avatar-fire-glow {
+  border-radius: 50%;
+}
+
 .agent-avatar-flame {
   transform-box: fill-box;
   transform-origin: 50% 92%;
@@ -247,17 +291,38 @@
   animation: agent-avatar-spark var(--agent-avatar-spark) ease-out infinite;
 }
 
+/* A faísca encolhe e some; a subida é do trilho (agent-avatar-spark-rise).
+   Separadas e sem var(), as duas rodam na GPU. Mesma duração e atraso. */
 @keyframes agent-avatar-spark {
   0% {
     opacity: 0;
-    transform: translate(0, 0) scale(1);
+    transform: scale(1);
   }
   12% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translate(var(--spark-dx, 0), var(--spark-dy, -60px)) scale(0.25);
+    transform: scale(0.25);
+  }
+}
+
+.agent-avatar-spark-path {
+  transform-origin: 0 0;
+}
+
+.agent-avatar-spark-track {
+  position: absolute;
+  inset: 0;
+  animation: agent-avatar-spark-rise var(--agent-avatar-spark) ease-out infinite;
+}
+
+@keyframes agent-avatar-spark-rise {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(100%, 100%);
   }
 }
 
@@ -289,8 +354,8 @@
   animation: none;
 }
 
-.agent-avatar[data-fire-paused] .agent-avatar-spark,
-.reduced-motion .agent-avatar[data-heat] .agent-avatar-spark {
+.agent-avatar[data-fire-paused] :is(.agent-avatar-spark, .agent-avatar-spark-track),
+.reduced-motion .agent-avatar[data-heat] :is(.agent-avatar-spark, .agent-avatar-spark-track) {
   animation: none;
   opacity: 0.8;
 }
@@ -300,7 +365,7 @@
     animation: none;
   }
 
-  :root:not(.agents-animated) .agent-avatar[data-heat] .agent-avatar-spark {
+  :root:not(.agents-animated) .agent-avatar[data-heat] :is(.agent-avatar-spark, .agent-avatar-spark-track) {
     animation: none;
     opacity: 0.8;
   }

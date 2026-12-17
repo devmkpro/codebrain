@@ -108,7 +108,7 @@
 @keyframes aa-confetti { 0% { opacity: 0; transform: scale(0.3); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--aa-x), var(--aa-y)) rotate(260deg); } }
 
 /* Janela minimizada ou escondida: congela (App.tsx marca a raiz). */
-:root[data-openbot-ambient-motion-paused] .agent-avatar[data-activity] :is(.agent-avatar-figure, .agent-avatar-gaze, .agent-avatar-blink, .agent-avatar-scene *, .agent-avatar-flame, .agent-avatar-spark) {
+:root[data-openbot-ambient-motion-paused] .agent-avatar[data-activity] :is(.agent-avatar-figure, .agent-avatar-gaze, .agent-avatar-blink, .agent-avatar-scene *, .agent-avatar-flame, .agent-avatar-spark, .agent-avatar-spark-track) {
   animation-play-state: paused;
 }
 

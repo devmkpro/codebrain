@@ -46,13 +46,21 @@ describe("AgentAvatar com calor", () => {
     const { container } = render(<AgentAvatar seed="agente-1" size={72} heat={4} />);
     const root = container.querySelector(".agent-avatar") as HTMLElement;
     expect(root.dataset.heat).toBe("4");
-    const svg = container.querySelector("svg.bloub-avatar-svg")!;
-    // Ordem no documento = ordem de pintura; o fogo e o corpo ficam no mesmo grupo para se moverem juntos.
-    const children = Array.from(svg.querySelectorAll("g")).map((child) => child.getAttribute("class"));
-    expect(children).toContain("agent-avatar-fire-back");
-    expect(children.indexOf("agent-avatar-fire-back")).toBeLessThan(children.indexOf("bloub-avatar-body"));
-    expect(children.indexOf("agent-avatar-fire-front")).toBeGreaterThan(children.indexOf("bloub-avatar-face"));
-    expect(container.querySelectorAll(".agent-avatar-flame").length).toBeGreaterThan(0);
+    // Fogo em HTML, fora do SVG (animação na GPU): camada de trás antes do desenho, faíscas depois.
+    const layers = Array.from(root.children).map((child) => child.getAttribute("class") ?? "");
+    const back = layers.findIndex((name) => name.includes("agent-avatar-fire-back"));
+    const svg = layers.findIndex((name) => name.includes("bloub-avatar-svg"));
+    const front = layers.findIndex((name) => name.includes("agent-avatar-fire-front"));
+    expect(back).toBeGreaterThanOrEqual(0);
+    expect(back).toBeLessThan(svg);
+    expect(front).toBeGreaterThan(svg);
+    expect(root.querySelector("svg.bloub-avatar-svg .agent-avatar-flame, svg.bloub-avatar-svg .agent-avatar-spark")).toBeNull();
+    const flames = root.querySelectorAll(".agent-avatar-fire-back .agent-avatar-flame");
+    expect(flames.length).toBe(avatarFlames(4, "agente-1")!.tongues.length);
+    expect(root.querySelectorAll(".agent-avatar-fire-front .agent-avatar-spark").length).toBe(avatarFlames(4, "agente-1")!.sparks.length);
+    // Cada língua tem gradiente com id próprio.
+    const ids = Array.from(root.querySelectorAll(".agent-avatar-flame linearGradient")).map((node) => node.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("a foto também pega fogo", () => {

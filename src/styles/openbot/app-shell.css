@@ -2541,8 +2541,7 @@ textarea {
   height: 3px;
   border-radius: var(--openbot-radius-pill);
   background: currentColor;
-  --typing-dot-travel: -1px;
-  animation: typing-dot-pulse 900ms ease-in-out infinite;
+  animation: typing-dot-pulse-small 900ms ease-in-out infinite;
 }
 
 .agent-row-thinking-dots i:nth-child(2) {
@@ -2610,6 +2609,8 @@ textarea {
   animation: sidebar-reply-in var(--openbot-duration-overlay) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Dois keyframes com o deslocamento fixo, no lugar de var(--typing-dot-travel):
+   keyframe com variável não roda na GPU. */
 @keyframes typing-dot-pulse {
   0%,
   60%,
@@ -2620,7 +2621,21 @@ textarea {
 
   30% {
     opacity: 1;
-    transform: translateY(var(--typing-dot-travel, -2px));
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes typing-dot-pulse-small {
+  0%,
+  60%,
+  100% {
+    opacity: 0.34;
+    transform: translateY(0);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-1px);
   }
 }
 
@@ -2703,14 +2718,16 @@ textarea {
   animation: agent-avatar-breathe 2.6s ease-in-out infinite;
 }
 
+/* Sem var() no keyframe (roda na GPU). Amplitude 0.03, a única usada.
+   Este nome é redefinido em agent-avatar.css, que vem depois e vale. */
 @keyframes agent-avatar-breathe {
   0%,
   100% {
-    scale: calc(1 - var(--agent-avatar-breathe, 0));
+    transform: scale(0.97);
   }
 
   50% {
-    scale: calc(1 + var(--agent-avatar-breathe, 0));
+    transform: scale(1.03);
   }
 }
 
