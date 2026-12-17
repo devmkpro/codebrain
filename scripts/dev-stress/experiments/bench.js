@@ -19,7 +19,7 @@ const runs = [];
 for (let i = 0; i < 8; i++) runs.push(await measure(3000));
 const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)];
 const running = document.getAnimations().filter((a) => a.playState === "running");
-const visibleRows = [...document.querySelectorAll(".sidebar-agent-item:not([data-offscreen])")];
+const visibleRows = [...document.querySelectorAll(".sidebar-agent-item[data-onscreen]")];
 return {
   medianFps: median(runs.map((r) => r.fps)),
   medianP95: median(runs.map((r) => r.p95)),

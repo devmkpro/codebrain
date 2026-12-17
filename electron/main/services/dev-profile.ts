@@ -105,6 +105,7 @@ function startEvalBridge(renderer?: () => Electron.WebContents | null | undefine
   fs.mkdirSync(dir, { recursive: true });
   const input = path.join(dir, "eval.js");
   let busy = false;
+  let tracing = false;
   const timer = setInterval(() => {
     const profileRequest = path.join(dir, "profile.request");
     if (!busy && fs.existsSync(profileRequest)) {
@@ -114,12 +115,13 @@ function startEvalBridge(renderer?: () => Electron.WebContents | null | undefine
       void profileRenderer(renderer?.(), seconds).finally(() => { busy = false; });
       return;
     }    const traceRequest = path.join(dir, "trace.request");
-    if (!busy && fs.existsSync(traceRequest)) {
+    // O trace corre em paralelo com o eval, para medir enquanto um experimento roda.
+    if (!tracing && fs.existsSync(traceRequest)) {
       const [secondsText, mode] = fs.readFileSync(traceRequest, "utf8").trim().split(/\s+/);
       const seconds = Math.min(60, Math.max(2, Number(secondsText) || 10));
       fs.rmSync(traceRequest, { force: true });
-      busy = true;
-      void traceTimeline(seconds, mode === "inv").finally(() => { busy = false; });
+      tracing = true;
+      void traceTimeline(seconds, mode === "inv").finally(() => { tracing = false; });
       return;
     }
     if (busy || !fs.existsSync(input)) return;
@@ -128,14 +130,14 @@ function startEvalBridge(renderer?: () => Electron.WebContents | null | undefine
     busy = true;
     // A janela precisa estar à vista para desenhar frames durante a medição.
     const win = window?.();
-    const wasMinimized = !!win && !win.isDestroyed() && win.isMinimized();
-    if (win && !win.isDestroyed()) { if (wasMinimized) win.restore(); win.setAlwaysOnTop(true, "floating"); win.showInactive(); }
+    if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.setAlwaysOnTop(true, "floating"); win.showInactive(); }
     const code = fs.readFileSync(input, "utf8");
     fs.rmSync(input, { force: true });
     void contents.executeJavaScript(`(async () => { ${code} })()`, true)
       .then(result => ({ ok: true, result }), error => ({ ok: false, error: String(error?.stack ?? error) }))
       .then(out => fs.writeFileSync(path.join(dir, "eval-result.json"), JSON.stringify(out, null, 2)))
-      .finally(() => { busy = false; if (win && !win.isDestroyed()) { win.setAlwaysOnTop(false); if (wasMinimized) win.minimize(); } });
+      // Fica restaurada: minimizar e restaurar a cada medição refazia todas as camadas e distorcia os números.
+      .finally(() => { busy = false; if (win && !win.isDestroyed()) win.setAlwaysOnTop(false); });
   }, 500);
   timer.unref?.();
   log.info(`[dev-profile] ponte de eval ativa em ${input}`);
