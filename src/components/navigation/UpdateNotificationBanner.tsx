@@ -1,5 +1,7 @@
-﻿import React from "react";
+import React from "react";
 import { useT } from "@/i18n";
+import { ArrowDown, RefreshCw, Sparkles } from "lucide-react";
+import "./update-card.css";
 
 // UpdateNotificationBanner
 export function UpdateNotificationBanner() {
@@ -70,68 +72,35 @@ export function UpdateNotificationBanner() {
       off7();
     };
   }, []);
-  // removed unused variables
   const versionLabel = version ? `v${version}` : "";
-  const renderStatus = () => {
-    switch (state.kind) {
-      case "downloading":
-        {
-          const percent = state.percent ?? 0;
-          return <div className="flex items-center gap-2 text-cb-warn">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-warn animate-pulse" />
-            <span>{t("update.downloading", { version: state.version ?? "" })}</span>
-            {percent > 0 && <React.Fragment>
-              <div className="h-1 w-20 bg-cb-bg-3 rounded-cb-1 overflow-hidden">
-                <div className="h-full bg-cb-warn transition-all duration-300" style={{
-                  width: `${Math.max(2, percent)}%`
-                }} />
-              </div>
-              <span className="text-cb-warn">{Math.round(percent)}%</span>
-            </React.Fragment>}
-          </div>;
-        }
-      case "downloaded":
-        return <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-cb-success">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-success" />
-            <span>{t("update.ready", { version: state.version ?? "" })}</span>
-          </div>
-          <button onClick={() => {
-            setState({ kind: "installing", version: state.version });
-            void window.codeBrainApp.update.install().then(result => {
-              if (!result.ok) {
-                setState({
-                  kind: "error",
-                  message: result.error ?? t("update.startFailed")
-                });
-              }
-            });
-          }} className="cb-btn" style={{ WebkitAppRegion: 'no-drag' } as any}>
-            {t("update.restart")}
-          </button>
-        </div>;
-      case "installing":
-        return <div className="flex items-center gap-2 text-cb-info">
-          <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-info animate-pulse" />
-          <span>{t("update.installing", { version: state.version ?? "" })}</span>
-        </div>;
-      case "error":
-        return <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 text-cb-danger">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-cb-danger" />
-            <span>{t("update.error", { message: (state.message ?? "").slice(0, 60) })}</span>
-          </div>
-          <button onClick={() => window.codeBrainApp.update.check()} className="px-2 py-0.5 text-cb-fg-1 hover:text-cb-fg-0 transition-colors">
-            {t("update.retry")}
-          </button>
-        </div>;
-    }
-  };
-  // O OpenBot não tem faixa de título: o topo da barra lateral é a área de
-  // arrastar e a versão fica no rodapé dela. O aviso só aparece quando há uma
-  // atualização em andamento, como um selo flutuante sobre o shell.
+  // O OpenBot não tem faixa de título: o aviso só aparece quando há uma
+  // atualização em andamento, como um card no pé da barra lateral.
   if (state.kind === "idle" || state.kind === "checking" || state.kind === "up_to_date") return null;
-  return <div className="cb-update-pill" role="status" aria-live="polite" title={versionLabel ? t("update.current", { version: versionLabel }) : undefined}>
-    {renderStatus()}
-  </div>;
+  const next = "version" in state && state.version ? state.version : "";
+  const percent = state.kind === "downloading" ? Math.round(state.percent ?? 0) : state.kind === "error" ? 0 : 100;
+  const install = () => {
+    setState({ kind: "installing", version: next });
+    void window.codeBrainApp.update.install().then((result) => {
+      if (!result.ok) setState({ kind: "error", message: result.error ?? t("update.startFailed") });
+    });
+  };
+  const title = state.kind === "error" ? t("update.failedTitle") : t("update.title", { version: next });
+  const detail = state.kind === "downloading" ? t("update.progress", { percent })
+    : state.kind === "downloaded" ? t("update.readyHint")
+    : state.kind === "installing" ? t("update.installingHint")
+    : (state.message ?? "").slice(0, 80);
+  return (
+    <div className="cb-update-card" data-state={state.kind} role="status" aria-live="polite" title={versionLabel ? t("update.current", { version: versionLabel }) : undefined}>
+      <span className="cb-update-mark" aria-hidden style={{ "--cb-update-progress": `${percent}%` } as React.CSSProperties}>
+        {state.kind === "error" ? <RefreshCw /> : state.kind === "downloaded" ? <Sparkles /> : <ArrowDown />}
+      </span>
+      <span className="cb-update-copy">
+        <strong>{title}</strong>
+        <small>{detail}</small>
+      </span>
+      {state.kind === "downloaded" && <button type="button" className="cb-update-action" onClick={install}>{t("update.restartShort")}</button>}
+      {state.kind === "error" && <button type="button" className="cb-update-action" data-quiet="" onClick={() => void window.codeBrainApp.update.check()}>{t("update.retry")}</button>}
+      {state.kind === "downloading" && <span className="cb-update-bar" aria-hidden><i style={{ width: `${Math.max(3, percent)}%` }} /></span>}
+    </div>
+  );
 }

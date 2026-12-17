@@ -230,5 +230,11 @@
   "shell.rail.progressNew": "Progresso, com conquista nova",
   "shell.density.label": "Densidade",
   "shell.density.hint": "Muda o espaço, a letra e o tamanho dos controles no app todo.",
-  "shell.help.tour": "Conhecer o Codebrain"
+  "shell.help.tour": "Conhecer o Codebrain",
+  "update.title": "Codebrain v{version}",
+  "update.failedTitle": "A atualização falhou",
+  "update.progress": "Baixando · {percent}%",
+  "update.readyHint": "Pronta para instalar. Reinicie quando quiser.",
+  "update.installingHint": "Instalando e reiniciando…",
+  "update.restartShort": "Reiniciar"
 }

@@ -444,28 +444,6 @@
   height: var(--openbot-icon-sm);
 }
 
-/* ── Selo de atualização (SidebarUpdateIsland) ─────────────────────────── */
-.cb-update-pill {
-  position: fixed;
-  z-index: var(--openbot-layer-dropdown, 50);
-  bottom: var(--openbot-space-3);
-  left: calc(52px + var(--openbot-space-2));
-  display: flex;
-  width: min(300px, calc(var(--left-panel-width, 280px) - var(--openbot-space-4)));
-  align-items: center;
-  gap: var(--openbot-space-2);
-  border-radius: var(--openbot-radius-lg);
-  background: color-mix(in srgb, var(--openbot-accent) 22%, var(--openbot-bg-surface));
-  padding: var(--openbot-space-2) var(--openbot-space-3);
-  color: var(--openbot-text-primary);
-  font-size: var(--openbot-text-md);
-  box-shadow: var(--openbot-shadow-raised);
-}
-
-.cb-update-pill > * {
-  flex: 1 1 auto;
-}
-
 /* ── Aviso de troca de workspace ───────────────────────────────────────── */
 .cb-workspace-toast {
   position: fixed;

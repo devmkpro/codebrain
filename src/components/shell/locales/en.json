@@ -230,5 +230,11 @@
   "shell.rail.progressNew": "Progress, new achievement",
   "shell.density.label": "Density",
   "shell.density.hint": "Changes spacing, text and control size across the app.",
-  "shell.help.tour": "Meet Codebrain"
+  "shell.help.tour": "Meet Codebrain",
+  "update.title": "Codebrain v{version}",
+  "update.failedTitle": "Update failed",
+  "update.progress": "Downloading · {percent}%",
+  "update.readyHint": "Ready to install. Restart whenever you like.",
+  "update.installingHint": "Installing and restarting…",
+  "update.restartShort": "Restart"
 }
