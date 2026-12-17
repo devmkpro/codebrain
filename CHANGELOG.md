@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.3] — 2026-12-17
+
+### Fixes
+
+- O fogo dos avatares (chamas, halo e faíscas) e as animações da lista de agentes rodam na GPU, com o mesmo desenho. Com 45 agentes em chamas, a interface foi de 38 para 165 FPS de mediana.
+- Com muitos agentes respondendo ao mesmo tempo, a barra lateral recebe os estados em lote e não redesenha a cada pedaço de resposta.
+
 ## [3.3.2] — 2026-12-17
 
 ### Fixes

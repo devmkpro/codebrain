@@ -14,12 +14,26 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.3.2",
+    "version": "3.3.3",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Com muitos agentes, a barra lateral não anima mais as linhas fora da tela, e as bolinhas de atividade rodam na GPU. As linhas visíveis continuam animadas."
+        "text": "O fogo dos avatares (chamas, halo e faíscas) e as animações da lista de agentes rodam na GPU, com o mesmo desenho. Com 45 agentes em chamas, a interface foi de 38 para 165 FPS de mediana."
+      },
+      {
+        "kind": "fix",
+        "text": "Com muitos agentes respondendo ao mesmo tempo, a barra lateral recebe os estados em lote e não redesenha a cada pedaço de resposta."
+      }
+    ]
+  },
+  {
+    "version": "3.3.2",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "lista de agentes não anima linhas fora da tela"
       }
     ]
   },
