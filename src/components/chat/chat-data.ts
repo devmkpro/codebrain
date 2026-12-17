@@ -18,6 +18,7 @@ export function __resetChatBridge(): void {
   bridgeUnavailable = false;
   historyCache.clear();
   chatDrafts.clear();
+  pendingStates.clear();
   useChatStatesStore.setState({ states: {}, started: false });
 }
 
@@ -293,12 +294,41 @@ function ensureStates(): void {
     .catch((error) => {
       if (isMissingHandler(error)) bridgeUnavailable = true;
     });
-  stopStates = bridge.onState((next) => useChatStatesStore.getState().put(next)) ?? null;
+  stopStates = bridge.onState((next) => queueState(next)) ?? null;
+}
+
+/* Estados chegam a cada pedaço de resposta de cada agente. Com dezenas de
+   agentes falando, um setState por evento redesenhava a sidebar inteira
+   dezenas de vezes por segundo. Junta tudo que chegar em 80 ms num único
+   setState; o último estado de cada pane vence. */
+const STATE_FLUSH_MS = 80;
+const pendingStates = new Map<string, ChatAgentState>();
+let stateFlushTimer: ReturnType<typeof setTimeout> | null = null;
+
+function queueState(next: ChatAgentState): void {
+  pendingStates.set(next.paneId, next);
+  if (stateFlushTimer) return;
+  stateFlushTimer = setTimeout(flushStates, STATE_FLUSH_MS);
+}
+
+function flushStates(): void {
+  stateFlushTimer = null;
+  if (!pendingStates.size) return;
+  const batch = [...pendingStates.values()];
+  pendingStates.clear();
+  useChatStatesStore.setState((current) => {
+    const states = { ...current.states };
+    for (const item of batch) states[item.paneId] = item;
+    return { states };
+  });
 }
 
 export function __stopChatStates(): void {
   stopStates?.();
   stopStates = null;
+  if (stateFlushTimer) clearTimeout(stateFlushTimer);
+  stateFlushTimer = null;
+  pendingStates.clear();
 }
 
 /** Estado de todos os agentes, mapa por paneId. */
@@ -412,6 +442,19 @@ export function interruptAgent(paneId: string): void {
 }
 
 /** "agora", "14:32" ou "12 de dez." — a hora curta da sidebar e da timeline. */
+/* Criar um Intl.DateTimeFormat custa caro e a sidebar formata a hora de cada
+   linha a cada renderização: um formatador por idioma e formato, reaproveitado. */
+const timeFormats = new Map<string, Intl.DateTimeFormat>();
+function timeFormat(tag: string, kind: "time" | "day"): Intl.DateTimeFormat {
+  const key = `${tag}|${kind}`;
+  let format = timeFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(tag, kind === "time" ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short" });
+    timeFormats.set(key, format);
+  }
+  return format;
+}
+
 export function shortTime(at: number | undefined, now = Date.now(), locale?: string): string {
   if (!at) return "";
   const diff = now - at;
@@ -419,8 +462,6 @@ export function shortTime(at: number | undefined, now = Date.now(), locale?: str
   const date = new Date(at);
   const today = new Date(now);
   const tag = locale ?? getLocale();
-  if (date.toDateString() === today.toDateString()) {
-    return new Intl.DateTimeFormat(tag, { hour: "2-digit", minute: "2-digit" }).format(date);
-  }
-  return new Intl.DateTimeFormat(tag, { day: "numeric", month: "short" }).format(date);
+  const sameDay = date.getFullYear() === today.getFullYear() && date.getMonth() === today.getMonth() && date.getDate() === today.getDate();
+  return timeFormat(tag, sameDay ? "time" : "day").format(date);
 }
