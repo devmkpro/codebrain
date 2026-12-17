@@ -283,7 +283,10 @@ function createFileOps(opts = {}) {
       const needle = caseSensitive ? args.content : args.content?.toLowerCase();
       const root = stat.isFile() ? path.dirname(base) : base;
       const result = { ok: true, results: [], count: 0, scannedFiles: 0, skippedFiles: 0, truncated: false, caseSensitive, gitignoreMode: includeIgnored ? "disabled" : "basic", warnings: [] };
-      let visited = 0, nodes = 0, scannedBytes = 0, stop = false;
+      let visited = 0, nodes = 0, scannedBytes = 0, stop = false, sinceYield = 0;
+      // A busca roda no main process: devolve o event loop a cada poucas entradas
+      // para não congelar a interface enquanto varre milhares de arquivos.
+      const breathe = async () => { if (++sinceYield >= 64) { sinceYield = 0; await new Promise(resolveYield => setImmediate(resolveYield)); } };
       const mandatory = new Set([".git", "node_modules"]);
       const generated = new Set(["dist", "build", "out", "coverage", ".next", ".nuxt", "vendor", "target"]);
       function rulesAt(dir) {
@@ -291,7 +294,7 @@ function createFileOps(opts = {}) {
         const file = path.join(dir, ".gitignore");
         if (!fs.existsSync(file)) return [];
         try {
-          resolve(file);
+          // Dentro da base já validada; symlinks não são seguidos (veja walk).
           if (fs.statSync(file).size > 65536) { result.warnings.push("A .gitignore exceeds 64 KiB and was skipped"); return []; }
           return fs.readFileSync(file, "utf8").split(/\r?\n/).slice(0, 1000).filter(line => line && !line.startsWith("#")).map(line => {
             const negative = line.startsWith("!");
@@ -323,7 +326,6 @@ function createFileOps(opts = {}) {
         if (++visited > 10000) { result.truncated = true; stop = true; return; }
         const relative = slash(path.relative(root, file)), name = path.basename(file);
         if (pattern && !pattern.test(relative) && !pattern.test(name)) return;
-        resolve(file);
         result.scannedFiles++;
         if (needle === undefined) { push({ path: relative, fullPath: file, name }); return; }
         const stat = fs.statSync(file);
@@ -341,7 +343,7 @@ function createFileOps(opts = {}) {
           push({ path: relative, fullPath: file, name, line: i + 1, column: column + 1, snippet, snippetStartColumn: snippetStart + 1, snippetTruncated: snippetStart > 0 || snippetStart + 240 < points.length });
         }
       }
-      function walk(dir, depth, inherited) {
+      async function walk(dir, depth, inherited) {
         if (stop) return;
         if (depth > 30) { result.truncated = true; return; }
         const rules = [...inherited, ...rulesAt(dir)];
@@ -351,8 +353,10 @@ function createFileOps(opts = {}) {
           const file = path.join(dir, entry.name);
           if (entry.isSymbolicLink()) { result.skippedFiles++; continue; }
           if (ignored(file, entry, rules)) continue;
-          resolve(file);
-          if (entry.isDirectory()) walk(file, depth + 1, rules);
+          // A base passou por resolve(); entradas symlink (e junções) são puladas acima,
+          // então tudo aqui continua dentro dela sem precisar de realpath por arquivo.
+          await breathe();
+          if (entry.isDirectory()) await walk(file, depth + 1, rules);
           else if (entry.isFile()) inspect(file);
         }
       }
@@ -368,7 +372,7 @@ function createFileOps(opts = {}) {
             ancestor = path.join(ancestor, next);
           }
         }
-        walk(base, 0, inherited);
+        await walk(base, 0, inherited);
       }
       result.warnings = result.warnings.slice(0, 5);
       while (!fits(result) && result.results.length) { result.results.pop(); result.count--; result.truncated = true; }
