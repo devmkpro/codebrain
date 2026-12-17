@@ -14,16 +14,30 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.3.3",
+    "version": "3.3.4",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "O fogo dos avatares (chamas, halo e faíscas) e as animações da lista de agentes rodam na GPU, com o mesmo desenho. Com 45 agentes em chamas, a interface foi de 38 para 165 FPS de mediana."
+        "text": "A barra lateral e o cartão de atualização deixam de usar seletores :has() que forçavam o navegador a recalcular estilos da página inteira. A respiração dos avatares também roda na GPU, com o mesmo desenho. Com 40 agentes em chamas respondendo ao mesmo tempo, a janela vai de cerca de 80 para 120 a 126 FPS de mediana depois de recarregada."
       },
       {
         "kind": "fix",
-        "text": "Com muitos agentes respondendo ao mesmo tempo, a barra lateral recebe os estados em lote e não redesenha a cada pedaço de resposta."
+        "text": "Com muitos agentes, o chat agrupa as atualizações de estado e de papéis, e para de redesenhar cada painel a cada 10 segundos."
+      }
+    ]
+  },
+  {
+    "version": "3.3.3",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "estados dos agentes chegam em lote e a hora usa formatador em cache"
+      },
+      {
+        "kind": "fix",
+        "text": "fogo dos avatares e animações da lista rodam na GPU"
       }
     ]
   },

@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.4] — 2026-12-17
+
+### Fixes
+
+- A barra lateral e o cartão de atualização deixam de usar seletores :has() que forçavam o navegador a recalcular estilos da página inteira. A respiração dos avatares também roda na GPU, com o mesmo desenho. Com 40 agentes em chamas respondendo ao mesmo tempo, a janela vai de cerca de 80 para 120 a 126 FPS de mediana depois de recarregada.
+- Com muitos agentes, o chat agrupa as atualizações de estado e de papéis, e para de redesenhar cada painel a cada 10 segundos.
+
 ## [3.3.3] — 2026-12-17
 
 ### Fixes
