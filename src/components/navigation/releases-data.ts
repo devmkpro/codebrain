@@ -14,12 +14,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.3.1",
+    "version": "3.3.2",
     "date": "17/12/2026",
     "highlights": [
       {
+        "kind": "fix",
+        "text": "Com muitos agentes, a barra lateral não anima mais as linhas fora da tela, e as bolinhas de atividade rodam na GPU. As linhas visíveis continuam animadas."
+      }
+    ]
+  },
+  {
+    "version": "3.3.1",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
         "kind": "feat",
-        "text": "Agentes copiam qualquer arquivo, inclusive .env, de um host SSH do cofre (direto ou por túnel SSM) para a pasta do usuário com `access_ssh_download`, sem aprovação por cópia. O conteúdo vai direto ao disco e não passa pela conversa."
+        "text": "agentes baixam arquivos de hosts SSH do cofre para este computador"
       }
     ]
   },

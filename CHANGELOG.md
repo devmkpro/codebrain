@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.2] — 2026-12-17
+
+### Fixes
+
+- Com muitos agentes, a barra lateral não anima mais as linhas fora da tela, e as bolinhas de atividade rodam na GPU. As linhas visíveis continuam animadas.
+
 ## [3.3.1] — 2026-12-17
 
 ### Features
