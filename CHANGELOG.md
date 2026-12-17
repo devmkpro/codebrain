@@ -2,6 +2,16 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.2.1] — 2026-12-17
+
+### Fixes
+
+- Ctrl+T abre uma conversa nova com o agente aberto. Sem agente na tela, abre a criação de agente. O antigo seletor de provider saiu do app.
+- Links no chat pedem onde abrir: no navegador do Codebrain, ao lado da conversa, ou no navegador do sistema. Também dá para copiar o link.
+- Pensamentos seguidos do agente aparecem num item só, que mostra todos ao abrir.
+- A janela Abrir projeto rola a lista quando há muitas pastas, com a busca e os botões sempre visíveis.
+- A última pasta da barra lateral não fica mais cortada embaixo do card do time.
+
 ## [3.2.0] — 2026-12-16
 
 ### Features

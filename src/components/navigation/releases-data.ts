@@ -14,52 +14,38 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.2.1",
+    "date": "17/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Ctrl+T abre uma conversa nova com o agente aberto. Sem agente na tela, abre a criação de agente. O antigo seletor de provider saiu do app."
+      },
+      {
+        "kind": "fix",
+        "text": "Links no chat pedem onde abrir: no navegador do Codebrain, ao lado da conversa, ou no navegador do sistema. Também dá para copiar o link."
+      },
+      {
+        "kind": "fix",
+        "text": "Pensamentos seguidos do agente aparecem num item só, que mostra todos ao abrir."
+      },
+      {
+        "kind": "fix",
+        "text": "A janela Abrir projeto rola a lista quando há muitas pastas, com a busca e os botões sempre visíveis."
+      },
+      {
+        "kind": "fix",
+        "text": "A última pasta da barra lateral não fica mais cortada embaixo do card do time."
+      }
+    ]
+  },
+  {
     "version": "3.2.0",
-    "date": "16/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "A interface foi redesenhada: chat, páginas, busca e barra lateral têm visual novo, e os agentes animados mostram o que estão fazendo."
-      },
-      {
-        "kind": "feat",
-        "text": "Agentes ganham níveis, missões e recompensas conforme trabalham. A página de progresso reúne a evolução do time."
-      },
-      {
-        "kind": "feat",
-        "text": "Um onboarding animado apresenta o Codebrain em novas instalações e mostra as novidades a quem já usa. Ele pode ser pulado e revisto pelo menu Ajuda."
-      },
-      {
-        "kind": "feat",
-        "text": "Squads podem ser criados do zero, com edição de cada agente antes de instalar."
-      },
-      {
-        "kind": "feat",
-        "text": "As conversas ficam agrupadas por agente na barra lateral."
-      },
-      {
-        "kind": "feat",
-        "text": "A densidade compacta, normal ou ampla ajusta espaço, letra e controles no app. A escolha fica em Configurações, em Geral."
-      },
-      {
-        "kind": "feat",
-        "text": "Os atalhos seguem o sistema, com as teclas do Mac quando o app roda em macOS."
-      },
-      {
-        "kind": "fix",
-        "text": "Quando o login do Claude expira, o Codebrain avisa e permite entrar de novo com um clique."
-      },
-      {
-        "kind": "fix",
-        "text": "A janela de credencial protegida tem visual novo, tema claro e escuro e opção de mostrar o valor. O agente continua vendo só o nome da variável."
-      },
-      {
-        "kind": "fix",
-        "text": "A Lixeira foi refeita, e os botões de fechar têm mais contraste."
-      },
-      {
-        "kind": "fix",
-        "text": "As animações vêm ligadas por padrão e podem ser reduzidas nas Configurações."
+        "text": "redesign the interface with animated agents, progression and onboarding"
       }
     ]
   },
