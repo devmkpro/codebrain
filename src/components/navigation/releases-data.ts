@@ -14,28 +14,30 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.2.1",
+    "version": "3.2.2",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "Ctrl+T abre uma conversa nova com o agente aberto. Sem agente na tela, abre a criação de agente. O antigo seletor de provider saiu do app."
+        "text": "O aviso de atualização virou um card com o progresso do download, o botão Reiniciar quando a versão está pronta e o motivo completo em caso de erro. A barra lateral abre espaço para ele."
       },
       {
         "kind": "fix",
-        "text": "Links no chat pedem onde abrir: no navegador do Codebrain, ao lado da conversa, ou no navegador do sistema. Também dá para copiar o link."
+        "text": "O card do time cabe na barra lateral em qualquer largura e densidade."
       },
       {
         "kind": "fix",
-        "text": "Pensamentos seguidos do agente aparecem num item só, que mostra todos ao abrir."
-      },
+        "text": "A linha de ferramentas dos cards de Skills não passa mais da borda do card."
+      }
+    ]
+  },
+  {
+    "version": "3.2.1",
+    "date": "dezembro 2026",
+    "highlights": [
       {
         "kind": "fix",
-        "text": "A janela Abrir projeto rola a lista quando há muitas pastas, com a busca e os botões sempre visíveis."
-      },
-      {
-        "kind": "fix",
-        "text": "A última pasta da barra lateral não fica mais cortada embaixo do card do time."
+        "text": "open agent conversations directly and tidy chat links, thoughts and folder picker"
       }
     ]
   },

@@ -2,6 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.2.2] — 2026-12-17
+
+### Fixes
+
+- O aviso de atualização virou um card com o progresso do download, o botão Reiniciar quando a versão está pronta e o motivo completo em caso de erro. A barra lateral abre espaço para ele.
+- O card do time cabe na barra lateral em qualquer largura e densidade.
+- A linha de ferramentas dos cards de Skills não passa mais da borda do card.
+
 ## [3.2.1] — 2026-12-17
 
 ### Fixes
