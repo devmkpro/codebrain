@@ -44,6 +44,12 @@ const HEADLESS_MCP = process.argv.includes("--mcp-server") || process.argv.inclu
 // As animações vêm ligadas mesmo com o Windows sem efeitos; quem quiser desliga em Configurações, Reduzir animações.
 app.commandLine.appendSwitch("force-prefers-no-reduced-motion");
 
+// Medição de desempenho: a janela continua desenhando mesmo coberta por outras. Só em dev.
+if (!app.isPackaged && process.env.CODEBRAIN_PROFILE_MAIN) {
+  app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+  app.commandLine.appendSwitch("disable-renderer-backgrounding");
+  app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+}
 // Perfil separado para o teste de carga (scripts/dev-stress/run.ps1). Só em dev.
 if (!app.isPackaged && process.env.CODEBRAIN_DEV_USER_DATA) app.setPath("userData", path.resolve(process.env.CODEBRAIN_DEV_USER_DATA));
 

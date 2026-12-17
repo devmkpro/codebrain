@@ -9,6 +9,13 @@ import fs from "node:fs";
 
 const raw = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const events = Array.isArray(raw) ? raw : raw.traceEvents;
+// Eventos B/E viram X com duração, para somar junto com os completos.
+const stacks = new Map();
+for (const e of [...events]) {
+  const key = `${e.pid}:${e.tid}`;
+  if (e.ph === "B") { const s = stacks.get(key) ?? []; s.push(e); stacks.set(key, s); }
+  else if (e.ph === "E") { const b = stacks.get(key)?.pop(); if (b) events.push({ ...b, ph: "X", dur: e.ts - b.ts }); }
+}
 const names = new Map();
 for (const e of events) if (e.ph === "M" && e.name === "thread_name") names.set(`${e.pid}:${e.tid}`, e.args?.name);
 const isMain = e => names.get(`${e.pid}:${e.tid}`) === "CrRendererMain";

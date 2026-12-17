@@ -24,7 +24,9 @@ param(
   [int]$LinesPerSec = 60,
   [switch]$Fresh,
   # Grava um perfil de CPU do main: "atraso,duração" em segundos (ex.: "60,60").
-  [string]$ProfileMain = ""
+  [string]$ProfileMain = "",
+  # Usa o build de produção (electron-vite preview), sem o custo do React de desenvolvimento.
+  [switch]$Prod
 )
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -59,7 +61,8 @@ Write-Host "userData isolado: $userData"
 Write-Host "Pasta dos agentes: $workspace"
 Write-Host "Carga: $spec"
 Set-Location $repo
-npx electron-vite dev
+if ($Prod) { npx electron-vite preview } else { npx electron-vite dev }
+
 
 
 

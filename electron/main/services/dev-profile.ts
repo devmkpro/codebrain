@@ -78,7 +78,10 @@ async function profileRenderer(contents: Electron.WebContents | null | undefined
 async function traceTimeline(seconds: number): Promise<void> {
   try {
     await contentTracing.startRecording({
-      included_categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "disabled-by-default-devtools.timeline.invalidationTracking", "disabled-by-default-blink.debug", "blink", "v8.execute"],
+      included_categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.execute"],
+      // Buffer circular grande: com "até encher", o trace parava no primeiro segundo.
+      recording_mode: "record-continuously",
+      trace_buffer_size_in_kb: 400_000,
     });
     log.info(`[dev-profile] gravando trace da timeline por ${seconds}s`);
     await new Promise(resolve => setTimeout(resolve, seconds * 1000));
@@ -102,6 +105,14 @@ function startEvalBridge(renderer?: () => Electron.WebContents | null | undefine
   const input = path.join(dir, "eval.js");
   let busy = false;
   const timer = setInterval(() => {
+    const traceRequest = path.join(dir, "trace.request");
+    if (!busy && fs.existsSync(traceRequest)) {
+      const seconds = Math.min(60, Math.max(3, Number(fs.readFileSync(traceRequest, "utf8")) || 10));
+      fs.rmSync(traceRequest, { force: true });
+      busy = true;
+      void traceTimeline(seconds).finally(() => { busy = false; });
+      return;
+    }
     if (busy || !fs.existsSync(input)) return;
     const contents = renderer?.();
     if (!contents || contents.isDestroyed()) return;
