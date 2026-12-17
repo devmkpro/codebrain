@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.2.3] — 2026-12-17
+
+### Fixes
+
+- O menu do botão direito dos agentes, das conversas e das pastas de time não some mais assim que abre.
+
 ## [3.2.2] — 2026-12-17
 
 ### Fixes

@@ -14,20 +14,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.2.2",
+    "version": "3.2.3",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "O aviso de atualização virou um card com o progresso do download, o botão Reiniciar quando a versão está pronta e o motivo completo em caso de erro. A barra lateral abre espaço para ele."
-      },
+        "text": "O menu do botão direito dos agentes, das conversas e das pastas de time não some mais assim que abre."
+      }
+    ]
+  },
+  {
+    "version": "3.2.2",
+    "date": "dezembro 2026",
+    "highlights": [
       {
         "kind": "fix",
-        "text": "O card do time cabe na barra lateral em qualquer largura e densidade."
-      },
-      {
-        "kind": "fix",
-        "text": "A linha de ferramentas dos cards de Skills não passa mais da borda do card."
+        "text": "redesign the update card and keep sidebar cards inside narrow widths"
       }
     ]
   },
