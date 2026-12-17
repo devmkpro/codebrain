@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { ArrowLeft, ArrowRight, ChevronDown, Clock3, Folder, FolderOpen, FolderPlus, MessageCircleQuestionMark, PanelLeft, Plus, Search, Trash2, Unlink, X } from "lucide-react";
 import type { ChatAgentState } from "../../types/chat";
 import { CODEBRAIN_PANE_DRAG_TYPE } from "../../lib/pane-drag";
+import { useOffscreenMotion } from "../../lib/offscreen-motion";
 import { navigate, useRouter } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
 import { usePaletteStore } from "../../stores/palette-store";
@@ -215,6 +216,7 @@ function SidebarAgentRow({
   unread?: boolean;
 }) {
   const t = useT();
+  const offscreenRef = useOffscreenMotion<HTMLDivElement>();
   const kind: AgentStatusKind = agentStatus(pane, state);
   const activity = rowActivity(pane, state);
   const stateLabel = agentStatusLabel(kind);
@@ -226,6 +228,7 @@ function SidebarAgentRow({
 
   return (
     <div
+      ref={offscreenRef}
       className={`sidebar-agent-item${dragging ? " sidebar-agent-item-dragging" : ""}`}
       data-chat-id={pane.id}
       data-unread={unread || undefined}

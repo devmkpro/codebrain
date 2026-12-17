@@ -55,30 +55,29 @@
   animation: none;
 }
 
+/* Só `transform`, que roda na GPU. Com `translate` e `scale` separados, cada
+   bolinha refazia o estilo da página a cada frame (medido: 48 → 95 FPS). */
 @keyframes agent-row-ball-hop {
   0%,
   62%,
   100% {
-    translate: 0 0;
-    scale: 1 1;
+    transform: translate(0, 0) scale(1, 1);
   }
 
   8% {
-    scale: 1.1 0.9;
+    transform: translate(0, -0.54px) scale(1.1, 0.9);
   }
 
   26% {
-    translate: 0 -1.75px;
-    scale: 0.94 1.06;
+    transform: translate(0, -1.75px) scale(0.94, 1.06);
   }
 
   44% {
-    translate: 0 0;
-    scale: 1.08 0.92;
+    transform: translate(0, 0) scale(1.08, 0.92);
   }
 
   54% {
-    scale: 0.98 1.02;
+    transform: translate(0, 0) scale(0.98, 1.02);
   }
 }
 
@@ -505,4 +504,27 @@
 
 :root[data-density] .direct-message .ui-bubble-content {
   line-height: var(--cb-message-leading);
+}
+
+/* ── Desempenho da lista de agentes ──────────────────────────────────────
+   Linhas fora da tela (data-offscreen, posto por useOffscreenMotion) param as
+   animações: com dezenas de agentes, elas recalculavam estilo e layout a cada
+   frame sem ninguém ver. As linhas visíveis continuam animadas. O
+   content-visibility também pula estilo e pintura dessas linhas. */
+.sidebar-agent-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.sidebar-agent-item[data-offscreen],
+.sidebar-agent-item[data-offscreen] *,
+.sidebar-agent-item[data-offscreen] *::before,
+.sidebar-agent-item[data-offscreen] *::after {
+  animation: none !important;
+}
+
+/* Cada avatar é uma ilha de layout: o que muda dentro dele não recalcula a
+   linha. Sem paint, porque os anéis e as chamas saem da caixa do avatar. */
+.agent-row-avatar .agent-avatar {
+  contain: layout style;
 }
