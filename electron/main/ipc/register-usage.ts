@@ -1,5 +1,5 @@
 /** Contrato C7: página Uso. Lê o token-tracker (~/.codebrain/token-tracker.db). */
-import { ipcMain } from "electron";
+import { app, ipcMain } from "electron";
 import type { AppContext } from "../context";
 import { getTokenTracker } from "../services/token-tracker";
 import { buildProviderRows, type ProviderCatalog } from "../services/usage-providers";
@@ -75,7 +75,7 @@ export function registerUsageHandlers(ctx: AppContext): void {
         const result = (ctx as any).memoryStore?.actorGet?.({ paneId });
         return result?.actor ?? null;
       });
-      return { ok: true, data: buildHeatReport(rows, resolver, now) };
+      return { ok: true, data: stressHeat(ctx, buildHeatReport(rows, resolver, now)) };
     } catch (error) {
       return { ok: false, error: String(error) };
     }
@@ -100,4 +100,12 @@ export function registerUsageHandlers(ctx: AppContext): void {
       return { ok: false, error: String(error) };
     }
   });
+}
+
+/** Teste de carga (só dev, CODEBRAIN_STRESS_HEAT=1): todo pane com fogo, em rodízio 2/3/4. */
+function stressHeat<T extends { panes: Record<string, number> }>(ctx: AppContext, report: T): T {
+  if (app.isPackaged || process.env.CODEBRAIN_STRESS_HEAT !== "1") return report;
+  const panes = { ...report.panes };
+  [...ctx.paneConfigs.keys()].forEach((paneId, index) => { panes[paneId] = 2 + (index % 3); });
+  return { ...report, panes };
 }

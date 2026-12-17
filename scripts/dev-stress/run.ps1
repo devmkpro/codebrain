@@ -26,7 +26,9 @@ param(
   # Grava um perfil de CPU do main: "atraso,duração" em segundos (ex.: "60,60").
   [string]$ProfileMain = "",
   # Usa o build de produção (electron-vite preview), sem o custo do React de desenvolvimento.
-  [switch]$Prod
+  [switch]$Prod,
+  # Todo pane com fogo (calor 2/3/4), o pior caso das animações.
+  [switch]$Hot
 )
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -55,6 +57,7 @@ $env:CODEBRAIN_STRESS = $spec
 $env:CODEBRAIN_STRESS_CWD = $workspace
 $env:STRESS_CHUNK_MS = "$ChunkMs"
 $env:STRESS_LINES_PER_SEC = "$LinesPerSec"
+if ($Hot) { $env:CODEBRAIN_STRESS_HEAT = "1" }
 if ($ProfileMain) { $env:CODEBRAIN_PROFILE_MAIN = $ProfileMain; $env:CODEBRAIN_DEV_EVAL = "1" }
 
 Write-Host "userData isolado: $userData"
@@ -62,6 +65,7 @@ Write-Host "Pasta dos agentes: $workspace"
 Write-Host "Carga: $spec"
 Set-Location $repo
 if ($Prod) { npx electron-vite preview } else { npx electron-vite dev }
+
 
 
 

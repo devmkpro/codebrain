@@ -75,10 +75,11 @@ async function profileRenderer(contents: Electron.WebContents | null | undefined
 }
 
 /** Trace do Chromium com as categorias da timeline do DevTools. */
-async function traceTimeline(seconds: number): Promise<void> {
+async function traceTimeline(seconds: number, invalidations = false): Promise<void> {
   try {
     await contentTracing.startRecording({
-      included_categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.execute"],
+      // blink.animations traz o motivo de cada animação que não foi para a GPU (compositeFailed).
+      included_categories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.execute", "blink.animations", ...(invalidations ? ["disabled-by-default-devtools.timeline.invalidationTracking"] : [])],
       // Buffer circular grande: com "até encher", o trace parava no primeiro segundo.
       recording_mode: "record-continuously",
       trace_buffer_size_in_kb: 400_000,
@@ -105,12 +106,20 @@ function startEvalBridge(renderer?: () => Electron.WebContents | null | undefine
   const input = path.join(dir, "eval.js");
   let busy = false;
   const timer = setInterval(() => {
-    const traceRequest = path.join(dir, "trace.request");
+    const profileRequest = path.join(dir, "profile.request");
+    if (!busy && fs.existsSync(profileRequest)) {
+      const seconds = Math.min(60, Math.max(3, Number(fs.readFileSync(profileRequest, "utf8")) || 10));
+      fs.rmSync(profileRequest, { force: true });
+      busy = true;
+      void profileRenderer(renderer?.(), seconds).finally(() => { busy = false; });
+      return;
+    }    const traceRequest = path.join(dir, "trace.request");
     if (!busy && fs.existsSync(traceRequest)) {
-      const seconds = Math.min(60, Math.max(3, Number(fs.readFileSync(traceRequest, "utf8")) || 10));
+      const [secondsText, mode] = fs.readFileSync(traceRequest, "utf8").trim().split(/\s+/);
+      const seconds = Math.min(60, Math.max(2, Number(secondsText) || 10));
       fs.rmSync(traceRequest, { force: true });
       busy = true;
-      void traceTimeline(seconds).finally(() => { busy = false; });
+      void traceTimeline(seconds, mode === "inv").finally(() => { busy = false; });
       return;
     }
     if (busy || !fs.existsSync(input)) return;
