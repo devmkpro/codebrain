@@ -91,18 +91,27 @@ function tickActivity() {
 
 async function pollRoles() {
   const api = (window as any).codeBrainApp;
-  const { panes, updatePane } = panesState();
+  const { panes } = panesState();
+  // Uma atualização do store para todos os panes. Antes, cada resposta fazia um
+  // updatePane, e `null !== undefined` contava como mudança: a cada 10 s a
+  // interface era redesenhada uma vez por pane, em sequência.
+  const changes = new Map<string, { role: string; registryMissionId: string | undefined }>();
   await Promise.all(panes.map(async (pane: any) => {
     if (pane.kind === "browser" || pane.kind === "office" || pane.agent === "shell") return;
     try {
       const result = await api?.pty?.getRole?.(pane.id);
       if (!result?.ok || !result.role) return;
-      if (result.role !== pane.role || result.missionId !== pane.registryMissionId) {
-        updatePane(pane.id, { role: result.role, registryMissionId: result.missionId ?? undefined });
+      const missionId = result.missionId ?? undefined;
+      if (result.role !== pane.role || missionId !== (pane.registryMissionId ?? undefined)) {
+        changes.set(pane.id, { role: result.role, registryMissionId: missionId });
       }
     } catch {
       // Papel é decorativo; falhar aqui não pode afetar o pane.
     }
+  }));
+  if (!changes.size) return;
+  usePanesStore.setState((state: any) => ({
+    panes: state.panes.map((pane: any) => changes.has(pane.id) ? { ...pane, ...changes.get(pane.id) } : pane),
   }));
 }
 

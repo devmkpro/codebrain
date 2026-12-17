@@ -299,9 +299,9 @@ function ensureStates(): void {
 
 /* Estados chegam a cada pedaço de resposta de cada agente. Com dezenas de
    agentes falando, um setState por evento redesenhava a sidebar inteira
-   dezenas de vezes por segundo. Junta tudo que chegar em 80 ms num único
+   dezenas de vezes por segundo. Junta tudo que chegar em 150 ms num único
    setState; o último estado de cada pane vence. */
-const STATE_FLUSH_MS = 80;
+const STATE_FLUSH_MS = 150;
 const pendingStates = new Map<string, ChatAgentState>();
 let stateFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
