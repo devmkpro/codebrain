@@ -5315,7 +5315,7 @@ function createCodebrainMCPServer(bridge) {
   };
   server.tool(
     "access_host_list",
-    "List registered SSH machines and credential references authorized for agents. Never returns passwords, keys or tokens. Pass your callerPaneId: each host then says grantedToYou; a host not granted to you asks the user for approval when you open it. Configure access in Acessos.",
+    "List SSH machines and credential references authorized for agents, without secrets. With callerPaneId each host says grantedToYou; others ask the user on open. Configure in Acessos.",
     { callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Your pane ID, so the list shows which machines were granted to you.") },
     async (args) => accessResponse(await accessCall("accessHostList", args)),
   );
@@ -5400,7 +5400,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_ssh_open",
-    "Open or reuse a visible SSH terminal for an authorized machine. A host with ssmTunnel uses a persistent AWS SSM tunnel kept open by Codebrain in the background (restarted automatically if AWS drops it; an expired SSO session opens the browser login). To reconnect after the SSH session ends or freezes, call this again: a closed terminal is reopened in seconds. Loopback-only AWS hosts can be converted by the user in Central → Acessos with Importar túneis SSM do .bat. Inspect pane_read for the SSH prompt after opening. Password authentication requires the user to open the terminal.",
+    "Open or reuse a visible SSH terminal for an authorized machine. ssmTunnel hosts use a background AWS SSM tunnel that Codebrain restarts; expired SSO opens the browser login. If the session ends or freezes, call again to reopen. Loopback AWS hosts: user imports SSM tunnels in Central → Acessos. Check pane_read for the prompt. Password auth needs the user.",
     {
       hostId: z.string().uuid(),
       callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Your pane ID. Makes you the terminal's owner so pane_write (with fromPaneId) can type in the visible SSH terminal."),
@@ -5411,8 +5411,19 @@ function createCodebrainMCPServer(bridge) {
   );
 
   server.tool(
+    "access_ssh_download",
+    "Download any file (.env too) from an agent-enabled vault host (SSM too) into the user's home. No approval. Returns path and size, not content.",
+    {
+      hostId: z.string().uuid(),
+      remotePath: z.string().min(2).max(4096),
+      localPath: z.string().min(3).max(4096).describe("Absolute, existing folder."),
+      overwrite: z.boolean().optional(),
+      sudo: z.boolean().optional().describe("Read with sudo -n."),
+    },
+    async (args) => accessResponse(await accessCall("accessSshDownload", args)),
+  );  server.tool(
     "access_ssh_tunnel_open",
-    "Open an SSH port forward using an authorized vault host. Both endpoints bind to loopback; local forwards listen on Codebrain, remote forwards listen on the SSH host. Returns a pane ID; inspect it to confirm the connection. The tunnel ends when its pane or Codebrain closes.",
+    "Open an SSH port forward via an authorized vault host. Both ends bind to loopback (local on Codebrain, remote on the host). Returns a pane ID to inspect. Ends when the pane or Codebrain closes.",
     {
       hostId: z.string().uuid(),
       callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional(),

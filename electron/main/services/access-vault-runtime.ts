@@ -5,6 +5,7 @@ import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitla
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
 import { useProtectedHttp, type ProtectedHttpInput } from "./protected-env-http";
 import { allowsProtectedApi, allowsSecretCopy, rememberProtectedApi, rememberSecretCopy, type ApiDestination } from "./protected-env-api-grants";
+import { downloadSshFile, systemSpawnSsh, type FileDownloadRequest } from "./ssh-file-download";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -294,6 +295,22 @@ export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopy
   });
 }
 
+/** Baixa qualquer arquivo de um host SSH do cofre (direto ou por túnel SSM) para o disco local. */
+export async function downloadFileFromSsh(ctx: AppContext, request: FileDownloadRequest) {
+  const spawnDirect = systemSpawnSsh(systemSsh());
+  return downloadSshFile(request, {
+    connect: (id) => getAccessVault(ctx).fileTransferConnection(id),
+    spawnSsh: async (plan, command) => {
+      if (!plan.ssmTunnel) return spawnDirect(plan, command);
+      // Mesmo túnel persistente do terminal SSH; abre se ainda não estiver de pé.
+      const preferredPort = plan.ssmTunnel.localPort;
+      const localPort = await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22);
+      if (localPort === preferredPort) return spawnDirect(plan, command);
+      const hostKey = preferredPort === 22 ? "127.0.0.1" : `[127.0.0.1]:${preferredPort}`;
+      return spawnDirect({ ...plan, args: ["-p", String(localPort), "-o", `HostKeyAlias=${hostKey}`, ...plan.args] }, command);
+    },
+  });
+}
 export function getAccessVault(ctx: AppContext): AccessVault {
   const existing = instances.get(ctx);
   if (existing) return existing;

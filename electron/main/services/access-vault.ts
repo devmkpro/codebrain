@@ -500,6 +500,14 @@ export function createAccessVault(options: AccessVaultOptions) {
     return { host: current.host, plan: current.plan, revision: current.revision };
   }
 
+  /** Main-process only: plano SSH não interativo para copiar arquivos; aceita hosts com túnel SSM. */
+  async function fileTransferConnection(hostId: string) {
+    id(hostId);
+    const current = await connection(hostId, "agent");
+    if (current.interactive) fail("UNSUPPORTED", "Hosts com senha precisam de um terminal aberto pelo usuário.");
+    return { host: current.host, plan: current.plan, revision: current.revision };
+  }
+
   /** C6.1: valores de senha e chave de API, só para mascarar saída no processo principal. Nunca sai do main. */
   async function secretsForMasking(): Promise<string[]> {
     return locked(async () => {
@@ -508,7 +516,7 @@ export function createAccessVault(options: AccessVaultOptions) {
     });
   }
 
-  return { status, list, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, secretTransferConnection, secretsForMasking };
+  return { status, list, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, secretTransferConnection, fileTransferConnection, secretsForMasking };
 }
 
 export type AccessVault = ReturnType<typeof createAccessVault>;

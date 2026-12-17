@@ -20,6 +20,7 @@ function createAccessHandlers(opts = {}) {
     accessSecretCheckGithub: (input) => invoke("accessSecretCheckGithub", input),
     accessSecretHttpGet: (input, trustedPaneId) => invoke("accessSecretHttpGet", input, trustedPaneId),
     accessSshOpen: (input) => invoke("accessSshOpen", input),
+    accessSshDownload: (input) => invoke("accessSshDownload", input),
     accessSshTunnelOpen: (input) => invoke("accessSshTunnelOpen", input),
     accessAwsSsoLogin: (input) => invoke("accessAwsSsoLogin", input),
   };
