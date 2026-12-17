@@ -13,6 +13,7 @@ import type { FolderAccessPolicy } from "../spawn/folder-access";
 import type { ExternalMcpServers } from "../external-mcp";
 import { importedTransportServers } from "../local-import-mcp";
 import { authenticatedServers } from "../mcp-oauth";
+import { sharedCodexServers } from "../shared-mcp-codex";
 import type { SpawnConfig } from "../../pty-manager";
 import { childStreams } from "./transports/shared/json-rpc";
 import { shutdownChild, type ProcessSpawner } from "./transports/shared/process";
@@ -112,7 +113,17 @@ async function mcpServers(input: StructuredSpawnInput): Promise<TransportMcpServ
   const servers: TransportMcpServer[] = [];
   if (input.mcpUrl) servers.push({ name: "codebrain", url: input.mcpUrl });
   for (const [name, server] of Object.entries(input.externalMcp ?? {})) servers.push({ name, command: server.command, args: server.args, ...(server.env ? { env: server.env } : {}) });
-  return servers.concat(await importedServers(input));
+  const all = servers.concat(await importedServers(input));
+  // Codex: os MCPs stdio do config.toml rodam uma vez só, no hub, em vez de um por agente.
+  if (transportKindFor(input.agent) === "codex-app-server") {
+    const taken = new Set(all.map(server => server.name.toLowerCase()));
+    const shared = await sharedCodexServers({ ...process.env, ...input.env }).catch(error => {
+      log.warn("[shared-mcp] sem compartilhamento:", error);
+      return [];
+    });
+    all.push(...shared.filter(server => !taken.has(server.name.toLowerCase()) && !taken.has((server.replaces ?? "").toLowerCase())));
+  }
+  return all;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

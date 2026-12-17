@@ -21,6 +21,8 @@ export interface TransportMcpServer {
   env?: Record<string, string>;
   url?: string;
   headers?: Record<string, string>;
+  /** Entrada do config nativo do CLI que este servidor substitui na sessão (ex.: MCP compartilhado). */
+  replaces?: string;
 }
 
 export interface TransportStartOptions {

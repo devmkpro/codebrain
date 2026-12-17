@@ -183,6 +183,8 @@ export class CodexAppServerTransport implements ChatTransport {
     }
     for (const server of servers) {
       const key = `mcp_servers.${server.name}`;
+      // Servidor que substitui uma entrada do config.toml: a original fica desligada só nesta sessão.
+      if (server.replaces) config[`mcp_servers.${server.replaces}.enabled`] = false;
       if (server.url) {
         config[key] = { url: server.url, ...(server.headers && Object.keys(server.headers).length ? { http_headers: server.headers } : {}), ...(server.name === "codebrain" ? { default_tools_approval_mode: "approve" } : {}) };
       } else if (server.command) {
