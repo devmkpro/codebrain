@@ -2,6 +2,18 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.0] — 2026-12-17
+
+### Features
+
+- Agentes Codex compartilham um único processo por MCP stdio sem estado (ex.: http-toolkit, aws-mcp), em vez de uma cópia por agente. Desligue em `~/.codebrain/mcp-sharing.json`.
+- Modo dev ganha um contador de FPS e travamentos (Ctrl+Alt+P) e um teste de carga com agentes e terminais (`scripts/dev-stress/run.ps1`), com perfis de CPU e relatórios.
+
+### Fixes
+
+- A busca de arquivos do MCP não bloqueia mais o processo principal, que congelava a interface por segundos com vários agentes.
+- A interface não redesenha tudo a cada evento dos agentes: com 6 agentes e 4 terminais, o FPS médio no teste foi de 18 para 37 e os bloqueios do processo principal sumiram.
+- O MCP da Cloudflare volta a aparecer nas sessões: o proxy OAuth aceita tokens com dois-pontos.
 ## [3.2.5] — 2026-12-17
 
 ### Features

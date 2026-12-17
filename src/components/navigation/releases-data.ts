@@ -14,24 +14,38 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.2.5",
+    "version": "3.3.0",
     "date": "17/12/2026",
     "highlights": [
       {
         "kind": "feat",
-        "text": "A cópia de variáveis protegidas para servidores aceita permissões permanentes e pode gravar com sudo, preservando o dono e as permissões do arquivo."
+        "text": "Agentes Codex compartilham um único processo por MCP stdio sem estado (ex.: http-toolkit, aws-mcp), em vez de uma cópia por agente. Desligue em `~/.codebrain/mcp-sharing.json`."
       },
       {
         "kind": "feat",
-        "text": "Consultas a APIs com variáveis protegidas aceitam cabeçalhos personalizados."
+        "text": "Modo dev ganha um contador de FPS e travamentos (Ctrl+Alt+P) e um teste de carga com agentes e terminais (`scripts/dev-stress/run.ps1`), com perfis de CPU e relatórios."
       },
       {
         "kind": "fix",
-        "text": "Descrições MCP mais curtas mantêm o catálogo inicial dentro do limite de tamanho."
+        "text": "A busca de arquivos do MCP não bloqueia mais o processo principal, que congelava a interface por segundos com vários agentes."
       },
       {
         "kind": "fix",
-        "text": "O cofre explica por que uma operação foi recusada e o terminal SSH indica quando espera senha ou confirmação."
+        "text": "A interface não redesenha tudo a cada evento dos agentes: com 6 agentes e 4 terminais, o FPS médio no teste foi de 18 para 37 e os bloqueios do processo principal sumiram."
+      },
+      {
+        "kind": "fix",
+        "text": "O MCP da Cloudflare volta a aparecer nas sessões: o proxy OAuth aceita tokens com dois-pontos."
+      }
+    ]
+  },
+  {
+    "version": "3.2.5",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "compacta as descrições do catálogo de ferramentas"
       }
     ]
   },
