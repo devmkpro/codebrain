@@ -53,7 +53,7 @@ export function firstSuggestion(data: ProjectDetection): string | null {
   return data.recent.find((item) => item.exists)?.path ?? data.detected[0]?.path ?? null;
 }
 
-/** Abre o projeto na janela, como o PaneLauncher e o "Abrir projeto" antigo. */
+/** Abre o projeto na janela. */
 export async function openProjectPath(projectPath: string): Promise<void> {
   (useWorkspaceStore.getState() as { setPath?: (p: string) => void }).setPath?.(projectPath);
   (useNavStore.getState() as { openWorkspace: (p: string) => void }).openWorkspace(projectPath);

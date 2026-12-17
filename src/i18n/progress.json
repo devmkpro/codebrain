@@ -1,6 +1,6 @@
 {
   "generatedBy": "src/i18n/no-hardcoded-text.test.ts",
-  "totalFindings": 564,
+  "totalFindings": 542,
   "strictDirs": [
     "components/ui/ob",
     "i18n",
@@ -37,12 +37,6 @@
       "strict": false
     },
     {
-      "area": "components/panes",
-      "files": 9,
-      "findings": 37,
-      "strict": false
-    },
-    {
       "area": "components/operations",
       "files": 1,
       "findings": 19,
@@ -64,6 +58,12 @@
       "area": "components/terminal",
       "files": 3,
       "findings": 16,
+      "strict": false
+    },
+    {
+      "area": "components/panes",
+      "files": 8,
+      "findings": 15,
       "strict": false
     },
     {
@@ -122,7 +122,7 @@
     },
     {
       "area": "components/chat",
-      "files": 18,
+      "files": 19,
       "findings": 0,
       "strict": true
     },

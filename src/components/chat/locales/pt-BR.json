@@ -333,5 +333,13 @@
   "sidekick.files": "Arquivos alterados",
   "sidekick.team": "Time",
   "sidekick.missions": "Missões de hoje",
-  "sidekick.openAgent": "Abrir {name}. {status}."
+  "sidekick.openAgent": "Abrir {name}. {status}.",
+  "chat.steps.thoughtCount.one": "{count} vez",
+  "chat.steps.thoughtCount.other": "{count} vezes",
+  "chat.link.menu": "Onde abrir o link",
+  "chat.link.inside": "Abrir no navegador do Codebrain",
+  "chat.link.outside": "Abrir no navegador do sistema",
+  "chat.link.copy": "Copiar link",
+  "chat.link.copied": "Link copiado",
+  "chat.link.failed": "Não deu para abrir este link"
 }

@@ -21,6 +21,14 @@ export function normalizeAddress(input: string): string | null {
   return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
 }
 
+/** Abre o endereço no navegador ao lado da conversa do agente. */
+export function openInAgentBrowser(paneId: string, url: string): void {
+  lastUrl.set(paneId, url);
+  const store = useChatViewStore.getState();
+  if (store.sidePanel === "browser") window.dispatchEvent(new CustomEvent("cb:agent-browser-go", { detail: { paneId, url } }));
+  else store.setSidePanel("browser");
+}
+
 export function AgentBrowserPanel({ paneId }: { paneId: string }) {
   return <AgentBrowser key={paneId} paneId={paneId} />;
 }
@@ -71,6 +79,16 @@ function AgentBrowser({ paneId }: { paneId: string }) {
       // The webview may still be loading or may have closed.
     }
   };
+  const goRef = React.useRef(go);
+  goRef.current = go;
+  React.useEffect(() => {
+    const onGo = (event: Event) => {
+      const detail = (event as CustomEvent<{ paneId: string; url: string }>).detail;
+      if (detail?.paneId === paneId) void goRef.current(detail.url);
+    };
+    window.addEventListener("cb:agent-browser-go", onGo);
+    return () => window.removeEventListener("cb:agent-browser-go", onGo);
+  }, [paneId]);
   const call = (method: string) => {
     try {
       view.current?.[method]?.();

@@ -1,6 +1,7 @@
 import React from "react";
 import { t } from "@/i18n";
 import { CodeBlock } from "./CodeBlock";
+import { askWhereToOpen } from "./LinkMenu";
 
 /* Markdown das mensagens, renderizado como elementos React (nada de
    innerHTML: o texto vem do agente e é tratado como dado). Cobre o que os
@@ -179,8 +180,8 @@ export function renderInline(text: string, keyPrefix = "i"): React.ReactNode[] {
     else if (italic) out.push(<em key={key}>{renderInline(italic.slice(1, -1), key)}</em>);
     else if (link && linkUrl) {
       const label = link.slice(1, link.indexOf("]("));
-      out.push(<a key={key} href={linkUrl} target="_blank" rel="noreferrer noopener">{label}</a>);
-    } else if (bare) out.push(<a key={key} href={bare} target="_blank" rel="noreferrer noopener">{bare}</a>);
+      out.push(<a key={key} href={linkUrl} target="_blank" rel="noreferrer noopener" onClick={(event) => askWhereToOpen(event, linkUrl)}>{label}</a>);
+    } else if (bare) out.push(<a key={key} href={bare} target="_blank" rel="noreferrer noopener" onClick={(event) => askWhereToOpen(event, bare)}>{bare}</a>);
     else if (struck) out.push(<del key={key}>{renderInline(struck.slice(2, -2), key)}</del>);
     else out.push(whole);
     last = at + whole.length;

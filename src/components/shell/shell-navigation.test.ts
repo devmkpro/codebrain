@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { __resetRouter, back, forward, getLocation, navigate } from "../../lib/router";
 import { toLocation } from "../../lib/router-core";
 import { useNavStore } from "../../stores/nav-store";
-import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
 import { connectShellNavigation, navigateHome, navigateToPane, shellNavState } from "./shell-navigation";
 import { usePanesStore } from "../../stores/panes-store";
 
@@ -10,22 +9,19 @@ let disconnect: (() => void) | undefined;
 beforeEach(() => {
   __resetRouter();
   useNavStore.setState({ tabs: [], activeTabIndex: 0, onHome: true, history: [] });
-  usePaneLauncherStore.getState().close();
 });
 afterEach(() => { disconnect?.(); disconnect = undefined; });
 
 describe("shell navigation history", () => {
-  it("opens an existing terminal's workspace from another page and closes spawn", () => {
+  it("opens an existing terminal's workspace from another page ", () => {
     disconnect = connectShellNavigation();
     navigate("/settings");
     const panes = usePanesStore.getState() as any;
     usePanesStore.setState({ panes: [], layouts: {} });
     panes.addPane({ id: "existing", agent: "kiro", cwd: "D:/another-project" });
-    usePaneLauncherStore.getState().show();
     navigateToPane("existing");
     expect(getLocation()).toEqual(toLocation("/workspace", { query: { path: "D:/another-project" } }));
     expect(shellNavState().onHome).toBe(false);
-    expect(usePaneLauncherStore.getState().open).toBe(false);
     expect((usePanesStore.getState() as any).panes).toHaveLength(1);
     expect((usePanesStore.getState() as any).activePaneId).toBe("existing");
   });
@@ -46,27 +42,23 @@ describe("shell navigation history", () => {
     expect(shellNavState().tabs).toHaveLength(1);
   });
 
-  it("reveals settings and closes the launcher when navigating from a workspace", async () => {
+  it("reveals settings when navigating from a workspace", async () => {
     disconnect = connectShellNavigation();
     shellNavState().openWorkspace("D:/project");
     await Promise.resolve();
-    usePaneLauncherStore.getState().show();
     navigate("/settings");
     expect(shellNavState().onHome).toBe(true);
-    expect(usePaneLauncherStore.getState().open).toBe(false);
     back();
     expect(shellNavState().onHome).toBe(false);
   });
 
-  it("Home always closes the launcher and reveals the dashboard", async () => {
+  it("Home always reveals the dashboard", async () => {
     disconnect = connectShellNavigation();
     shellNavState().openWorkspace("D:/project");
     await Promise.resolve();
-    usePaneLauncherStore.getState().show();
     navigateHome();
     expect(getLocation().path).toBe("/");
     expect(shellNavState().onHome).toBe(true);
-    expect(usePaneLauncherStore.getState().open).toBe(false);
     expect(shellNavState().tabs).toHaveLength(1);
   });
 

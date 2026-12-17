@@ -1,5 +1,6 @@
 import { rememberWindowTheme } from "../window-theme";
-import { BrowserWindow, ipcMain, app } from "electron";
+import { BrowserWindow, ipcMain, app, shell } from "electron";
+import { isWebAddress } from "../external-links";
 import type { AppContext } from "../context";
 
 export function registerAppHandlers(ctx: AppContext): void {
@@ -28,6 +29,12 @@ export function registerAppHandlers(ctx: AppContext): void {
   });
   // The Chromium title-bar overlay is native, so CSS theme tokens do not
   // reach minimize/maximize/close. Keep it in sync with the renderer theme.
+  // Link do chat que a pessoa escolheu abrir fora do app. Só http(s): nada de file:, javascript: ou esquemas de outros apps.
+  ipcMain.handle("app:open-external", async (_event, url: unknown) => {
+    if (!isWebAddress(url)) return false;
+    await shell.openExternal(url);
+    return true;
+  });
   ipcMain.handle("app:set-window-theme", (event, theme: "dark" | "light") => {
     rememberWindowTheme(theme);
     const win = BrowserWindow.fromWebContents(event.sender);

@@ -1,6 +1,6 @@
 import { shortcutLabel } from "@/lib/platform";
 import { ArrowUpRight, Command, Plus, SquareTerminal, Users } from "lucide-react";
-import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
+import { useAgentsUi } from "../agents/use-agents";
 import { useModalsStore } from "../../stores/modals-store";
 import { useProvidersStore } from "../../stores/providers-store";
 import { CLAUDE_CODEX_PRESET, resolveSquadPreset } from "../../lib/squad-presets";
@@ -8,7 +8,7 @@ import { useNavStore } from "../../stores/nav-store";
 import "./workspace-empty-state.css";
 
 export function WorkspaceEmptyState() {
-  const openPaneLauncher = usePaneLauncherStore(state => state.show);
+  const openNewAgent = useAgentsUi(state => state.openNewAgent);
   const openSquadWizardWithPreset = useModalsStore(state => state.openSquadWizardWithPreset);
   const openProviders = useModalsStore(state => state.openProviders);
   const providers = useProvidersStore((state: any) => state.providers) as any[];
@@ -40,8 +40,8 @@ export function WorkspaceEmptyState() {
           <article className="workspace-start__solo">
             <div className="workspace-start__action-top"><SquareTerminal size={23} strokeWidth={1.5} aria-hidden="true" /><span>01 / foco</span></div>
             <h2>Uma tarefa.<br />Um agente.</h2>
-            <p>Converse, implemente ou investigue. Escolha o agente e o modelo para o seu próximo passo.</p>
-            <button className="workspace-start__primary" type="button" aria-label="Abrir pane de agente" onClick={() => openPaneLauncher()}><Plus size={16} aria-hidden="true" />Iniciar um agente<ArrowUpRight size={17} aria-hidden="true" /></button>
+            <p>Converse, implemente ou investigue. Dê um nome, um personagem e o modelo ao agente.</p>
+            <button className="workspace-start__primary" type="button" aria-label="Criar um agente" onClick={() => openNewAgent()}><Plus size={16} aria-hidden="true" />Criar um agente<ArrowUpRight size={17} aria-hidden="true" /></button>
           </article>
           <article className="workspace-start__team">
             <div className="workspace-start__action-top"><Users size={23} strokeWidth={1.5} aria-hidden="true" /><span>02 / colaboração</span></div>
@@ -52,7 +52,7 @@ export function WorkspaceEmptyState() {
         </div>
 
         <footer className="workspace-start__footer">
-          <span className="workspace-start__shortcut"><Command size={13} aria-hidden="true" />Abra um agente com <kbd className="cb-kbd">{shortcutLabel("Ctrl", "T")}</kbd></span>
+          <span className="workspace-start__shortcut"><Command size={13} aria-hidden="true" />Crie um agente com <kbd className="cb-kbd">{shortcutLabel("Ctrl", "T")}</kbd></span>
           <button type="button" onClick={() => openProviders("list")}>{available ? `${available} ${available === 1 ? "provedor disponível" : "provedores disponíveis"}` : "Configurar provedores"}<ArrowUpRight size={13} aria-hidden="true" /></button>
         </footer>
       </div>

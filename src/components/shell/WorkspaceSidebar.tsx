@@ -8,7 +8,6 @@ import { CODEBRAIN_PANE_DRAG_TYPE } from "../../lib/pane-drag";
 import { navigate, useRouter } from "../../lib/router";
 import { useNavStore } from "../../stores/nav-store";
 import { usePaletteStore } from "../../stores/palette-store";
-import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
 import { usePanesStore } from "../../stores/panes-store";
 import { useShellStore } from "../../stores/shell-store";
 import { useWorkspaceStore } from "../../stores/workspace-store";

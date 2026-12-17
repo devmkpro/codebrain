@@ -92,3 +92,8 @@
 @media (prefers-reduced-motion: reduce) {
   html:not(.agents-animated) :is(.cb-rank > span, .cb-team-hud-dots i, .cb-missions [data-state="claimed"] .cb-mission-icon) { animation: none; }
 }
+
+/* A lista rola até o fim sem a última pasta ficar rente ao card do time. */
+.sidebar:has(> .cb-team-hud) > .agent-list > .agent-list-content { padding-bottom: calc(14px * var(--cb-d)); }
+.sidebar:has(> .cb-team-hud) > .agent-list { scroll-padding-bottom: 14px; mask-image: linear-gradient(to bottom, #000 calc(100% - 14px), transparent); }
+.sidebar > .cb-team-hud { position: relative; z-index: 1; margin-top: calc(8px * var(--cb-d)); }

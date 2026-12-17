@@ -2,7 +2,6 @@ import React from "react";
 import { getLocation, navigate, subscribeRouter } from "../../lib/router";
 import { isSameLocation, ROOT, toLocation, type Location } from "../../lib/router-core";
 import { useNavStore } from "../../stores/nav-store";
-import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
 import { useTasksStore } from "../../stores/tasks-store";
 import { useCronStore } from "../../stores/cron-store";
 import { useMemoryStore } from "../../stores/memory-store";
@@ -26,7 +25,6 @@ export interface ShellNavState {
 export const shellNavState = (): ShellNavState => useNavStore.getState() as ShellNavState;
 
 function dismissShellOverlays(): void {
-  usePaneLauncherStore.getState().close();
   useTasksStore.setState({ visible: false });
   useCronStore.setState({ visible: false });
   useMemoryStore.setState({ visible: false });

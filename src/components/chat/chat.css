@@ -935,3 +935,8 @@
   min-height: 0;
   flex: 1 1 auto;
 }
+
+/* Vários pensamentos num item: contagem discreta e um traço entre eles. */
+.agent-steps-count { color: var(--openbot-text-muted); font-size: var(--openbot-text-xs, 12px); font-variant-numeric: tabular-nums; }
+.cb-thinking-text + .cb-thinking-text { border-top: 1px solid color-mix(in srgb, var(--openbot-text-primary) 8%, transparent); }
+.agent-steps-panel:has(> .cb-thinking-text + .cb-thinking-text) { max-height: min(420px, 50vh); overflow-y: auto; }

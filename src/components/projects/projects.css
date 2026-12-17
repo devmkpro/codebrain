@@ -24,9 +24,19 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.cb-project-picker-body { min-height: 0; }
-.cb-project-list {
+/* Muitas pastas: só a lista rola; busca, cabeçalho e rodapé ficam no lugar. */
+.cb-project-picker { overflow: hidden; }
+.cb-project-picker > :is(.cb-project-picker-header, .cb-project-picker-footer) { flex: none; }
+.cb-project-picker-body { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
+.cb-project-picker-body > .search-picker-search { flex: none; }
+.cb-project-picker .search-picker-list.cb-project-list {
   min-height: 160px;
+  height: auto;
+  max-height: none;
+  flex: 1 1 auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--openbot-text-primary) 22%, transparent) transparent;
+  overscroll-behavior: contain;
   overflow-y: auto;
   overflow-x: hidden;
 }

@@ -2,11 +2,19 @@ import type { ChatMessage } from "../../types/chat";
 
 export type TimelineRow =
   | { kind: "message"; id: string; message: ChatMessage }
-  | { kind: "peers"; id: string; messages: ChatMessage[] };
+  | { kind: "peers"; id: string; messages: ChatMessage[] }
+  /** Pensamentos seguidos do agente viram um item só, que abre todos. */
+  | { kind: "thoughts"; id: string; messages: ChatMessage[] };
 
 export function timelineRows(messages: readonly ChatMessage[]): TimelineRow[] {
   const rows: TimelineRow[] = [];
   for (const message of messages) {
+    if (message.thinking) {
+      const last = rows[rows.length - 1];
+      if (last?.kind === "thoughts") last.messages.push(message);
+      else rows.push({ kind: "thoughts", id: `thoughts:${message.id}`, messages: [message] });
+      continue;
+    }
     if (message.role !== "peer") {
       rows.push({ kind: "message", id: message.id, message });
       continue;

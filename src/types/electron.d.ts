@@ -484,6 +484,7 @@ export interface CodebrainApp {
     reloadShell: () => Promise<void>;
     setZoomFactor: (factor: number) => Promise<number>;
     setWindowTheme: (theme: "dark" | "light") => Promise<boolean>;
+    openExternal?: (url: string) => Promise<boolean>;
   };
   auth: {
     status: () => Promise<AuthStatus>;

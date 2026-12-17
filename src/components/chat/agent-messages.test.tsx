@@ -174,3 +174,11 @@ describe("troca de agente", () => {
     expect(chatDrafts.get("p1")).toBe("meio escrito");
   });
 });
+
+describe("pensamentos seguidos", () => {
+  const msg = (id: string, extra: Partial<ChatMessage> = {}) => ({ id, role: "agent", text: id, createdAt: 1, ...extra }) as ChatMessage;
+  it("viram um item só, e o texto entre eles separa os grupos", () => {
+    const rows = timelineRows([msg("a", { thinking: true }), msg("b", { thinking: true }), msg("c"), msg("d", { thinking: true })]);
+    expect(rows.map((row) => row.kind === "message" ? row.id : `${row.kind}:${row.messages.length}`)).toEqual(["thoughts:2", "c", "thoughts:1"]);
+  });
+});

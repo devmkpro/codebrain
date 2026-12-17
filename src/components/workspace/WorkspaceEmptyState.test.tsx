@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
+import { useAgentsUi } from "../agents/use-agents";
 import { useModalsStore } from "../../stores/modals-store";
 import { useProvidersStore } from "../../stores/providers-store";
 import { WorkspaceEmptyState } from "./WorkspaceEmptyState";
@@ -13,7 +13,7 @@ const configuredProviders = [
 
 describe("WorkspaceEmptyState", () => {
   beforeEach(() => {
-    usePaneLauncherStore.setState({ open: false });
+    useAgentsUi.setState({ newAgentOpen: false });
     useModalsStore.setState({
       showSquadWizard: false,
       squadWizardPreset: null,
@@ -23,15 +23,15 @@ describe("WorkspaceEmptyState", () => {
   });
   afterEach(cleanup);
 
-  it("shows only the terminal-first empty state and opens the pane launcher", () => {
+  it("shows only the terminal-first empty state and opens the agent creator", () => {
     render(<WorkspaceEmptyState />);
 
     expect(screen.getByRole("heading", { name: /O que vamos fazer neste projeto/i })).toBeTruthy();
     expect(screen.queryByText("Nenhuma missão ativa")).toBeNull();
     expect(screen.queryByText("Nenhuma sessão salva")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /pane/i }));
-    expect(usePaneLauncherStore.getState().open).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: /Criar um agente/i }));
+    expect(useAgentsUi.getState().newAgentOpen).toBe(true);
   });
 
   it("opens the squad wizard pre-filled with Opus orchestrating Codex workers", () => {

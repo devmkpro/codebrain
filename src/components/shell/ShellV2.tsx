@@ -12,7 +12,6 @@ import { useChatViewStore } from "../chat/chat-view-store";
 import { AgentTrashDialog } from "../agents/AgentTrashDialog";
 import { useAgentsStore } from "../../stores/agents-store";
 import { ClarifyPrompt } from "../clarify/ClarifyPrompt";
-import { PaneLauncher } from "../panes/PaneLauncher";
 import { CommandPalette } from "../palette/CommandPalette";
 import { SessionHistoryPanel } from "../session/SessionHistoryPanel";
 import { SshTerminalPanel } from "../terminal/SshTerminalPanel";
@@ -26,6 +25,7 @@ import { HOME_PAGES, WorkspacePageRail } from "./WorkspacePageRail";
 import { openProjectFolder, sameWorkspace, WorkspaceSidebar } from "./WorkspaceSidebar";
 import "./openbot-shell.css";
 import "../../views/layout/pages-modern.css";
+import { LinkMenu } from "../chat/LinkMenu";
 
 // Telas pesadas só entram na memória quando abertas.
 const UsagePage = React.lazy(() => import("../../views/usage/UsagePage").then((page) => ({ default: page.UsagePage })));
@@ -64,9 +64,9 @@ export function ShellV2({ appVersion }: Props) {
       <ShellLayout appVersion={appVersion} />
       <CommandPalette />
       <ClarifyPrompt />
-      <PaneLauncher />
       <AgentDeleteUndoToast />
       <AgentTrashDialog />
+      <LinkMenu />
       <GlobalModalsHost />
       <SquadDialogsHost />
     </RouterProvider>
@@ -207,7 +207,7 @@ function ShellLayout({ appVersion }: Props) {
           )}
 
           <SessionHistoryPanel />
-          <PagesHost />
+      <PagesHost />
         </main>
       </WorkspaceFrame>
     </div>

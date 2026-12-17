@@ -14,8 +14,8 @@ import { navigateToPane, openAgentWorkspace } from "../shell/shell-navigation";
 import { useChatViewStore } from "../chat/chat-view-store";
 import { useSidebarAgentPreferences } from "../../stores/sidebar-agent-preferences";
 
-/* Abrir um agente salvo como pane (C2), pelo mesmo `pty.spawn` do
-   PaneLauncher, com as regras do agente: instruções, nome, skills e acesso a
+/* Abrir um agente salvo como pane (C2), pelo `pty.spawn`,
+   com as regras do agente: instruções, nome, skills e acesso a
    pastas pelo `folderAccess` do C5 (o main monta as flags de cada CLI). */
 
 export interface ProviderLike {

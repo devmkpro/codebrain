@@ -37,7 +37,7 @@ function readString(key: string): string | undefined {
   }
 }
 
-/** O projeto ativo, pela mesma regra do PaneLauncher (MASTER, pedido 12). */
+/** O projeto ativo, pela mesma regra da criação de agentes. */
 export function useActiveProject(): { workspace: string | null; openProject: () => Promise<string | null> } {
   const tabs = useNavStore((state: any) => state.tabs) as Array<{ workspacePath: string }>;
   const activeTabIndex = useNavStore((state: any) => state.activeTabIndex) as number;

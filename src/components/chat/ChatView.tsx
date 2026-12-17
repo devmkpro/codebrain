@@ -35,7 +35,6 @@ import type { ChatAgentState, ChatAwaitingReply, ChatMessage, ChatStep } from ".
 import { getLocale, useT } from "@/i18n";
 import { useNavStore } from "../../stores/nav-store";
 import { usePaletteStore } from "../../stores/palette-store";
-import { usePaneLauncherStore } from "../../stores/pane-launcher-store";
 import { useSessionHistoryStore } from "../../stores/session-history-store";
 import { useShellStore } from "../../stores/shell-store";
 import { notify } from "../../lib/notify";
@@ -378,7 +377,7 @@ function HeaderModelPicker({ pane }: { pane: ChatPane }) {
 
 // ── Timeline ─────────────────────────────────────────────────────────────────
 
-function ThinkingBlock({ text }: { text: string }) {
+function ThinkingBlock({ texts }: { texts: readonly string[] }) {
   const t = useT();
   const [open, setOpen] = React.useState(false);
   return (
@@ -387,14 +386,17 @@ function ThinkingBlock({ text }: { text: string }) {
         <button type="button" className="ui-button ui-button-variant-ghost agent-steps-header" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           <Sparkles className="agent-step-icon" aria-hidden />
           <span className="agent-steps-summary">{t("chat.steps.thought")}</span>
+          {texts.length > 1 && <span className="agent-steps-count">{t("chat.steps.thoughtCount", { count: texts.length })}</span>}
           <ChevronRight className="agent-steps-chevron" aria-hidden />
         </button>
       </div>
       {open && (
         <div className="agent-steps-panel">
-          <div className="cb-thinking-text">
-            <MarkdownText text={text} />
-          </div>
+          {texts.map((text, index) => (
+            <div key={index} className="cb-thinking-text">
+              <MarkdownText text={text} />
+            </div>
+          ))}
         </div>
       )}
     </div>
@@ -464,7 +466,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       <div className="ui-message message-entry message-entry-agent" data-slot="message" data-align="start">
         <div className="message-author-gutter" aria-hidden />
         <div className="ui-message-content" data-slot="message-content">
-          <ThinkingBlock text={message.text} />
+          <ThinkingBlock texts={[message.text]} />
         </div>
       </div>
     );
@@ -700,7 +702,7 @@ function ConversationTimeline({
   const seenAt = away ? messages.findIndex((message) => message.id === away.seen) : -1;
   const unseen = seenAt < 0 ? 0 : messages.slice(seenAt + 1).filter((message) => !message.thinking && message.text.trim() && (message.role === "agent" || message.role === "peer")).length;
   const rows = [...settled, ...pending];
-  const entries = timelineRows(rows).map((row) => ({ row, first: row.kind === "peers" ? row.messages[0] : row.message, last: row.kind === "peers" ? row.messages[row.messages.length - 1] : row.message }));
+  const entries = timelineRows(rows).map((row) => ({ row, first: row.kind === "message" ? row.message : row.messages[0], last: row.kind === "message" ? row.message : row.messages[row.messages.length - 1] }));
   const conversational = rows.some((message) => message.role !== "system");
   const cli = cliDisplayName(pane.agent);
   const queueReason = state?.login
@@ -748,6 +750,19 @@ function ConversationTimeline({
           const grouped = !day && continuesSenderRun(previous, first);
           const nextGrouped = next && continuesSenderRun(first, next) && !dayMarkerLabel(first.createdAt, next.createdAt);
           const marker = day && <div className="time-marker"><time dateTime={new Date(first.createdAt).toISOString()}>{day}</time></div>;
+          if (row.kind === "thoughts") {
+            return (
+              <div key={row.id} className="virtual-chat-row">
+                {marker}
+                <div className="ui-message message-entry message-entry-agent" data-slot="message" data-align="start">
+                  <div className="message-author-gutter" aria-hidden />
+                  <div className="ui-message-content" data-slot="message-content">
+                    <ThinkingBlock texts={row.messages.map((item) => item.text)} />
+                  </div>
+                </div>
+              </div>
+            );
+          }
           if (row.kind === "peers") {
             return (
               <div key={row.id} className="virtual-chat-row">

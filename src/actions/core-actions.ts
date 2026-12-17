@@ -12,20 +12,29 @@ import { usePanesStore } from "../stores/panes-store";
 import { useSessionHistoryStore } from "../stores/session-history-store";
 import { useTerminalSettings } from "../stores/terminal-settings-store";
 import { useWorkspaceStore } from "../stores/workspace-store";
-import { usePaneLauncherStore } from "../stores/pane-launcher-store";
+import { useAgentsStore } from "../stores/agents-store";
+import { notify } from "../lib/notify";
+import { t } from "../i18n";
 
 const coreActions: Action[] = [
   /* ── Agentes ───────────────────────────────────────────────────────── */
   {
     id: "pane.new",
-    title: "Nova conversa rápida",
-    subtitle: "Escolhe o modelo e começa, sem salvar o agente",
+    title: "Nova conversa",
+    subtitle: "Com o agente aberto, ou cria um agente novo",
     group: "agentes",
-    keywords: ["terminal", "spawn", "agente", "aba", "new pane", "pane_spawn"],
+    keywords: ["terminal", "spawn", "agente", "aba", "new pane", "pane_spawn", "tópico", "conversa"],
     shortcut: ["Ctrl", "T"],
-    icon: "Terminal",
+    icon: "Plus",
     priority: 100,
-    run: () => usePaneLauncherStore.getState().show(),
+    run: async () => {
+      const { activePaneId } = usePanesStore.getState();
+      const agent = activePaneId ? useAgentsStore.getState().agents.find((item) => item.paneIds?.includes(activePaneId)) : undefined;
+      if (!agent) return useAgentsUi.getState().openNewAgent();
+      const { openAgent } = await import("../components/agents/agent-launch");
+      const result = await openAgent(agent, { newTopic: true }).catch(() => ({ ok: false as const, error: undefined }));
+      if (!result.ok) notify(t("chat.header.openTopicFailed"), "error" in result ? result.error : undefined, "error");
+    },
   },
   {
     id: "pane.close",

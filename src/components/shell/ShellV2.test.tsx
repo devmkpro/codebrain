@@ -19,7 +19,6 @@ vi.mock("../terminal/TerminalPane", () => ({
 vi.mock("../../views/usage/UsagePage", () => ({ UsagePage: stub("dashboard") }));
 vi.mock("../../views/home/SettingsPage", () => ({ SettingsPage: stub("settings") }));
 vi.mock("../clarify/ClarifyPrompt", () => ({ ClarifyPrompt: stub("clarify") }));
-vi.mock("../panes/PaneLauncher", () => ({ PaneLauncher: stub("launcher") }));
 vi.mock("../palette/CommandPalette", () => ({ CommandPalette: stub("palette") }));
 vi.mock("../session/SessionHistoryPanel", () => ({ SessionHistoryPanel: stub("sessions") }));
 // Tarefas, Rotinas, Memória, Skills, Findings e Spec moram em src/pages (FAZ TUDO 2).
@@ -116,7 +115,7 @@ describe("ShellV2", () => {
     expect(container.querySelector(".cb-first-run .first-agent-setup-panel")).toBeTruthy();
     expect(screen.getByTestId("squad-gallery")).toBeTruthy();
     expect(screen.queryByText(/timeline ·/)).toBeNull();
-    for (const id of ["pages-host", "sessions", "palette", "clarify", "launcher", "modals"]) {
+    for (const id of ["pages-host", "sessions", "palette", "clarify", "modals"]) {
       expect(screen.getByTestId(id)).toBeTruthy();
     }
   });
