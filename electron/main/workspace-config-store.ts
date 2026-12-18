@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isWorkspaceDirectory } from "./services/workspace-list";
 
 // ── Workspace Access Modes ───────────────────────────────────────────────────
 // Controls whether AI agents can read/write files OUTSIDE the workspace root.
@@ -79,8 +80,9 @@ export class WorkspaceConfigStore {
   }
 
   set(workspacePath: string, cfg: WorkspaceConfig): void {
+    if (!isWorkspaceDirectory(workspacePath)) return;
     const dir = path.join(workspacePath, ".codebrain");
-    fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir);
     const merged = { ...this.get(workspacePath), ...cfg };
     // Normalize accessMode on write
     if (merged.accessMode) merged.accessMode = normalizeAccessMode(merged.accessMode);

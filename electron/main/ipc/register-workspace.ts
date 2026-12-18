@@ -4,7 +4,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import type { AppContext } from "../context";
 import { readRecentWorkspaces, touchWorkspace, writeContextFiles } from "../services/workspace";
-import { removeWorkspace } from "../services/workspace-list";
+import { isWorkspaceDirectory, removeWorkspace } from "../services/workspace-list";
 import { getRepositoryPreparationStatus, prepareRepository } from "../services/repository-preparation";
 
 /** Directories that indicate a project root */
@@ -65,6 +65,7 @@ export function registerWorkspaceHandlers(ctx: AppContext): void {
     });
     if (result.canceled || !result.filePaths[0]) return null;
     const wsPath = result.filePaths[0];
+    if (!isWorkspaceDirectory(wsPath)) return null;
     ctx.currentWorkspacePath = wsPath;
     touchWorkspace(ctx, wsPath);
     writeContextFiles(ctx, wsPath);
@@ -72,6 +73,7 @@ export function registerWorkspaceHandlers(ctx: AppContext): void {
   });
 
   ipcMain.handle("workspace:set", async (_event, dir: string) => {
+    if (!isWorkspaceDirectory(dir)) return;
     ctx.currentWorkspacePath = dir;
     touchWorkspace(ctx, dir);
     writeContextFiles(ctx, dir);
@@ -128,6 +130,7 @@ export function registerWorkspaceHandlers(ctx: AppContext): void {
   });
 
   ipcMain.handle("files:write", async (_event, wsPath: string, relPath: string, content: string) => {
+    if (!isWorkspaceDirectory(wsPath)) throw new Error("A pasta do workspace não está disponível.");
     const full = path.join(wsPath, relPath);
     fs.mkdirSync(path.dirname(full), { recursive: true });
     fs.writeFileSync(full, content, "utf-8");

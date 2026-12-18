@@ -42,6 +42,19 @@ beforeEach(() => {
 });
 
 describe("spawn orchestration offline", () => {
+  it("refuses a saved pane with a deleted project directory before configuring the harness", async () => {
+    const deleted = fs.mkdtempSync(path.join(os.tmpdir(), "codebrain-deleted-workspace-"));
+    fs.rmdirSync(deleted);
+
+    for (const config of [{ cwd: deleted }, { cwd: process.cwd(), workspacePath: deleted }]) {
+      const result = await spawnPaneInternal(ctx, { agent: "kiro", ...config });
+      expect(result).toMatchObject({ ok: false, error: expect.stringContaining("workspace") });
+    }
+
+    expect(ctx.ptyManager.spawn).not.toHaveBeenCalled();
+    expect(fs.existsSync(deleted)).toBe(false);
+  });
+
   it.each([
     { setting: undefined, expected: "full" },
     { setting: true, expected: "full" },

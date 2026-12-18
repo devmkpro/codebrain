@@ -31,6 +31,7 @@ import { protocolRetry } from "./chat/protocol-retry";
 import { API_KEY_TEMPLATE } from "./chat/cli-login";
 import { sessionScope } from "./native-session-store";
 import { maskAccessSecrets } from "./access-vault-runtime";
+import { isWorkspaceDirectory } from "./workspace-list";
 import type { NativeSession } from "../../../src/types/native-session";
 import type { ChatMessage } from "../../../src/types/chat";
 import { randomUUID } from "node:crypto";
@@ -294,7 +295,7 @@ async function spawnPaneOnce(
       // Find the workspace with the most active panes (most likely the caller's workspace)
       const wsCounts = new Map<string, number>();
       for (const [, cfg] of ctx.paneConfigs) {
-        if (cfg.cwd && cfg.cwd !== require("node:os").homedir()) {
+        if (cfg.cwd && cfg.cwd !== os.homedir() && isWorkspaceDirectory(cfg.cwd)) {
           wsCounts.set(cfg.cwd, (wsCounts.get(cfg.cwd) ?? 0) + 1);
         }
       }
@@ -302,11 +303,14 @@ async function spawnPaneOnce(
         // Pick workspace with most active panes
         cwd = [...wsCounts.entries()].sort((a, b) => b[1] - a[1])[0][0];
       } else {
-        cwd = ctx.currentWorkspacePath;
+        cwd = ctx.currentWorkspacePath || os.homedir();
       }
     }
 
     const workspacePath = config.workspacePath || parent?.workspacePath || parentActor?.workspace || parent?.cwd || cwd;
+    if (!isWorkspaceDirectory(cwd) || !isWorkspaceDirectory(workspacePath)) {
+      return { ok: false, error: "A pasta do workspace não está disponível. Selecione uma pasta existente." };
+    }
     const { uiMissionId, operationalMissionId } = resolvePaneMission(ctx, config, workspacePath);
 
     // ── Provider resolution (delegated to provider-resolver module) ────────────

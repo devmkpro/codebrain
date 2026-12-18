@@ -4,6 +4,7 @@ import * as os from "node:os";
 import type { AppContext, McpServerInfo } from "../context";
 import { buildStdioServerConfig, isStdioConfigCurrent, type StdioServerConfig } from "./mcp-runtime";
 import { mergeMcpFile, readExternalMcpServers } from "./external-mcp";
+import { isWorkspaceDirectory } from "./workspace-list";
 export { readRecentWorkspaces, saveRecentWorkspaces, touchWorkspace } from "./workspace-list";
 
 /**
@@ -50,6 +51,7 @@ function countMcpTools(projectRoot?: string): number {
  * with active agent info, MCP tools availability, and project metadata.
  */
 export function writeContextFiles(ctx: AppContext, wsPath: string): void {
+  if (!isWorkspaceDirectory(wsPath)) return;
   try {
     const now = new Date().toISOString();
     const wsName = path.basename(wsPath);
@@ -93,14 +95,14 @@ ${projectInfo}
     // Write to .claude/codebrain-context.md
     const claudeDir = path.join(wsPath, ".claude");
     try {
-      if (!fs.existsSync(claudeDir)) fs.mkdirSync(claudeDir, { recursive: true });
+      if (!fs.existsSync(claudeDir)) fs.mkdirSync(claudeDir);
       fs.writeFileSync(path.join(claudeDir, "codebrain-context.md"), content, "utf-8");
     } catch {}
 
     // Write to .gemini/codebrain-context.md
     const geminiDir = path.join(wsPath, ".gemini");
     try {
-      if (!fs.existsSync(geminiDir)) fs.mkdirSync(geminiDir, { recursive: true });
+      if (!fs.existsSync(geminiDir)) fs.mkdirSync(geminiDir);
       fs.writeFileSync(path.join(geminiDir, "codebrain-context.md"), content, "utf-8");
     } catch {}
   } catch (err) {
@@ -125,17 +127,17 @@ export function refreshAllWorkspaces(ctx: AppContext, mcpInfo?: McpServerInfo, p
   // Collect all known workspaces: current + active panes + recent list
   const wsSet = new Set<string>();
 
-  if (ctx.currentWorkspacePath && fs.existsSync(ctx.currentWorkspacePath)) {
+  if (ctx.currentWorkspacePath && isWorkspaceDirectory(ctx.currentWorkspacePath)) {
     wsSet.add(ctx.currentWorkspacePath);
   }
   for (const [, cfg] of ctx.paneConfigs) {
-    if (cfg.cwd && fs.existsSync(cfg.cwd)) wsSet.add(cfg.cwd);
+    if (cfg.cwd && isWorkspaceDirectory(cfg.cwd)) wsSet.add(cfg.cwd);
   }
   try {
     if (fs.existsSync(ctx.WORKSPACES_FILE)) {
       const recents: string[] = JSON.parse(fs.readFileSync(ctx.WORKSPACES_FILE, "utf-8"));
       for (const ws of recents) {
-        if (ws && fs.existsSync(ws)) wsSet.add(ws);
+        if (typeof ws === "string" && isWorkspaceDirectory(ws)) wsSet.add(ws);
       }
     }
   } catch {}
