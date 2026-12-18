@@ -7,6 +7,8 @@ All notable changes to Codebrain will be documented in this file.
 ### Fixes
 
 - Restaurar uma aba antiga ou iniciar um agente com um caminho que deixou de existir não recria mais a pasta do projeto.
+- O Antigravity usa os modelos anunciados pela sessão do CLI, inclusive quando o catálogo antigo ainda estava salvo no Codebrain.
+- Ao mudar manualmente para um CLI que pede autenticação, o chat mostra o cartão de login e mantém as mensagens na fila até o login terminar.
 
 ## [3.3.5] — 2026-12-18
 

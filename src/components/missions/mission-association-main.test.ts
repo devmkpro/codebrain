@@ -91,25 +91,28 @@ describe("associação operacional de missões", () => {
 
   it("publica os dois IDs e registra o ator antes de entregar o prompt", async () => {
     const ctx = context();
+    const workspace = process.cwd();
     ctx.ptyManager.submitWhenReady.mockImplementation(async () => {
       expect(ctx.paneConfigs.get("pilot")).toMatchObject({ missionId: "mission_1", uiMissionId: "ui-a", allowedSkills: ["cb-pilot"], parentPaneId: undefined });
       expect(ctx.memoryStore.getActorRole({ paneId: "pilot" })).toMatchObject({ missionId: "mission_1", role: "orchestrator" });
-      expect(send).toHaveBeenCalledWith(ctx, "pane:added", expect.objectContaining({ missionId: "ui-a", uiMissionId: "ui-a", operationalMissionId: "mission_1", workspacePath: "D:/app" }));
+      expect(send).toHaveBeenCalledWith(ctx, "pane:added", expect.objectContaining({ missionId: "ui-a", uiMissionId: "ui-a", operationalMissionId: "mission_1", workspacePath: workspace }));
       return { ok: true, waitedMs: 0, promptSubmitted: true, deliveryState: "submitted" };
     });
-    const result = await spawnPaneInternal(ctx, { paneId: "pilot", agent: "shell", cwd: "D:/app", uiMissionId: "ui-a", role: "orchestrator", initialPrompt: "objetivo", allowedSkills: ["cb-pilot"] });
+    const result = await spawnPaneInternal(ctx, { paneId: "pilot", agent: "shell", cwd: workspace, uiMissionId: "ui-a", role: "orchestrator", initialPrompt: "objetivo", allowedSkills: ["cb-pilot"] });
     expect(result).toMatchObject({ ok: true, missionId: "mission_1", uiMissionId: "ui-a", operationalMissionId: "mission_1", promptSubmitted: true });
     expect(ctx.ptyManager.submitWhenReady).toHaveBeenCalledOnce();
   });
 
   it("spawna helper em worktree no workspace do pai com a associação herdada", async () => {
     const ctx = context();
-    resolvePaneMission(ctx, { missionId: "ui-a" }, "D:/app");
-    ctx.paneConfigs.set("pilot", { missionId: "mission_1", uiMissionId: "ui-a", workspacePath: "D:/app", cwd: "D:/app" });
-    const result = await spawnPaneInternal(ctx, { paneId: "helper", agent: "shell", cwd: "D:/worktree", parentPaneId: "pilot" });
+    const workspace = process.cwd();
+    const worktree = os.tmpdir();
+    resolvePaneMission(ctx, { missionId: "ui-a" }, workspace);
+    ctx.paneConfigs.set("pilot", { missionId: "mission_1", uiMissionId: "ui-a", workspacePath: workspace, cwd: workspace });
+    const result = await spawnPaneInternal(ctx, { paneId: "helper", agent: "shell", cwd: worktree, parentPaneId: "pilot" });
     expect(result).toMatchObject({ ok: true, missionId: "mission_1", uiMissionId: "ui-a" });
-    expect(ctx.paneConfigs.get("helper")).toMatchObject({ missionId: "mission_1", uiMissionId: "ui-a", workspacePath: "D:/app", cwd: "D:/worktree", parentPaneId: "pilot" });
-    expect(ctx.memoryStore.actorRegister).toHaveBeenCalledWith(expect.objectContaining({ paneId: "helper", workspace: "D:/app", missionId: "mission_1" }));
+    expect(ctx.paneConfigs.get("helper")).toMatchObject({ missionId: "mission_1", uiMissionId: "ui-a", workspacePath: workspace, cwd: worktree, parentPaneId: "pilot" });
+    expect(ctx.memoryStore.actorRegister).toHaveBeenCalledWith(expect.objectContaining({ paneId: "helper", workspace, missionId: "mission_1" }));
   });
 
   it("pty:list publica UI e operacional separadamente e preserva todos os metadados", async () => {

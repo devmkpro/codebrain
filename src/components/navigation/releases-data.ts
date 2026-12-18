@@ -20,6 +20,14 @@ export const RELEASES: Release[] = [
       {
         "kind": "fix",
         "text": "Restaurar uma aba antiga ou iniciar um agente com um caminho que deixou de existir não recria mais a pasta do projeto."
+      },
+      {
+        "kind": "fix",
+        "text": "O Antigravity usa os modelos anunciados pela sessão do CLI, inclusive quando o catálogo antigo ainda estava salvo no Codebrain."
+      },
+      {
+        "kind": "fix",
+        "text": "Ao mudar manualmente para um CLI que pede autenticação, o chat mostra o cartão de login e mantém as mensagens na fila até o login terminar."
       }
     ]
   },
