@@ -14,16 +14,30 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.5",
+    "date": "18/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Agentes de projetos diferentes podem trocar mensagens e devolver resultados de tarefas ao solicitante."
+      },
+      {
+        "kind": "feat",
+        "text": "Com sua aprovação, o Codebrain copia uma variável do cofre para uma chave do .env ou para um arquivo dedicado no projeto do agente. A nova ferramenta access_secret_copy_local leva o catálogo a 359 ferramentas MCP registradas."
+      }
+    ]
+  },
+  {
     "version": "3.3.4",
-    "date": "17/12/2026",
+    "date": "dezembro 2026",
     "highlights": [
       {
         "kind": "fix",
-        "text": "A barra lateral e o cartão de atualização deixam de usar seletores :has() que forçavam o navegador a recalcular estilos da página inteira. A respiração dos avatares também roda na GPU, com o mesmo desenho. Com 40 agentes em chamas respondendo ao mesmo tempo, a janela vai de cerca de 80 para 120 a 126 FPS de mediana depois de recarregada."
+        "text": "agrupar estados do chat e o pollRoles numa atualização só"
       },
       {
         "kind": "fix",
-        "text": "Com muitos agentes, o chat agrupa as atualizações de estado e de papéis, e para de redesenhar cada painel a cada 10 segundos."
+        "text": "trocar :has() por atributos e levar a respiração do avatar para a GPU"
       }
     ]
   },

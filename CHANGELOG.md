@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.5] — 2026-12-18
+
+### Features
+
+- Agentes de projetos diferentes podem trocar mensagens e devolver resultados de tarefas ao solicitante.
+- Com sua aprovação, o Codebrain copia uma variável do cofre para uma chave do .env ou para um arquivo dedicado no projeto do agente. A nova ferramenta access_secret_copy_local leva o catálogo a 359 ferramentas MCP registradas.
+
 ## [3.3.4] — 2026-12-17
 
 ### Fixes
