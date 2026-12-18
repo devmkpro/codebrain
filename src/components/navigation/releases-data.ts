@@ -14,16 +14,26 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
-    "version": "3.3.5",
+    "version": "3.3.6",
     "date": "18/12/2026",
     "highlights": [
       {
+        "kind": "fix",
+        "text": "Restaurar uma aba antiga ou iniciar um agente com um caminho que deixou de existir não recria mais a pasta do projeto."
+      }
+    ]
+  },
+  {
+    "version": "3.3.5",
+    "date": "dezembro 2026",
+    "highlights": [
+      {
         "kind": "feat",
-        "text": "Agentes de projetos diferentes podem trocar mensagens e devolver resultados de tarefas ao solicitante."
+        "text": "copiar variáveis do cofre para .env e arquivos locais com aprovação"
       },
       {
         "kind": "feat",
-        "text": "Com sua aprovação, o Codebrain copia uma variável do cofre para uma chave do .env ou para um arquivo dedicado no projeto do agente. A nova ferramenta access_secret_copy_local leva o catálogo a 359 ferramentas MCP registradas."
+        "text": "permitir mensagens e retornos de tarefas entre projetos"
       }
     ]
   },

@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.6] — 2026-12-18
+
+### Fixes
+
+- Restaurar uma aba antiga ou iniciar um agente com um caminho que deixou de existir não recria mais a pasta do projeto.
+
 ## [3.3.5] — 2026-12-18
 
 ### Features
