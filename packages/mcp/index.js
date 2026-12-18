@@ -5,11 +5,6 @@ const { z } = require("zod");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { workspaceKey } = require("./bridge/session-handlers.js");
-
-function sameProject(a, b) {
-  return workspaceKey(path.resolve(a)) === workspaceKey(path.resolve(b));
-}
 
 // ── Token-aware truncation helpers ───────────────────────────────────────────
 // These prevent massive MCP responses from flooding the LLM context window.
@@ -1035,15 +1030,11 @@ function createCodebrainMCPServer(bridge) {
         const senderWorkspace = bridge.getPaneWorkspacePath?.(args.from);
         const recipientWorkspace = bridge.getPaneWorkspacePath?.(args.to);
         const workspace = recipientWorkspace || senderWorkspace || bridge.getCurrentWorkspacePath?.() || null;
-        if (senderWorkspace && recipientWorkspace && !sameProject(senderWorkspace, recipientWorkspace)) {
-          const error = `Cannot send message: sender pane "${args.from}" is in workspace "${senderWorkspace}" but recipient pane "${args.to}" is in workspace "${recipientWorkspace}". Cross-workspace messaging is not allowed.`;
-          return { content: [{ type: "text", text: JSON.stringify({ ok: false, error }) }], isError: true };
-        }
 
         if (args.from === args.to) {
           return { content: [{ type: "text", text: JSON.stringify({ ok: false, error: "Cannot message yourself" }) }], isError: true };
         }
-        const request = args.type === "result" ? bridge.agentRequest?.({ worker: args.from, sender: args.to, workspace }) : null;
+        const request = args.type === "result" ? bridge.agentRequest?.({ worker: args.from, sender: args.to, workspace: senderWorkspace || workspace }) : null;
         if (request?.result?.content === args.content) {
           return { content: [{ type: "text", text: JSON.stringify({ ok: true, stored: true, submitted: false, duplicate: true, messageId: request.result.id }) }] };
         }
@@ -1167,13 +1158,6 @@ function createCodebrainMCPServer(bridge) {
           }
         }
 
-        // ── Workspace isolation: resolve recipient pane's workspace ──
-        let recipientWorkspace = null;
-        if (bridge.getPaneWorkspacePath) {
-          recipientWorkspace = bridge.getPaneWorkspacePath(args.paneId);
-          if (recipientWorkspace) recipientWorkspace = path.resolve(recipientWorkspace);
-        }
-
         const files = fs
           .readdirSync(inbox)
           .filter((f) => f.endsWith(".json"))
@@ -1186,14 +1170,6 @@ function createCodebrainMCPServer(bridge) {
             const msg = JSON.parse(raw);
             const wantUnreadOnly = args.unreadOnly !== false;
             if (wantUnreadOnly && msg.read) continue;
-
-            // ── Workspace isolation: skip messages from panes in different workspaces ──
-            if (recipientWorkspace && msg.from) {
-              const senderWorkspace = msg.workspace || bridge.getPaneWorkspacePath(msg.from);
-              if (senderWorkspace && !sameProject(senderWorkspace, recipientWorkspace)) {
-                continue; // Cross-workspace message — skip silently
-              }
-            }
 
             const { workspace, ...message } = msg;
             messages.push(message);

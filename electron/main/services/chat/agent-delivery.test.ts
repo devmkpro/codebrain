@@ -249,3 +249,24 @@ it("reconciles the legacy worker prefix and delayed structured answers", () => {
   expect(visible.map(message => message.text)).toEqual(["Revisar OAuth", "Concluído"]);
   expect(visible[0].role).toBe("peer");
 });
+
+it("delivers delegated task result back to a sender in another workspace", async () => {
+  const { chat, deps, rows } = service({
+    structured: () => ({ kind: "claude-sdk", restart: vi.fn(), respondApproval: vi.fn() }) as never,
+    pane: (paneId) => ({ agent: "claude", cwd: paneId === "a" ? "/peca-no-chat" : "/rotinas", name: paneId === "a" ? "Lia" : "Orquestrador" }),
+    deliver: vi.fn(async () => "now" as const),
+    maskResult: async (text) => text,
+    saveMessage: (msg) => {
+      const id = `amsg_${rows.length + 1}`;
+      rows.push({ id, from_pane: msg.fromPane, to_pane: msg.toPane, content: msg.content, type: msg.type, parent_id: msg.parentId, created_at: 1000 });
+      return { ok: true, id };
+    },
+  });
+  rows.push({ id: "amsg_task_1", from_pane: "b", to_pane: "a", content: "Explique multi-provider", type: "task", created_at: 900 });
+  await chat.deliverFromAgent("a", '[MESSAGE from Orquestrador (b) | TASK] Explique multi-provider\n\nSender now: idle\nCodebrain reply: Entregue uma única vez a b via tool_invoke({"name":"handoff_submit","arguments":{"paneId":"a","replyTo":"amsg_task_1","status":"done","summary":"<resultado completo e evidências>"}}).');
+  chat.onStructured("a", { type: "turn-started", turnId: "t1" });
+  chat.onStructured("a", { type: "message", itemId: "m1", text: "Integramos Kiro, OpenAI e Anthropic via..." });
+  chat.onStructured("a", { type: "turn-completed", turnId: "t1", status: "completed" });
+  await tick();
+  expect(deps.deliver).toHaveBeenCalledWith("b", expect.stringContaining("[MESSAGE from Lia (a) | RESULT] Integramos Kiro, OpenAI e Anthropic via..."));
+});

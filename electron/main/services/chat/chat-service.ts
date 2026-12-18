@@ -530,7 +530,7 @@ export class ChatService {
     const sender = task.from_pane;
     const workspace = (id: string) => this.deps.pane(id)?.workspacePath ?? this.deps.pane(id)?.cwd;
     const content = (await this.deps.maskResult(text)).slice(0, MAX_CHAT_TEXT);
-    if (!content || !workspace(worker) || workspace(worker) !== workspace(sender)) return;
+    if (!content || !workspace(worker) || !workspace(sender)) return;
     const rows = this.mailbox(worker);
     const index = rows.findIndex(row => row.id === task.id);
     if (index < 0 || rows.slice(index + 1).some(row =>

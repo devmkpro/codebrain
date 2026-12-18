@@ -75,6 +75,18 @@ describe("mensagens entre agentes", () => {
     expect(rows[1]).toMatchObject({ type: "result", to_pane: fromPaneId, parent_id: "m1" });
   });
 
+  it("devolve entrega gravada via replyTo mesmo para remetente de outro workspace", async () => {
+    const { api, opts, rows } = delegation();
+    const paneId = "pane_qa_2";
+    const fromPaneId = "pane_other_4";
+    opts.memoryStore.saveAgentMessage({ fromPane: fromPaneId, toPane: paneId, content: "Explicar multi-provider", type: "task", workspace: "C:\\w" });
+    expect(await api.handoffSubmit({ paneId, summary: "Arquitetura explicada", status: "done", replyTo: "m1" })).toMatchObject({
+      ok: true,
+      delivery: { paneId: fromPaneId, delivered: true, stored: true },
+    });
+    expect(rows[1]).toMatchObject({ type: "result", from_pane: paneId, to_pane: fromPaneId, parent_id: "m1" });
+  });
+
   it("o resultado explícito já gravado impede uma segunda notificação no handoff", async () => {
     const { api, opts, rows } = delegation();
     const paneId = "pane_qa_2";

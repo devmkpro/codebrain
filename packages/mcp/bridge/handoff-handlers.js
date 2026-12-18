@@ -22,7 +22,8 @@ function resolveHandoffDestination(ptyManager, opts, paneId, request) {
   };
   if (request) {
     if (workspaceKey(identity.workspace) !== workspaceKey(request.workspace)) return null;
-    return isDestination(request.sender, request.senderWorkspace || identity.workspace) ? request.sender : null;
+    const senderWorkspace = request.senderWorkspace || paneIdentity(opts, request.sender)?.workspace || identity.workspace;
+    return isDestination(request.sender, senderWorkspace) ? request.sender : null;
   }
   const sameWorkspace = id => isDestination(id, identity.workspace);
   if (identity.parentPaneId && sameWorkspace(identity.parentPaneId)) return identity.parentPaneId;
