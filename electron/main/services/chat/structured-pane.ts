@@ -60,6 +60,8 @@ export type RuntimeHandover = ({
   create?: never;
   prepare: () => Promise<TransportFactory>;
 }) & {
+  /** Uma troca manual pode continuar no cartão de login do novo transporte. */
+  allowLogin?: boolean;
   /** Confirma metadados só após o transporte novo abrir. */
   commit: () => void;
   finished: (result: { ok: true } | { ok: false; error: string }) => void;
@@ -321,8 +323,10 @@ export class StructuredPane implements StructuredHandle {
       unsubscribe = candidate.onEvent(event => { if (active) this.onEvent(event); else buffered.push(event); });
       await startCandidate(candidate);
       if (this.closed) throw new Error("A conversa foi encerrada durante a troca.");
-      if (buffered.some(event => event.type === "login-required")) throw new Error("Conecte a conta do CLI escolhido em Configurações › Providers e tente de novo.");
       if (buffered.some(event => event.type === "exit")) throw new Error("O novo provedor encerrou antes de abrir a conversa.");
+      if (buffered.some(event => event.type === "login-required") && (!handover.allowLogin || !candidate.loginAction)) {
+        throw new Error("Conecte a conta do CLI escolhido em Configurações › Providers e tente de novo.");
+      }
       handover.commit();
       const previous = this.transport;
       this.unsubscribe();

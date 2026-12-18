@@ -358,6 +358,7 @@ export function registerChatHandlers(ctx: AppContext): void {
       return new Promise<ChatRuntimeChangeResult>((resolve) => {
         let identity: Awaited<ReturnType<typeof import("../services/pane-spawn").prepareRuntimeChange>>["identity"];
         const outcome = pane.queueRuntimeHandover({
+          allowLogin: !recovery,
           prepare: async () => {
             const { prepareRuntimeChange } = await import("../services/pane-spawn");
             const history = chat.history(paneId, 60).messages;

@@ -122,6 +122,35 @@ describe("StructuredPane", () => {
     expect(old.disposed).toBe(false);
     expect(old.sent).toEqual(["primeira", "segunda"]);
   });
+
+  it.each([true, false])("routes a signed-out candidate to the login card only for a manual switch (%s)", async (manual) => {
+    const { pane, io, transport } = setup();
+    await pane.start();
+    const old = transport();
+    const candidate = Object.assign(new FakeTransport(), { loginAction: vi.fn(async () => ({ ok: true })) });
+    const login = { type: "login-required", reason: "not-logged-in" } as const;
+    candidate.start = async () => {
+      candidate.emit(login);
+      return { sessionId: "candidate" };
+    };
+    const commit = vi.fn();
+    const finished = vi.fn();
+    pane.queueRuntimeHandover({ create: () => candidate, commit, finished, allowLogin: manual });
+    pane.submit("mensagem preservada");
+    await tick();
+    if (manual) {
+      expect(commit).toHaveBeenCalledOnce();
+      expect(io.event).toHaveBeenCalledWith(login);
+      expect(candidate.sent).toEqual([]);
+      candidate.emit({ type: "login-completed" });
+      expect(candidate.sent).toEqual(["mensagem preservada"]);
+    } else {
+      expect(commit).not.toHaveBeenCalled();
+      expect(io.event).not.toHaveBeenCalledWith(login);
+      expect(candidate.disposed).toBe(true);
+      expect(old.sent).toEqual(["mensagem preservada"]);
+    }
+  });
   it("is idle after opening and sends one turn at a time, in order", async () => {
     const { pane, io, transport } = setup();
     await pane.start();
