@@ -13,13 +13,14 @@ import { PROVIDER_REGISTRY } from "../constants";
 import { sortModelIds, type ModelReleaseInfo } from "../../../../src/lib/model-catalog-order";
 
 export const ANTIGRAVITY_CANONICAL_MODELS = [
-  "gemini-4-carbon-high",
-  "gemini-4-carbon-medium",
-  "gemini-4-argon-high",
-  "gemini-4-argon-medium",
-  "gemini-3.8-flash-high",
-  "gemini-3.8-flash-medium",
-  "claude-sonnet-4-6",
+  "gemini-4-neon",
+  "gemini-4-carbon",
+  "gemini-helium",
+  "gemini-4-hydrogen",
+  "gemini-pro-orchestrator-neon",
+  "gemini-pro-orchestrator",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
 ];
 
 export const KIRO_CANONICAL_MODELS = [
@@ -108,7 +109,8 @@ export function resolveDriverModels(
     const filtered = driver.filterModels ? driver.filterModels(raw) : raw;
     return sortModelIds(filtered, saved.modelsMetadata);
   }
-  const raw = saved?.models?.length ? mergeModelCatalogs(saved.models) : canonical;
+  const auto = driver.harnessId !== "antigravity" || saved?.modelsSyncSource === "antigravity-acp";
+  const raw = auto && saved?.models?.length ? mergeModelCatalogs(saved.models) : canonical;
   const filtered = driver.filterModels ? driver.filterModels(raw) : raw;
   return sortModelIds(filtered.length ? filtered : canonical, saved?.modelsMetadata);
 }

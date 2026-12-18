@@ -329,6 +329,9 @@ export class AcpTransport implements ChatTransport {
     if (!peer || !sessionId) throw new Error("A conversa ainda não está pronta.");
     const configId = this.modelConfigId;
     try {
+      if (acpAgentId(this.agent) === "antigravity" && this.availableModels.length && !this.availableModels.includes(model)) {
+        throw new Error(`O modelo ${model} não está disponível nesta conta. Atualize os modelos do provedor e escolha um da lista.`);
+      }
       if (configId) {
         await peer.request("session/set_config_option", { sessionId, configId, value: model }, 20_000);
       } else if (this.availableModels.includes(model)) {

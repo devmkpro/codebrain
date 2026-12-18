@@ -175,6 +175,19 @@ describe("ACP: detecção por CLI", () => {
     await transport.dispose();
   });
 
+  it("does not send a retired Antigravity model to the ACP session", async () => {
+    const { transport, proc } = setup([], { agent: "antigravity", model: "gemini-4-argon-high", requireModel: true }, {
+      initialize: { protocolVersion: 1 },
+      "session/new": {
+        sessionId: "agy-test",
+        configOptions: [{ id: "model", type: "select", category: "model", currentValue: "gemini-4-neon", options: [{ value: "gemini-4-neon" }] }],
+      },
+    });
+    await expect(transport.start()).rejects.toThrow("não está disponível nesta conta");
+    expect(proc.sent.some(message => message.method === "session/set_config_option")).toBe(false);
+    await transport.dispose();
+  });
+
   it("respeita a remoção de GEMINI_HOME antes de montar o comando do Antigravity", async () => {
     vi.stubEnv("GEMINI_HOME", "C:\\blocked-fixture");
     const { transport, spawns } = setup("gemini-acp-text.jsonl", { agent: "antigravity", env: { GEMINI_HOME: "" } });

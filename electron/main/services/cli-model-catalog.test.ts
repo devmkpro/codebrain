@@ -51,7 +51,6 @@ describe("CLI model discovery", () => {
       "openai/gpt-5.9\nopenai/gpt-5.10",
     ],
     ["grok", "  models  List available models", ["models"], "grok-4.9\ngrok-4.10"],
-    ["antigravity", "  models  List available models", ["models"], "gemini-3.9-pro\ngemini-3.10-pro"],
   ])("%s executes only its advertised listing command", async (cli, help, command, output) => {
     const run = vi.fn(async (_binary, args) =>
       args.includes("--help") ? (args[0] === "models" ? "--refresh" : help) : output
@@ -82,7 +81,17 @@ describe("CLI model discovery", () => {
     expect(copilotModels).toHaveBeenCalledWith("copilot");
     expect(run).not.toHaveBeenCalled();
   });
-  it.each(["gemini", "kimi", "hermes", "muse", "commandcode", "antigravity"])(
+  it("uses the Antigravity session catalog for the installed account", async () => {
+    const run = vi.fn();
+    const antigravityModels = vi.fn(async () => ["gemini-4-neon", "gemini-helium"]);
+    const catalog = createCliModelCatalog({ run, antigravityModels, cacheFile: null });
+    const result = await catalog.refresh("antigravity", "agy");
+    expect(result).toMatchObject({ source: "antigravity-acp", stale: false });
+    expect(result.models).toEqual(expect.arrayContaining(["gemini-4-neon", "gemini-helium"]));
+    expect(antigravityModels).toHaveBeenCalledWith("agy");
+    expect(run).not.toHaveBeenCalled();
+  });
+  it.each(["gemini", "kimi", "hermes", "muse", "commandcode"])(
     "%s can discover models when its installed help explicitly advertises --list-models",
     async (cli) => {
       const run = vi.fn(async (_binary, args) =>
@@ -93,7 +102,7 @@ describe("CLI model discovery", () => {
       expect(run).toHaveBeenLastCalledWith("binary", ["--list-models"]);
     }
   );
-  it.each(["gemini", "kimi", "hermes", "muse", "commandcode", "antigravity", "openclaude"])(
+  it.each(["gemini", "kimi", "hermes", "muse", "commandcode", "openclaude"])(
     "%s without a documented listing returns an honest unavailable result",
     async (cli) => {
       const run = vi.fn(async () => "--model <name> Select a model\nlogin Sign in");

@@ -75,8 +75,8 @@ export const ANTIGRAVITY_CODEX_PRESET: SquadPreset = {
   label: "Antigravity + Codex",
   description: "Antigravity orquestra, workers Codex executam",
   orchestratorProviders: ["antigravity-cli", "antigravity"],
-  orchestratorModels: ["gemini-4-carbon-high", "gemini-4-argon-high", "claude-sonnet-4-6"],
-  orchestratorModelPattern: /(carbon|argon|sonnet)/i,
+  orchestratorModels: ["gemini-4-carbon", "gemini-4-neon", "gemini-pro-orchestrator", "gemini-4-carbon-high", "claude-sonnet-5-5"],
+  orchestratorModelPattern: /(carbon|neon|orchestrator|sonnet)/i,
   workerProviders: ["codex-oauth", "codex"],
   workerModels: ["gpt-5.6-terra", "gpt-5.6-sol", "gpt-5.6-luna"],
   workerModelPattern: /^gpt-5\.6/i,
@@ -91,8 +91,8 @@ export const CLAUDE_ANTIGRAVITY_PRESET: SquadPreset = {
   orchestratorModels: ["claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6"],
   orchestratorModelPattern: /opus/i,
   workerProviders: ["antigravity-cli", "antigravity"],
-  workerModels: ["gemini-4-carbon-medium", "gemini-3.8-flash-high", "gemini-3.8-flash-medium"],
-  workerModelPattern: /(carbon|flash)/i,
+  workerModels: ["gemini-4-carbon", "gemini-4-hydrogen", "gemini-helium", "gemini-4-carbon-medium", "gemini-3.8-flash-high", "gemini-3.8-flash-medium"],
+  workerModelPattern: /(carbon|hydrogen|helium|flash)/i,
   workers: [{ role: "backend" }, { role: "frontend" }, { role: "tester" }],
 };
 

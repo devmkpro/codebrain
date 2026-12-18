@@ -38,6 +38,23 @@ afterEach(() => {
 });
 
 describe("provider model discovery", () => {
+  it("replaces the old Antigravity automatic catalog while preserving manual and ACP lists", () => {
+    const models = ["gemini-4-argon-high"];
+    const saved = { id: "antigravity-cli", models, modelsSyncSource: "antigravity-cli", modelsMode: "auto" };
+    const ctx = {
+      providerStore: { listFull: () => [saved] },
+      cliDetector: { getAll: () => ({ antigravity: { found: true } }) },
+    } as any;
+    expect(getEnhancedProviders(ctx)[0].models).toContain("gemini-4-neon");
+    expect(getEnhancedProviders(ctx)[0].models).not.toContain("gemini-4-argon-high");
+    saved.modelsMode = "manual";
+    expect(getEnhancedProviders(ctx)[0].models).toEqual(models);
+    saved.modelsMode = "auto";
+    saved.modelsSyncSource = "antigravity-acp";
+    saved.models = ["gemini-helium"];
+    expect(getEnhancedProviders(ctx)[0].models).toEqual(["gemini-helium"]);
+  });
+
   it("does not expose obsolete help aliases as the automatic Claude model catalog", () => {
     const ctx = { providerStore: { listFull: () => [{ id: "claude-oauth", models: ["fable", "opus", "sonnet"], modelsMode: "auto" }] }, cliDetector: { getAll: () => ({ claude: { found: true } }) } } as any;
     const models = getEnhancedProviders(ctx).find(provider => provider.id === "claude-oauth")!.models;
@@ -289,6 +306,7 @@ describe("provider model discovery", () => {
       id: nativeIds[entry.id] ?? `${entry.id}-cli`,
       host: entry.id,
       models: ["m-5.9", "auto", "m-5.10"],
+      ...(entry.id === "antigravity" ? { modelsSyncSource: "antigravity-acp" } : {}),
     }));
     const ctx = {
       providerStore: { listFull: () => saved },
@@ -335,7 +353,7 @@ describe("provider model discovery", () => {
       isVirtual: true,
     });
     expect(agy?.models.length).toBeGreaterThan(0);
-    expect(agy?.models).toContain("gemini-4-carbon-high");
+    expect(agy?.models).toContain("gemini-4-carbon");
   });
 
   it("endpoint source timestamps determine order instead of recommendation order", async () => {

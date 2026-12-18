@@ -81,7 +81,9 @@ export function resolveProvider(
         error: `Provider "${providerId}" belongs to ${owner}, not ${agent}. Select a provider for ${agent}.` };
     }
     const catalog = selected ?? saved.find((item: any) => item.host === agent || item.id === agent);
-    if (model && catalog?.models?.length && !catalog.models.includes(model)) {
+    // O catálogo do Antigravity varia por conta. O ACP valida a troca na própria
+    // sessão e permite abrir agentes antigos com o modelo padrão da conta.
+    if (model && agent !== "antigravity" && catalog?.models?.length && !catalog.models.includes(model)) {
       return { agent, provider: null, providerId: null, model,
         error: `Model "${model}" is not in the ${agent} catalog. Refresh its models and select again.` };
     }

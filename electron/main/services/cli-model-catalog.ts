@@ -119,13 +119,12 @@ export function parseModelCatalog(
   return { models: sortModelIds(ids, metadata), metadata };
 }
 
-async function readCopilotModels(binary: string): Promise<readonly string[]> {
+async function readAcpModels(agent: "copilot" | "antigravity", binary: string): Promise<readonly string[]> {
   const transport = createAcpTransport({
-    paneId: "copilot-model-catalog",
-    agent: "copilot",
+    paneId: `${agent}-model-catalog`,
+    agent,
     executable: binary,
     cwd: os.tmpdir(),
-    env: { COPILOT_AUTO_UPDATE: "false" },
     permissionMode: "ask",
   }, { startTimeoutMs: 12_000 });
   try {
@@ -144,6 +143,7 @@ export function createCliModelCatalog(
     codexHome?: () => string;
     claudeModels?: typeof readClaudeModelCatalog;
     copilotModels?: (binary: string) => Promise<readonly string[]>;
+    antigravityModels?: (binary: string) => Promise<readonly string[]>;
   } = {}
 ) {
   const run = options.run ?? runModelCommand;
@@ -183,10 +183,11 @@ export function createCliModelCatalog(
     cli: string,
     binary: string
   ): Promise<{ models: string[]; metadata?: ModelReleaseInfo[]; source: string; stale?: boolean }> {
-    if (cli === "copilot") {
-      const models = sortModelIds([...(await (options.copilotModels ?? readCopilotModels)(binary))]);
+    if (cli === "copilot" || cli === "antigravity") {
+      const read = cli === "copilot" ? options.copilotModels : options.antigravityModels;
+      const models = sortModelIds(await (read ? read(binary) : readAcpModels(cli, binary)));
       if (!models.length) throw new Error("a CLI não retornou IDs de modelos reconhecíveis");
-      return { models, source: "copilot-acp" };
+      return { models, source: `${cli}-acp` };
     }
     if (cli === "codex") {
       let help = "";
@@ -223,8 +224,8 @@ export function createCliModelCatalog(
       args = ["chat", "--list-models", "--format", "json"];
     else if (help.includes("--list-models")) args = ["--list-models"];
     else if (
-      ["opencode", "grok", "antigravity"].includes(cli) &&
-      /^\s*(?:opencode\s+|grok\s+|agy\s+)?models\b[^\n]*(?:list|available)/im.test(help)
+      ["opencode", "grok"].includes(cli) &&
+      /^\s*(?:opencode\s+|grok\s+)?models\b[^\n]*(?:list|available)/im.test(help)
     ) {
       args = ["models"];
       if (cli === "opencode" && (await run(binary, ["models", "--help"])).includes("--refresh"))
@@ -257,7 +258,9 @@ export function createCliModelCatalog(
           : cli === "claude" ? process.env.CLAUDE_CONFIG_DIR ?? "default" : "default",
       ]);
       if (pending.has(key)) return pending.get(key)!;
-      const previous = cache.get(key);
+      const cached = cache.get(key);
+      const previous = cli === "antigravity" && cached?.source !== "antigravity-acp" && cached?.source !== "unavailable"
+        ? undefined : cached;
       const ttl = previous?.stale ? FAILURE_BACKOFF_MS : MODEL_CATALOG_TTL_MS;
       if (!force && previous && now() - previous.attemptedAt < ttl)
         return {
