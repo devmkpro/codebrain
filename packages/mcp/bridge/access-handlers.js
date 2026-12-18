@@ -13,6 +13,7 @@ function createAccessHandlers(opts = {}) {
     accessHostSave: (input) => invoke("accessHostSave", input),
     accessSecretList: (input) => invoke("accessSecretList", input),
     accessSecretCreate: (input) => invoke("accessSecretCreate", input),
+    accessSecretCopyLocal: (input, trustedPaneId) => invoke("accessSecretCopyLocal", input, trustedPaneId),
     accessSecretCopyEnv: (input) => invoke("accessSecretCopyEnv", input),
     accessSecretCopyProtected: (input) => invoke("accessSecretCopyProtected", input),
     accessSecretCompare: (input) => invoke("accessSecretCompare", input),

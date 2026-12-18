@@ -147,6 +147,7 @@ async function startMCPServer(ptyManager, opts = {}) {
             console.log(`[MCP] Session closed: ${sid}. Active: ${Object.keys(transports).length}`);
           };
           const sessionBridge = callerPane ? Object.create(bridge, {
+            accessSecretCopyLocal: { value: input => bridge.accessSecretCopyLocal(input, callerPane) },
             accessSecretHttpGet: { value: input => bridge.accessSecretHttpGet(input, callerPane) },
           }) : bridge;
           const sessionServer = createCodebrainMCPServer(sessionBridge);

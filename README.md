@@ -41,7 +41,7 @@ Codebrain is an **Electron desktop app** where multiple AI agents work together 
 - **Multi-edit** — batch multiple edit operations on a single file in one call
 - **Provider-specific prompts** — model-optimized prompt additions per family (Claude, Gemini, GPT, MIMO)
 - **Task gate pre-stop** — checks for incomplete tasks before allowing agent to stop; nudges completion
-- **357 registered MCP tools** — pane, browser (CDP + webview), memory, patterns, swarm, hooks, trajectories, files, system, knowledge graph, scoring, pipeline, workers, consensus, skills, LSP (12), session management, goal/judge, checkpoints, history search, compose mode, plan agent, max mode, question tool
+- **359 registered MCP tools** — pane, browser (CDP + webview), memory, patterns, swarm, hooks, trajectories, files, system, knowledge graph, scoring, pipeline, workers, consensus, skills, LSP (12), session management, goal/judge, checkpoints, history search, compose mode, plan agent, max mode, question tool
 - **Skills system** — create, list, install and manage prompt templates scoped to project or globally (`~/.codebrain/skills/`); marketplace with featured skills, tag filters, and one-click install all
 - **Voice input** — push-to-talk with Groq Whisper transcription
 - **Discord Rich Presence** — shows Codebrain status in your Discord profile; Client ID configurable via Settings
@@ -534,7 +534,7 @@ verify_report        evidências e veredito por rota
 | `skill_install` | Install a skill from the GitLab registry to `~/.codebrain/skills/` |
 | `skill_uninstall` | Remove an installed skill |
 
-**357 registered MCP tools**
+**359 registered MCP tools**
 
 Use `access_secret_http_get` to read public HTTPS APIs with a protected Codebrain variable. Pass its name, the endpoint, and the authentication header type. Codebrain asks the user to approve the request and returns the HTTP status and masked response. It does not follow redirects.
 

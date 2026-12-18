@@ -1,5 +1,6 @@
 import { app, dialog, safeStorage } from "electron";
 import { copyProtectedEnv, sendProtectedEnvOverSsh, type SecretCopyRequest } from "./protected-env-copy";
+import { copyProtectedFile, type LocalSecretRequest } from "./protected-env-file";
 import { copyProtectedLocal } from "./protected-env-local";
 import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitlab";
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
@@ -267,6 +268,27 @@ export async function requestGlobalProtectedApi(ctx: AppContext, input: Protecte
       }
     },
     mask: text => maskAccessSecrets(ctx, text),
+  });
+}
+
+export async function copyGlobalSecretToFile(ctx: AppContext, input: LocalSecretRequest, paneId?: string) {
+  return copyProtectedFile(input, {
+    workspace: () => {
+      const pane = paneId ? ctx.paneConfigs.get(paneId) : undefined;
+      return pane?.workspacePath || pane?.cwd;
+    },
+    read: name => ctx.configStore.getPublic().globalEnvProtected === true
+      ? ctx.configStore.getGlobalEnvironment()[name] : undefined,
+    approve: async (file, key, exists) => {
+      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra o Codebrain para aprovar.");
+      const action = key ? "Definir a chave " + key : exists ? "SUBSTITUIR todo o arquivo pelo valor" : "Criar arquivo apenas com o valor";
+      const result = await dialog.showMessageBox(ctx.mainWindow, {
+        type: "warning", title: "Copiar segredo localmente", message: "Permitir gravar " + input.name + " em texto puro?",
+        detail: action + "\n\nArquivo local: " + file + "\n\nProcessos e agentes com acesso ao arquivo poderão ler o segredo. Mantenha o arquivo fora do Git.",
+        buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      return result.response === 1;
+    },
   });
 }
 

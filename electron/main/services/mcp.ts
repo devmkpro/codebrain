@@ -22,6 +22,7 @@ import { sendBrowserCmd, saveScreenshot, saveScreenshotElement, getNetworkLog, g
 import { refreshAllWorkspaces, writeContextFiles } from "./workspace";
 import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
+import { copyGlobalSecretToFile } from "./access-vault-runtime";
 import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh } from "./access-vault-runtime";
 import type { ProtectedHttpInput } from "./protected-env-http";
 import { loginAwsSso } from "./ssm-tunnel";
@@ -80,6 +81,8 @@ function buildMcpBridge(ctx: AppContext) {
       return { names: names.sort() };
     }),
     accessSecretCreate: (input: { name: string }) => accessVaultResult(() => createGlobalSecret(ctx, input.name)),
+    accessSecretCopyLocal: (input: Parameters<typeof copyGlobalSecretToFile>[1], trustedPaneId?: string) =>
+      accessVaultResult(() => copyGlobalSecretToFile(ctx, input, trustedPaneId)),
     accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string; sudo?: boolean }) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input)),
     accessSshDownload: (input: { hostId: string; remotePath: string; localPath: string; overwrite?: boolean; sudo?: boolean }) => accessVaultResult(() => downloadFileFromSsh(ctx, input)),
     accessSecretCopyProtected: (input: { source: string; destination: string }) => accessVaultResult(() => copyGlobalSecret(ctx, input)),

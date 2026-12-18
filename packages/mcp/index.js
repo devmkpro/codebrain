@@ -5318,37 +5318,37 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_list",
-    "List protected variable names. Use access_secret_http_get for authenticated HTTPS reads.",
+    "List protected variable names only.",
     {},
     async (args) => accessResponse(await accessCall("accessSecretList", args)),
   );
   server.tool(
     "access_secret_create",
-    "Ask the user to enter a new protected variable in Codebrain. Pass its name only. Can be cancelled; never overwrites.",
+    "Prompt in Codebrain to create a protected variable. Name only, no overwrite.",
     { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCreate", args)),
   );
   server.tool(
     "access_secret_copy_protected",
-    "With one-time approval, copy a protected variable to an unused name. Values stay hidden; pass names only.",
+    "Copy a protected variable to a new vault name with approval.",
     { source: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), destination: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCopyProtected", args)),
   );
   server.tool(
     "access_secret_compare",
-    "With one-time approval, compare two protected variables by name. Returns equality without revealing either value.",
+    "Compare two vault names with approval. Returns equality only.",
     { left: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), right: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCompare", args)),
   );
   server.tool(
     "access_secret_check_gitlab",
-    "Check GitLab via HTTPS GET /api/v4/user with one-time approval. Pass paired variable names only, e.g. GITLAB_HUBBI_TOKEN and GITLAB_HUBBI_URL. Returns accepted, rejected, forbidden or unavailable.",
+    "Check paired GitLab token and URL names via HTTPS GET /api/v4/user with approval.",
     { name: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_TOKEN$/), urlName: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_URL$/) },
     async (args) => accessResponse(await accessCall("accessSecretCheckGitlab", args)),
   );
   server.tool(
     "access_secret_http_get",
-    "GET a public HTTPS API using a protected variable name. Uses saved permission or asks for approval. Returns status and masked JSON or text. Never request the credential.",
+    "Approved public HTTPS GET by vault name. Returns status and masked body.",
     {
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       url: z.string().min(1).max(1400).describe("Exact HTTPS endpoint including any non-secret query parameters."),
@@ -5359,13 +5359,24 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_check_github",
-    "With one-time approval, check a named protected bearer token at GitHub's fixed user endpoint. Returns accepted, rejected or unavailable. Pass the variable name only.",
+    "Check a vault token name at GitHub’s user endpoint with approval.",
     { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) },
     async (args) => accessResponse(await accessCall("accessSecretCheckGithub", args)),
   );
   server.tool(
+    "access_secret_copy_local",
+    "Approved workspace copy. env sets destination (default name). raw overwrites a non-.env file. Never read back. Stop on APPROVAL_DENIED.",
+    {
+      name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
+      localPath: z.string().min(1).max(1024),
+      destination: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/).optional(),
+      format: z.enum(["env", "raw"]).optional(),
+    },
+    async (args) => accessResponse(await accessCall("accessSecretCopyLocal", args)),
+  );
+  server.tool(
     "access_secret_copy_env",
-    "Copy a named protected variable to a plaintext .env via direct noninteractive SSH. Approval or saved permission is required. Pass its name only. Keeps file owner and mode. Stop on APPROVAL_DENIED.",
+    "Approved vault copy to plaintext .env via direct noninteractive SSH. Keeps owner and mode. Stop on APPROVAL_DENIED.",
     {
       hostId: z.string().uuid(),
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
@@ -5376,11 +5387,11 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_ssh_open",
-    "Open or reuse a visible SSH terminal for an authorized machine. ssmTunnel hosts use a background AWS SSM tunnel that Codebrain restarts; expired SSO opens the browser login. If the session ends or freezes, call again to reopen. Loopback AWS hosts: user imports SSM tunnels in Central → Acessos. Check pane_read for the prompt. Password auth needs the user.",
+    "Open or reuse authorized SSH terminal. SSM tunnels restart automatically. Reopen frozen sessions. Check pane_read for prompt. User enters passwords.",
     {
       hostId: z.string().uuid(),
-      callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Your pane ID. Makes you the terminal's owner so pane_write (with fromPaneId) can type in the visible SSH terminal."),
-      newSession: z.boolean().optional().describe("Open a separate SSH terminal instead of reusing an existing one, e.g. when the current one is busy or frozen. SSM hosts share one tunnel, so several sessions are allowed."),
+      callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Owner pane ID for pane_write with fromPaneId."),
+      newSession: z.boolean().optional().describe("Open another terminal, sharing the SSM tunnel."),
       requestId: z.string().uuid().optional().describe("On auth_required, notify the user immediately. Check the same request after login with this ID. Do not start a second login."),
     },
     async (args) => accessResponse(await accessCall("accessSshOpen", args)),
@@ -5399,7 +5410,7 @@ function createCodebrainMCPServer(bridge) {
     async (args) => accessResponse(await accessCall("accessSshDownload", args)),
   );  server.tool(
     "access_ssh_tunnel_open",
-    "Open an SSH port forward via an authorized vault host. Both ends bind to loopback (local on Codebrain, remote on the host). Returns a pane ID to inspect. Ends when the pane or Codebrain closes.",
+    "Forward loopback ports via authorized SSH. Closing the returned pane ends forwarding.",
     {
       hostId: z.string().uuid(),
       callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional(),
