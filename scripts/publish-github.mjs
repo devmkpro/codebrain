@@ -52,7 +52,9 @@ for (const ext of [".exe", ".AppImage", ".deb"]) {
   names.push(matches[0]);
 }
 const lookup = await fetch(api + "/releases/tags/" + tag, { headers });
-const release = lookup.status === 404 && CI_COMMIT_TAG
+// Sem a tag lá, o GitHub criaria uma nova na ponta da master.
+if (lookup.status === 404) await checked(await fetch(api + "/git/ref/tags/" + tag, { headers }), "Read mirrored tag");
+const release = lookup.status === 404
   ? await checked(await fetch(api + "/releases", {
       method: "POST", headers: { ...headers, "Content-Type": "application/json" },
       body: JSON.stringify({ tag_name: tag, name: "Codebrain " + tag, body: "Release " + tag })
