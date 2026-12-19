@@ -1,6 +1,6 @@
 # Codebrain
 
-> Multi-agent AI IDE. Orchestrate Claude, Gemini, MIMO and more — side by side, in real time.
+> Multi-agent AI IDE. Orchestrate Claude, Codex, Gemini and more — side by side, in real time.
 
 ---
 
