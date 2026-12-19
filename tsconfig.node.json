@@ -22,6 +22,7 @@
     // the file list of project" — num import que está correto.
     "src/types/**/*.ts",
     "src/lib/model-catalog-order.ts",
+    "src/lib/file-link.ts",
     // Núcleo do i18n (C3): o main traduz com as mesmas funções e o mesmo JSON.
     "src/i18n/core.ts"
   ]

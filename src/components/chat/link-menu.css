@@ -3,3 +3,7 @@
 .cb-link-menu-host { overflow: hidden; margin: 2px 8px 4px; color: var(--openbot-text-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .ui-bubble a[href^="http"] { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
 .ui-bubble a[href^="http"]:hover { text-decoration-color: currentColor; }
+.cb-file-link { border-radius: 3px; color: var(--openbot-file-default); cursor: pointer; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 3px; }
+.cb-file-link:hover { text-decoration-color: currentColor; }
+.cb-file-link:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.message-markdown .cb-file-link > code { color: var(--openbot-file-default); }

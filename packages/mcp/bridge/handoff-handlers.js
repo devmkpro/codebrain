@@ -37,6 +37,7 @@ function resolveHandoffDestination(ptyManager, opts, paneId, request) {
 }
 
 async function deliverHandoff(ptyManager, opts, queues, paneId, message, request) {
+  if (request && !request.result && !ptyManager.hasPane(request.sender)) await Promise.resolve(opts.wakeAgent?.(request.sender)).catch(() => {});
   const destination = resolveHandoffDestination(ptyManager, opts, paneId, request);
   const workspace = paneIdentity(opts, paneId)?.workspace;
   const offlineSender = request && !ptyManager.hasPane(request.sender) && workspace &&

@@ -110,6 +110,8 @@
   "imports.limit": "Selecione até 1.000 itens por vez.",
   "imports.apply": "Importar selecionados ({count})",
   "imports.applying": "Importando…",
+  "settings.openAgents.title": "Abrir agentes ao iniciar o Codebrain",
+  "settings.openAgents.description": "Desligado, cada agente fica parado, sem ocupar memória, até você clicar nele ou outro agente mandar uma mensagem. Vale a partir da próxima abertura.",
   "settings.command.title": "Sempre permitir comandos dos agentes",
   "settings.agentSystemAccess.title": "Dar acesso ao sistema a todos os agentes",
   "settings.agentSystemAccess.description": "Ligado por padrão. Novas sessões dos agentes podem trabalhar com arquivos fora do projeto. Desligue para usar as permissões de pasta de cada agente.",

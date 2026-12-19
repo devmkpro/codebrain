@@ -104,7 +104,7 @@
     },
     {
       "area": "components/settings",
-      "files": 11,
+      "files": 12,
       "findings": 2,
       "strict": false
     },
@@ -128,7 +128,7 @@
     },
     {
       "area": "components/chat",
-      "files": 19,
+      "files": 20,
       "findings": 0,
       "strict": true
     },

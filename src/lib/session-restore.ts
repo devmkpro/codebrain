@@ -18,7 +18,7 @@ export function isProjectDir(dirPath: string): boolean {
 }
 
 /** Resume exact native conversations. A terminal preview is not context. */
-export async function deterministicRestore(snapshot: SessionSnapshot, addPane: (pane: any) => void, _permissionMode?: string): Promise<RestoreResult> {
+export async function deterministicRestore(snapshot: SessionSnapshot, addPane: (pane: any) => void, _permissionMode?: string, defer = false): Promise<RestoreResult> {
   const result: RestoreResult = { restored: 0, skipped: 0, errors: [] };
   const pty = typeof window === "undefined" ? undefined : window.codeBrainApp?.pty;
   if (!pty) { result.errors.push("PTY API not available"); return result; }
@@ -35,7 +35,7 @@ export async function deterministicRestore(snapshot: SessionSnapshot, addPane: (
     }
     try {
       const config = nativeResumeConfig(pane, snapshot.workspacePath);
-      const response = await pty.spawn(config);
+      const response = await pty.spawn(defer ? { ...config, deferCodexStart: true } : config);
       if (!response?.ok || !response.paneId) throw new Error(response?.error ?? "O harness recusou a retomada.");
       addPane({ ...config, id: response.paneId, externallySpawned: true, background: true });
       live.push({ ...config, paneId: response.paneId });

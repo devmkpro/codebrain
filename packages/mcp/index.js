@@ -465,7 +465,7 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__pane_write ─────────────────────────────────────────────
   server.tool(
     "pane_write",
-    "Write to an existing pane. Missing panes and shell collision guards return errors, never fake ok. Supply fromPaneId for logical ownership checks; it is a coordination hint, not authenticated identity. For validation commands prefer system/shell_run, not shared/dev-server stdin.",
+    "Write to an existing pane. A `stopped` agent opens first. Missing panes and shell collision guards return errors, never fake ok. Supply fromPaneId for logical ownership checks; it is a coordination hint, not authenticated identity. For validation commands prefer system/shell_run, not shared/dev-server stdin.",
     {
       paneId: z.string().describe("The target pane ID."),
       text: z.string().describe("Text to send to the pane's stdin."),
@@ -531,7 +531,8 @@ function createCodebrainMCPServer(bridge) {
       try {
         const panes = await bridge.listPanes();
         const lean = stripHeavyPaneFields(panes);
-        return { content: [{ type: "text", text: JSON.stringify(lean, null, 2) }] };
+        const stopped = bridge.stoppedAgents?.() ?? [];
+        return { content: [{ type: "text", text: JSON.stringify(Array.isArray(lean) ? [...lean, ...stopped] : lean, null, 2) }] };
       } catch (err) {
         return { content: [{ type: "text", text: `error: ${String(err)}` }], isError: true };
       }
@@ -1027,6 +1028,9 @@ function createCodebrainMCPServer(bridge) {
     },
     async (args) => {
       try {
+        // Agente parado abre antes: a mensagem é gravada com o id da conversa que a recebeu.
+        const target = args.from === args.to ? null : await bridge.openStoppedAgent?.(args.to);
+        if (target?.ok) args = { ...args, to: target.paneId };
         const senderWorkspace = bridge.getPaneWorkspacePath?.(args.from);
         const recipientWorkspace = bridge.getPaneWorkspacePath?.(args.to);
         const workspace = recipientWorkspace || senderWorkspace || bridge.getCurrentWorkspacePath?.() || null;

@@ -51,6 +51,13 @@ function createPaneHandlers(ptyManager, opts) {
   const previousHandoffs = new Map();
   const delegatedTasks = new Map();
 
+  /** Agente salvo parado: abre (só o app sabe abrir) e devolve o pane que vai receber o texto. */
+  async function openStoppedAgent(paneId) {
+    if (ptyManager.hasPane(paneId)) return { ok: true, paneId };
+    const opened = await opts.wakeAgent?.(paneId);
+    return opened?.ok && opened.paneId ? { ok: true, paneId: opened.paneId } : { ok: false, error: opened?.error || "pane not found" };
+  }
+
   function resolveIdleWaiters(paneId, result) {
     const waiters = idleWaiters.get(paneId);
     if (!waiters) return;
@@ -505,8 +512,13 @@ function createPaneHandlers(ptyManager, opts) {
       }
     },
 
+    openStoppedAgent,
+
     async writePane(paneId, text, submit = true, context = {}) {
-      if (typeof paneId !== "string" || !paneId.trim() || !ptyManager.hasPane(paneId)) return { ok: false, error: "pane not found" };
+      if (typeof paneId !== "string" || !paneId.trim()) return { ok: false, error: "pane not found" };
+      const target = await openStoppedAgent(paneId);
+      if (!target.ok) return target;
+      paneId = target.paneId;
       if (typeof text !== "string") return { ok: false, error: "text must be a string" };
       const safety = paneSafety(ptyManager, opts, paneId);
       const guarded = shellWriteGuard(safety, context.fromPaneId || context.callerPaneId || opts.getCallerPaneId?.());
@@ -716,7 +728,10 @@ function createPaneHandlers(ptyManager, opts) {
     /** O que cada agente do projeto está fazendo neste momento. */
     teamActivity({ callerPaneId, workspace } = {}) {
       const scope = workspace || paneIdentity(opts, callerPaneId)?.workspace || opts.getCurrentWorkspacePath?.() || null;
-      return teamActivity(ptyManager, opts, { workspace: scope }).map((member) => (member.paneId === callerPaneId ? { ...member, you: true } : member));
+      const stopped = (opts.stoppedAgents?.() ?? [])
+        .filter((agent) => !scope || workspaceKey(agent.cwd) === workspaceKey(scope))
+        .map(({ paneId, label, agent, status }) => ({ paneId, name: label, agent, status }));
+      return [...teamActivity(ptyManager, opts, { workspace: scope }).map((member) => (member.paneId === callerPaneId ? { ...member, you: true } : member)), ...stopped];
     },
 
     async setRole(paneId, role, missionId) {
@@ -741,7 +756,9 @@ function createPaneHandlers(ptyManager, opts) {
      */
     async messagePane(paneId, message, submit = false) {
       try {
-        if (!ptyManager.hasPane(paneId)) return { ok: false, error: "pane not found" };
+        const target = await openStoppedAgent(paneId);
+        if (!target.ok) return target;
+        paneId = target.paneId;
         const { agent } = paneSafety(ptyManager, opts, paneId);
         if (!agent || agent === "shell" || agent === "browser")
           return { ok: false, code: "not_agent_pane", error: "Mensagens de agentes não são comandos de shell. Use shell_run com aprovação ou um pane próprio com estado confirmado." };

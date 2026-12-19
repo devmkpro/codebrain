@@ -863,6 +863,7 @@ function createMCPBridge(ptyManager, opts = {}) {
     configurationCatalog: opts.configurationCatalog,
     configureAgentAccess: opts.configureAgentAccess,
     savedAgentsList: opts.savedAgentsList,
+    stoppedAgents: opts.stoppedAgents,
     savedAgentSkillsList: opts.savedAgentSkillsList,
     savedAgentCreate: opts.savedAgentCreate,
     savedAgentUpdate: opts.savedAgentUpdate,

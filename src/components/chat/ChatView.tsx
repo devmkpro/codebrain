@@ -78,6 +78,7 @@ import {
 } from "./chat-data";
 import { useChatViewStore } from "./chat-view-store";
 import { MarkdownText } from "./MarkdownText";
+import { MessagePaneContext } from "./FileLink";
 import { AgentSteps } from "./AgentSteps";
 import { AgentActivityIndicator, AgentMoment, useTurnFinished } from "./AgentActivity";
 import type { AvatarActivity } from "../ui/ob/AvatarActivity";
@@ -1727,6 +1728,7 @@ function ChatViewImpl({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; s
     >
       <ConversationHeader pane={pane} status={status} sshPanes={sshPanes} chatId={chatId} onJump={setJump} />
       {search > 0 && <ChatSearch root={scroller} revision={messages} focusRequest={search} onClose={() => setSearch(0)} />}
+      <MessagePaneContext.Provider value={pane.id}>
       <MessageToolsContext.Provider value={tools}>
       <ConversationTimeline
         key={pane.id}
@@ -1745,6 +1747,7 @@ function ChatViewImpl({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; s
         onPick={(text) => setDraft(text)}
       />
       </MessageToolsContext.Provider>
+      </MessagePaneContext.Provider>
       <ConversationComposer
         key={pane.id}
         pane={pane}

@@ -10,6 +10,7 @@ import { safeSend } from "../context";
 import { accountEnv } from "../services/accounts";
 import { ChatService } from "../services/chat/chat-service";
 import { conversationFile, imagePreview, opensSafely } from "../services/chat/chat-attachments";
+import { fileLinkAction } from "../services/chat/file-links";
 import { protocolRetry } from "../services/chat/protocol-retry";
 import { claudeTranscriptFile } from "../services/chat/transcript";
 import { ANTIGRAVITY_APP_DATA, API_KEY_TEMPLATE, antigravityGeminiHome, codexHome, geminiCredentialVersion, isAllowedLoginUrl, probeCliLogin, probeKiroCliLogin } from "../services/chat/cli-login";
@@ -326,6 +327,27 @@ export function registerChatHandlers(ctx: AppContext): void {
       return { ok: true };
     }
     const error = await shell.openPath(file);
+    return error ? { ok: false, error } : { ok: true };
+  });
+
+  ipcMain.handle("chat:openFileLink", async (_event, args: { paneId?: string; path?: string; line?: number }) => {
+    const paneId = String(args?.paneId ?? "");
+    const pane = ctx.paneConfigs.get(paneId) ?? ctx.nativeSessions?.forPane(paneId);
+    const line = Number.isInteger(args?.line) && Number(args.line) > 0 ? Number(args.line) : undefined;
+    const editor = ["vscode", "cursor"].find((scheme) => app.getApplicationNameForProtocol(`${scheme}://`)) ?? null;
+    const action = fileLinkAction({ path: String(args?.path ?? ""), line }, [pane?.cwd, pane?.workspacePath], editor);
+    if (action.kind === "missing") return { ok: false, error: "missing" };
+    if (action.kind === "editor") {
+      try {
+        await shell.openExternal(action.url);
+        return { ok: true };
+      } catch { /* Editor desinstalado: mostra na pasta. */ }
+    }
+    if (action.kind === "reveal" || action.kind === "editor") {
+      shell.showItemInFolder(action.file);
+      return { ok: true };
+    }
+    const error = await shell.openPath(action.file);
     return error ? { ok: false, error } : { ok: true };
   });
 

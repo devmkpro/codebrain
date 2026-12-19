@@ -36,7 +36,7 @@ function buildActiveAgentsContext(ctx: AppContext, workspace: string, ownPaneId:
       const paneWorkspace = pane.workspacePath ?? pane.cwd ?? "";
       return paneWorkspace && workspace && path.resolve(paneWorkspace) === path.resolve(workspace);
     });
-    return `\n\n## Agents\n${panes.length ? `At startup:\n${panes.map((pane: any) => `- ${pane.label || pane.agent || "agent"} · ${pane.paneId}`).join("\n")}\n` : ""}Find live agents via \`tool_invoke({ name: "team_activity", arguments: { callerPaneId: "${ownPaneId}" } })\`; use \`pane_send_message\` with their pane ID. For offline agents use \`tool_invoke({ name: "saved_agents_list" })\`. They need a session to receive messages.`;
+    return `\n\n## Agents\n${panes.length ? `At startup:\n${panes.map((pane: any) => `- ${pane.label || pane.agent || "agent"} · ${pane.paneId}`).join("\n")}\n` : ""}Find live agents via \`tool_invoke({ name: "team_activity", arguments: { callerPaneId: "${ownPaneId}" } })\`; use \`pane_send_message\` with their pane ID. Agents listed as \`stopped\` open when you message them.`;
   } catch {
     return "";
   }

@@ -10,6 +10,7 @@
  * a partir do PTY limpo de ANSI. A fila segura mensagens enquanto o agente
  * trabalha e entrega uma por vez quando ele fica ocioso.
  */
+import { withoutLinkTargets } from "../../../../src/lib/file-link";
 import type {
   ChatApprovalRequest,
   ChatStep,
@@ -199,7 +200,7 @@ function mailboxTime(value: number): number {
 }
 
 function previewOf(text: string): string {
-  const line = text.replace(/[#*_`>]+/g, "").replace(/\s+/g, " ").trim();
+  const line = withoutLinkTargets(text).replace(/[#*_`>]+/g, "").replace(/\s+/g, " ").trim();
   return line.length > 140 ? `${line.slice(0, 139)}…` : line;
 }
 

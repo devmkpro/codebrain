@@ -58,7 +58,7 @@ describe("prompt builder token budget", () => {
     temporaryDirs.push(cwd);
     const prompt = fs.readFileSync(buildSystemPrompt(makeContext(), { paneId: "p1", cwd }), "utf8");
     expect(prompt).toContain('tool_invoke({ name: "team_activity", arguments: { callerPaneId: "p1" } })');
-    expect(prompt).toContain("saved_agents_list");
+    expect(prompt).toContain("`stopped` open when you message them");
     expect(prompt).toContain("pane_send_message");
   });
 

@@ -110,6 +110,8 @@
   "imports.limit": "Select up to 1,000 items at a time.",
   "imports.apply": "Import selected ({count})",
   "imports.applying": "Importing…",
+  "settings.openAgents.title": "Open agents when Codebrain starts",
+  "settings.openAgents.description": "When off, each agent stays stopped and uses no memory until you click it or another agent messages it. Applies from the next launch.",
   "settings.command.title": "Always allow agent commands",
   "settings.agentSystemAccess.title": "Give all agents access to the system",
   "settings.agentSystemAccess.description": "On by default. New agent sessions can work with files outside the project. Turn this off to use each agent’s own folder access settings.",

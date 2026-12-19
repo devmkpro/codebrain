@@ -24,6 +24,7 @@ import {
   MAX_SIZE,
 } from '../../stores/terminal-settings-store';
 import { useProvidersStore } from '../../stores/providers-store';
+import { OpenAgentsOnStartSetting } from '../../components/settings/OpenAgentsOnStartSetting';
 import { CommandApprovalSetting } from '../../components/settings/CommandApprovalSetting';
 import { AgentSystemAccessSetting } from '../../components/settings/AgentSystemAccessSetting';
 import { MarketplaceSection, type MarketplaceSummary } from '../../components/settings/MarketplaceSection';
@@ -785,6 +786,7 @@ export function SettingsPage() {
 
           {/* ── Spawn Padrão ─────────────────────────────────────────── */}
           <SectionCard id="spawn" icon={<Monitor size={13} />} title={t('settings.tab.spawn')} active={open.includes('spawn')} onToggle={toggleSection}>
+            <OpenAgentsOnStartSetting />
             <CommandApprovalSetting />
             <AgentSystemAccessSetting />
             <p className="cb-settings-note">

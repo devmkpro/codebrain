@@ -4,6 +4,7 @@ import { AudioLines, Check, Copy, Pin, PinOff, Reply, Square } from "lucide-reac
 import { useT } from "@/i18n";
 import { notify } from "../../lib/notify";
 import type { ChatMessage } from "../../types/chat";
+import { withoutLinkTargets } from "@/lib/file-link";
 import { useCopied } from "./copy-text";
 
 /** O que a conversa aberta oferece para cada mensagem. Sem isto, a linha só mostra o texto. */
@@ -31,7 +32,7 @@ function useReadAloud(text: string): { available: boolean; reading: boolean; tog
   React.useEffect(() => stop, [stop]);
   const toggle = () => {
     if (current.current) return stop();
-    const speech = new SpeechSynthesisUtterance(text.replace(/```[\s\S]*?(```|$)/g, "").replace(/[#*_`>]+/g, "").trim());
+    const speech = new SpeechSynthesisUtterance(withoutLinkTargets(text).replace(/```[\s\S]*?(```|$)/g, "").replace(/[#*_`>]+/g, "").trim());
     speech.lang = document.documentElement.lang || navigator.language;
     speech.onend = speech.onerror = () => {
       if (current.current !== speech) return;

@@ -161,7 +161,7 @@ function focusOpeningAgent(agentId: string, paneId: string, workspace: string): 
   openAgentWorkspace(workspace);
 }
 
-type OpenAgentOptions = { newTopic?: boolean; paneId?: string; showWhileOpening?: boolean; background?: boolean };
+type OpenAgentOptions = { newTopic?: boolean; paneId?: string; showWhileOpening?: boolean; background?: boolean; /** Outro agente espera: abre sem a fila da inicialização. */ wake?: boolean };
 
 export function openAgent(agent: Agent, options: OpenAgentOptions = {}): Promise<OpenAgentResult> {
   return measurePerfTask("abrir agente", () => openAgentNow(agent, options));
@@ -189,13 +189,13 @@ async function openAgentNow(agent: Agent, options: OpenAgentOptions): Promise<Op
   if (opening) {
     if (options.showWhileOpening) focusOpeningAgent(agent.id, opening.paneId, opening.workspace);
     const result = await opening.result;
-    if (!options.background && result.reason === "deferred") return openAgent(agent, options);
+    if ((!options.background || options.wake) && result.reason === "deferred") return openAgent(agent, options);
     if (!options.background && !options.showWhileOpening && result.ok && result.paneId) navigateToPane(result.paneId);
     return result;
   }
   const paneId = conversation?.paneId ?? nanoid();
   if (options.showWhileOpening) focusOpeningAgent(agent.id, paneId, workspace);
-  const result = Promise.resolve().then(() => startAgent(agent, workspace, spawn, paneId, conversation, options.showWhileOpening || options.background, options.background)).finally(() => {
+  const result = Promise.resolve().then(() => startAgent(agent, workspace, spawn, paneId, conversation, options.showWhileOpening || options.background, options.background, options.wake)).finally(() => {
     if (useChatViewStore.getState().openingAgent?.paneId === paneId) useChatViewStore.setState({ openingAgent: null });
     openingAgents.delete(openingKey);
   });
@@ -203,7 +203,7 @@ async function openAgentNow(agent: Agent, options: OpenAgentOptions): Promise<Op
   return result;
 }
 
-async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<NonNullable<Window["codeBrainApp"]>["pty"]["spawn"]>, paneId?: string, conversation?: AgentConversation, followsOpening = false, background = false): Promise<OpenAgentResult> {
+async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<NonNullable<Window["codeBrainApp"]>["pty"]["spawn"]>, paneId?: string, conversation?: AgentConversation, followsOpening = false, background = false, wake = false): Promise<OpenAgentResult> {
   // O agente fica no projeto em que iniciou: a sidebar o mostra numa seção só.
   if (!agent.workspacePath) void useAgentsStore.getState().update(agent.id, { workspacePath: workspace }).catch(() => undefined);
   const providersState = useProvidersStore.getState() as { providers: ProviderLike[]; loaded: boolean; load: () => Promise<void> };
@@ -226,7 +226,7 @@ async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<No
   // O processo só abre na primeira mensagem: agente parado não ocupa memória.
   // Na abertura em segundo plano (início do app), agentes ACP também esperam a primeira mensagem.
   if (background || ["codex", "claude", "openclaude"].includes(config.agent ?? "")) config.deferCodexStart = true;
-  if (background) config.backgroundAgentId = agent.id;
+  if (background && !wake) config.backgroundAgentId = agent.id;
   if (conversation) config.restoreAgentId = agent.id;
   const showPane = (id: string, runtime: Partial<PtyConfig>, offline: boolean) => {
     const panes = usePanesStore.getState() as { panes: PaneRecord[]; addPane: (config: object) => void; updatePane: (id: string, patch: object) => void };

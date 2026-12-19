@@ -264,6 +264,8 @@ export interface ChatBridge {
   /** Anexos da conversa: só caminhos que aparecem no histórico do pane. */
   attachmentPreview?: (args: { paneId: string; path: string }) => Promise<{ ok: boolean; dataUrl?: string; size?: number; error?: string }>;
   attachmentAction?: (args: { paneId: string; path: string; action: "open" | "reveal" }) => Promise<{ ok: boolean; error?: string }>;
+  /** Arquivo citado numa mensagem: abre no editor, no programa padrão ou mostra na pasta. */
+  openFileLink?: (args: { paneId: string; path: string; line?: number }) => Promise<{ ok: boolean; error?: string }>;
   sendQueuedNow?: (args: { paneId: string; id: string; action: "steer" | "interrupt" }) => Promise<{ ok: boolean; error?: string }>;
   interrupt: (args: { paneId: string }) => Promise<{ ok: boolean; error?: string }>;
   state: (args: { paneId: string }) => Promise<ChatAgentState>;

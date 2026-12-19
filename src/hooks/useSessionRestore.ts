@@ -3,6 +3,7 @@ import { deterministicRestore, SessionSnapshot } from "../lib/session-restore";
 import { usePanesStore } from "../stores/panes-store";
 import { useAgentsStore } from "../stores/agents-store";
 import { startBackgroundAgents } from "../components/agents/background-agents";
+import { listenForAgentWake } from "../components/agents/wake-agents";
 
 /**
  * Hook that auto-restores a session snapshot on startup.
@@ -20,10 +21,13 @@ export function useSessionRestore(
   const [restored, setRestored] = React.useState(false);
   const restoredRef = React.useRef<Set<string>>(new Set());
   const [ready, setReady] = React.useState(false);
+  const openAgentsRef = React.useRef(true);
 
   React.useEffect(() => {
-    if (ready) return startBackgroundAgents();
+    if (ready && openAgentsRef.current) return startBackgroundAgents();
   }, [ready]);
+
+  React.useEffect(() => listenForAgentWake(), []);
 
   React.useEffect(() => {
     let cancelled = false;
@@ -42,7 +46,7 @@ export function useSessionRestore(
       try {
         const snapshot: SessionSnapshot = result.snapshot;
         const saved = new Set(useAgentsStore.getState().agents.flatMap(agent => [...(agent.conversations ?? []), ...(agent.removedConversations ?? [])].map(chat => chat.paneId)));
-        const restoreResult = await deterministicRestore({ ...snapshot, panes: snapshot.panes.filter(pane => !saved.has(pane.id)) }, addPane);
+        const restoreResult = await deterministicRestore({ ...snapshot, panes: snapshot.panes.filter(pane => !saved.has(pane.id)) }, addPane, undefined, !openAgentsRef.current);
 
         if (restoreResult.restored > 0) {
           setRestored(true);
@@ -67,6 +71,7 @@ export function useSessionRestore(
       if (!window.codeBrainApp?.pty?.spawn) return;
       const cfg = await window.codeBrainApp.appConfig?.get?.().catch(() => undefined);
       if (cancelled || cfg?.autoRestore === false) return;
+      openAgentsRef.current = cfg?.openAgentsOnStart !== false;
       if (!useAgentsStore.getState().loaded) await useAgentsStore.getState().load();
       try {
         await restore();

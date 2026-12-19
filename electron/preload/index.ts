@@ -301,6 +301,12 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     detachPane: (args: { paneId: string }) => ipcRenderer.invoke("agents:detachPane", args),
     skills: () => ipcRenderer.invoke("agents:skills"),
     pickFolder: (args?: { title?: string }) => ipcRenderer.invoke("agents:pickFolder", args),
+    onWake: (callback: (request: { requestId: string; agentId: string; paneId?: string }) => void) => {
+      const handler = (_evt: unknown, request: { requestId: string; agentId: string; paneId?: string }) => callback(request);
+      ipcRenderer.on("agents:wake", handler);
+      return () => ipcRenderer.off("agents:wake", handler);
+    },
+    woken: (args: { requestId: string; ok: boolean; paneId?: string; error?: string }) => ipcRenderer.send("agents:woken", args),
     onChanged: (callback: (agents: unknown[]) => void) => {
       const handler = (_evt: unknown, agents: unknown[]) => callback(agents);
       ipcRenderer.on("agents:changed", handler);
@@ -319,6 +325,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     send: (args: { paneId: string; text: string; replyTo?: string }) => ipcRenderer.invoke("chat:send", args),
     attachmentPreview: (args: { paneId: string; path: string }) => ipcRenderer.invoke("chat:attachmentPreview", args),
     attachmentAction: (args: { paneId: string; path: string; action: "open" | "reveal" }) => ipcRenderer.invoke("chat:attachmentAction", args),
+    openFileLink: (args: { paneId: string; path: string; line?: number }) => ipcRenderer.invoke("chat:openFileLink", args),
     cancelQueued: (args: { paneId: string; id: string }) => ipcRenderer.invoke("chat:cancelQueued", args),
     sendQueuedNow: (args: { paneId: string; id: string; action: "steer" | "interrupt" }) => ipcRenderer.invoke("chat:sendQueuedNow", args),
     interrupt: (args: { paneId: string }) => ipcRenderer.invoke("chat:interrupt", args),

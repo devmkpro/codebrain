@@ -3,6 +3,7 @@ import { createGlobalSecret } from "./protected-env-create";
 import { configureAgentAccess } from "./mcp-agent-access";
 import { configurationCatalog } from "./mcp-configuration-catalog";
 import { getAgentsService } from "../ipc/register-agents";
+import { createAgentWaker, stoppedAgents } from "./agents/agent-wake";
 import { scanAgentSkills } from "./agents/agent-skills";
 import { defaultDataDir } from "./agents/agents-store";
 import os from "node:os";
@@ -44,10 +45,14 @@ function buildMcpBridge(ctx: AppContext) {
   // Create CDP client for native Chrome browser control
   const cdpClient = new CDPClient({ log: console.log, debug: false });
   const commands = commandRuntime(ctx);
+  const waker = createAgentWaker(ctx, getAgentsService(ctx), (channel, payload) => safeSend(ctx, channel, payload));
 
   return {
     cdpClient,
     configurationCatalog: () => configurationCatalog(ctx.cliDetector.getAll(), getEnhancedProviders(ctx)),
+    // Agente parado: aparece para os outros e abre quando um deles escreve.
+    stoppedAgents: () => stoppedAgents(getAgentsService(ctx).list(), (paneId) => ctx.ptyManager.hasPane(paneId)),
+    wakeAgent: (paneId: string) => waker.wake(paneId),
     savedAgentsList: () => getAgentsService(ctx).list(),
     savedAgentSkillsList: () => scanAgentSkills(os.homedir(), defaultDataDir()),
     savedAgentCreate: (input: AgentCreateInput) => getAgentsService(ctx).create(input),

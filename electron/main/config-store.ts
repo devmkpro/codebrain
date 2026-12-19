@@ -9,6 +9,8 @@ export interface AppConfig {
   theme?: "dark" | "light";
   outputSaver?: boolean;
   autoRestore?: boolean;
+  /** false: os agentes salvos só abrem com um clique ou quando outro agente escreve para eles. */
+  openAgentsOnStart?: boolean;
   agentCommandApproval?: "always" | "ask";
   agentFullSystemAccess?: boolean;
   globalEnv?: Record<string, string>;

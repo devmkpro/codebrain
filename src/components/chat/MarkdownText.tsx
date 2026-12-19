@@ -2,11 +2,13 @@ import React from "react";
 import { t } from "@/i18n";
 import { CodeBlock } from "./CodeBlock";
 import { askWhereToOpen } from "./LinkMenu";
+import { MARKDOWN_LINK, linkTarget, parseFileLink } from "@/lib/file-link";
+import { FileLink } from "./FileLink";
 
 /* Markdown das mensagens, renderizado como elementos React (nada de
    innerHTML: o texto vem do agente e é tratado como dado). Cobre o que os
    CLIs escrevem de fato: títulos, listas, citações, blocos de código, código
-   inline, negrito, itálico, riscado, listas de tarefas e links http(s). */
+   inline, negrito, itálico, riscado, listas de tarefas, links http(s) e links de arquivo. */
 
 export interface ListItem {
   text: string;
@@ -164,7 +166,15 @@ export function parseBlocks(source: string): Block[] {
 }
 
 // `_` no meio de palavra é nome (TOM_DEPLOY_KEY), não itálico.
-const INLINE = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*|(?<!\w)__[^_\n]+__(?!\w))|(\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))|(\[[^\]\n]+\]\((https?:\/\/[^\s)]+)\))|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|(~~[^~\n]+~~)/g;
+const INLINE = new RegExp(/(`[^`\n]+`)|(\*\*[^*\n]+\*\*|(?<!\w)__[^_\n]+__(?!\w))|(\*[^*\n]+\*|(?<!\w)_[^_\n]+_(?!\w))|/.source + `(${MARKDOWN_LINK})` + /|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"])|(~~[^~\n]+~~)/.source, "g");
+
+/** Rótulo de link: código, negrito e texto, sem link dentro de link. */
+function renderLabel(label: string): React.ReactNode[] {
+  return label.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/).map((part, index) => {
+    if (index % 2 === 0) return part;
+    return part.startsWith("`") ? <code key={index}>{part.slice(1, -1)}</code> : <strong key={index}>{renderLabel(part.slice(2, -2))}</strong>;
+  });
+}
 
 export function renderInline(text: string, keyPrefix = "i"): React.ReactNode[] {
   const out: React.ReactNode[] = [];
@@ -174,13 +184,16 @@ export function renderInline(text: string, keyPrefix = "i"): React.ReactNode[] {
     const at = match.index ?? 0;
     if (at > last) out.push(text.slice(last, at));
     const key = `${keyPrefix}-${count++}`;
-    const [whole, code, bold, italic, link, linkUrl, bare, struck] = match;
+    const [whole, code, bold, italic, link, label, target, bare, struck] = match;
     if (code) out.push(<code key={key}>{code.slice(1, -1)}</code>);
     else if (bold) out.push(<strong key={key}>{renderInline(bold.slice(2, -2), key)}</strong>);
     else if (italic) out.push(<em key={key}>{renderInline(italic.slice(1, -1), key)}</em>);
-    else if (link && linkUrl) {
-      const label = link.slice(1, link.indexOf("]("));
-      out.push(<a key={key} href={linkUrl} target="_blank" rel="noreferrer noopener" onClick={(event) => askWhereToOpen(event, linkUrl)}>{label}</a>);
+    else if (link) {
+      const linkUrl = linkTarget(target);
+      const file = /^https?:\/\//i.test(linkUrl) ? null : parseFileLink(target);
+      if (file) out.push(<FileLink key={key} target={file}>{renderLabel(label)}</FileLink>);
+      else if (!/^https?:\/\//i.test(linkUrl)) out.push(whole);
+      else out.push(<a key={key} href={linkUrl} target="_blank" rel="noreferrer noopener" onClick={(event) => askWhereToOpen(event, linkUrl)}>{renderLabel(label)}</a>);
     } else if (bare) out.push(<a key={key} href={bare} target="_blank" rel="noreferrer noopener" onClick={(event) => askWhereToOpen(event, bare)}>{bare}</a>);
     else if (struck) out.push(<del key={key}>{renderInline(struck.slice(2, -2), key)}</del>);
     else out.push(whole);

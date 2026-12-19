@@ -133,6 +133,9 @@ export interface AgentsBridge {
   renameConversation: (args: { agentId: string; paneId: string; title: string }) => Promise<AgentResult>;
   removeConversation: (args: { agentId: string; paneId: string }) => Promise<AgentResult>;
   restoreConversation: (args: { agentId: string; paneId: string }) => Promise<AgentResult>;
+  /** Outro agente escreveu para um agente parado: a janela abre e responde com `woken`. */
+  onWake?: (callback: (request: { requestId: string; agentId: string; paneId?: string }) => void) => () => void;
+  woken?: (args: { requestId: string; ok: boolean; paneId?: string; error?: string }) => void;
   attachPane: (args: { agentId: string; paneId: string }) => Promise<{ ok: boolean; error?: string }>;
   conversationSession?: (args: { agentId: string; paneId: string }) => Promise<NativeResumePane | null>;
   detachPane: (args: { paneId: string }) => Promise<{ ok: boolean }>;
