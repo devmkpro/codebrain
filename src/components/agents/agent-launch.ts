@@ -224,7 +224,8 @@ async function startAgent(agent: Agent, workspace: string, spawn: NonNullable<No
   }
   if (paneId) config.paneId = paneId;
   // O processo só abre na primeira mensagem: agente parado não ocupa memória.
-  if (["codex", "claude", "openclaude"].includes(config.agent ?? "")) config.deferCodexStart = true;
+  // Na abertura em segundo plano (início do app), agentes ACP também esperam a primeira mensagem.
+  if (background || ["codex", "claude", "openclaude"].includes(config.agent ?? "")) config.deferCodexStart = true;
   if (background) config.backgroundAgentId = agent.id;
   if (conversation) config.restoreAgentId = agent.id;
   const showPane = (id: string, runtime: Partial<PtyConfig>, offline: boolean) => {

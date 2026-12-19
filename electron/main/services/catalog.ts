@@ -91,6 +91,29 @@ interface CatalogCacheEntry {
 let catalogCache: CatalogCacheEntry | null = null;
 let catalogRevision = 0;
 
+/*
+ * As pastas de skills da home são as mesmas para todo agente e projeto: cada
+ * pasta é lida uma vez e reaproveitada enquanto o mtime dela não muda (entrada
+ * nova, removida ou renomeada), por até 5 min. Sem isso, cada agente aberto
+ * relia milhares de arquivos no processo principal.
+ */
+const DIR_CACHE_MS = 5 * 60_000;
+interface DirCacheEntry<T> { mtimeMs: number; expiresAt: number; entries: T[] }
+const skillDirCache = new Map<string, DirCacheEntry<FoundEntry>>();
+const agentDirCache = new Map<string, DirCacheEntry<FoundEntry & { body: string }>>();
+const instructionCache = new Map<string, { stamp: string; text: string | null }>();
+
+function dirMtime(dir: string): number {
+  try { return fs.statSync(dir).mtimeMs; } catch { return -1; }
+}
+
+function freshDirEntry<T>(cache: Map<string, DirCacheEntry<T>>, dir: string): { key: string; mtimeMs: number; hit?: T[] } {
+  const key = path.resolve(dir);
+  const mtimeMs = dirMtime(key);
+  const cached = cache.get(key);
+  return { key, mtimeMs, hit: cached && cached.mtimeMs === mtimeMs && Date.now() < cached.expiresAt ? cached.entries : mtimeMs < 0 ? [] : undefined };
+}
+
 export function getCatalogRevision(): number {
   return catalogRevision;
 }
@@ -98,6 +121,9 @@ export function getCatalogRevision(): number {
 export function invalidateCatalogCache(): void {
   catalogRevision++;
   catalogCache = null;
+  skillDirCache.clear();
+  agentDirCache.clear();
+  instructionCache.clear();
 }
 
 function saveMeta(meta: CatalogMeta): void {
@@ -213,7 +239,7 @@ export function portableFile(root: string, relative: string): string | null {
       current = path.join(current, part);
       if (fs.lstatSync(current).isSymbolicLink()) return null;
     }
-    const real = path.relative(fs.realpathSync(root), fs.realpathSync(target));
+    const real = path.relative(fs.realpathSync.native(root), fs.realpathSync.native(target));
     if (real.startsWith("..") || path.isAbsolute(real)) return null;
     return target;
   } catch { return null; }
@@ -369,6 +395,27 @@ function* readSkillsDir(dir: string): Generator<FoundEntry> {
   }
 }
 
+/** Skills da pasta pelo cache; cede a vez a cada skill quando precisa ler do disco. */
+function* cachedSkills(dir: string): Generator<void, FoundEntry[]> {
+  const { key, mtimeMs, hit } = freshDirEntry(skillDirCache, dir);
+  if (hit) return hit;
+  const revision = catalogRevision;
+  const entries: FoundEntry[] = [];
+  for (const skill of readSkillsDir(dir)) {
+    entries.push(skill);
+    yield;
+  }
+  if (revision === catalogRevision) skillDirCache.set(key, { mtimeMs, expiresAt: Date.now() + DIR_CACHE_MS, entries });
+  return entries;
+}
+
+function cachedSkillsNow(dir: string): FoundEntry[] {
+  const steps = cachedSkills(dir);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
 function readAgentsDir(dir: string): (FoundEntry & { body: string })[] {
   let names: string[];
   try {
@@ -513,15 +560,16 @@ export function* catalogSteps(
       item.installedIn.push({ cli, path: found.path, sourceRoot: found.sourceRoot, entrypoint: found.entrypoint, resources: found.resources });
   };
 
+  const revision = catalogRevision;
   for (const { cli, dir } of skillSources(workspace, extraSources)) {
-    for (const skill of readSkillsDir(dir)) {
-      merge("skill", cli, skill);
-      yield;
-    }
+    for (const skill of yield* cachedSkills(dir)) merge("skill", cli, skill);
   }
   for (const dir of agentDirs(workspace)) {
-    yield;
-    for (const agent of readAgentsDir(dir)) merge("agent", dir.includes(`${path.sep}.codebrain${path.sep}`) ? "codebrain" : "claude", agent);
+    const { key, mtimeMs, hit } = freshDirEntry(agentDirCache, dir);
+    if (!hit) yield;
+    const agents = hit ?? readAgentsDir(dir);
+    if (!hit && revision === catalogRevision) agentDirCache.set(key, { mtimeMs, expiresAt: Date.now() + DIR_CACHE_MS, entries: agents });
+    for (const agent of agents) merge("agent", dir.includes(`${path.sep}.codebrain${path.sep}`) ? "codebrain" : "claude", agent);
   }
   const result = [...items.values()].sort((a, b) => a.name.localeCompare(b.name));
   if (extraSources.length === 0) {
@@ -560,9 +608,9 @@ export function getAgentInstructions(name: string, workspace?: string | null): s
 
 export function installedSkillNames(configDir: string, cwd?: string | null): string[] {
   const names = new Set<string>();
-  for (const skill of readSkillsDir(path.join(configDir, "skills"))) names.add(skill.name);
+  for (const skill of cachedSkillsNow(path.join(configDir, "skills"))) names.add(skill.name);
   if (cwd)
-    for (const skill of readSkillsDir(path.join(cwd, ".claude", "skills"))) names.add(skill.name);
+    for (const skill of cachedSkillsNow(path.join(cwd, ".claude", "skills"))) names.add(skill.name);
   return [...names];
 }
 
@@ -576,9 +624,19 @@ export function preferredCatalogInstall(item: CatalogItem, workspace?: string | 
 
 export function catalogInstructions(install: CatalogInstall): string | null {
   if (!install.sourceRoot || !install.entrypoint) return null;
+  const key = `${path.resolve(install.sourceRoot)}\0${install.entrypoint}`;
+  let stamp: string | null = null;
+  try {
+    const stat = fs.lstatSync(path.join(install.sourceRoot, install.entrypoint));
+    stamp = `${stat.mtimeMs}:${stat.size}:${stat.isSymbolicLink()}`;
+  } catch { /* ausente: lê pelo caminho normal */ }
+  const cached = stamp ? instructionCache.get(key) : undefined;
+  if (cached && cached.stamp === stamp) return cached.text;
   const file = portableFile(install.sourceRoot, install.entrypoint);
-  const text = file ? safeRead(file) : null;
-  return text === null ? null : redactCatalogText(parseFrontmatter(text).body);
+  const source = file ? safeRead(file) : null;
+  const text = source === null ? null : redactCatalogText(parseFrontmatter(source).body);
+  if (stamp) instructionCache.set(key, { stamp, text });
+  return text;
 }
 
 /** Copia o bundle inteiro permitido. Scripts/binários são copiados sem execução nem leitura no prompt. */

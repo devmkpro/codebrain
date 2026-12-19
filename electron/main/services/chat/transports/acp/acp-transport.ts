@@ -101,7 +101,7 @@ export class AcpTransport implements ChatTransport {
   }
 
   get sessionId(): string | null {
-    return this.session ?? this.resumeAfterIdle;
+    return this.session ?? this.resumeAfterIdle ?? (this.options.deferCodexStart && !this.starting ? this.options.resumeSessionId ?? null : null);
   }
 
   get modelIds(): readonly string[] {
@@ -142,7 +142,13 @@ export class AcpTransport implements ChatTransport {
     return autoApprove(this.options);
   }
 
+  /** Com deferCodexStart o processo do CLI só abre na primeira mensagem, login ou troca de modelo. */
   start(): Promise<{ sessionId: string | null }> {
+    if (this.options.deferCodexStart && !this.starting && !this.disposed) return Promise.resolve({ sessionId: this.sessionId });
+    return this.connect();
+  }
+
+  private connect(): Promise<{ sessionId: string | null }> {
     if (this.disposed) return Promise.reject(new Error("Conversa encerrada."));
     this.starting ??= this.open().then(result => {
       this.scheduleIdleRelease();
@@ -322,7 +328,7 @@ export class AcpTransport implements ChatTransport {
   }
 
   async setModel(model: string): Promise<void> {
-    if (!this.peer && this.resumeAfterIdle) await this.start();
+    if (!this.peer && (this.resumeAfterIdle || this.options.deferCodexStart)) await this.connect();
     clearTimeout(this.idleTimer);
     const sessionId = this.session;
     const peer = this.peer;
@@ -510,7 +516,7 @@ export class AcpTransport implements ChatTransport {
   }
 
   async send(input: TransportSendInput): Promise<void> {
-    await this.start();
+    await this.connect();
     clearTimeout(this.idleTimer);
     if (!this.peer || this.peer.isClosed) throw new Error(`O ${this.agent} não está aberto.`);
     if (this.busy) throw new Error(`O ${this.agent} ainda está respondendo. A mensagem espera na fila.`);
@@ -550,7 +556,7 @@ export class AcpTransport implements ChatTransport {
 
   /** C4 pelo protocolo: `authenticate` com o método escolhido no cartão. */
   async loginAction(action: ChatLoginAction): Promise<TransportActionResult> {
-    await this.start().catch(() => undefined);
+    await this.connect().catch(() => undefined);
     const peer = this.peer;
     if (!peer || peer.isClosed) return { ok: false, error: `O ${this.agent} não está aberto.` };
     if (action.kind === "chooseOption") {

@@ -68,6 +68,23 @@ it.each(["gemini", "antigravity"])("releases an idle %s process and resumes the 
   }
 });
 
+it("adiado: não abre o processo no start e retoma a sessão salva na primeira mensagem", async () => {
+  const initialized = { protocolVersion: 1, agentCapabilities: { loadSession: true } };
+  const proc = new ReplayProcess([], { fallback: { initialize: initialized, "session/load": {}, "session/prompt": { stopReason: "end_turn" } } });
+  const spawn = vi.fn().mockReturnValue(proc);
+  const transport = new AcpTransport({ paneId: "p", agent: "antigravity", cwd: CWD, deferCodexStart: true, resumeSessionId: "saved-session" }, { support, spawn });
+  try {
+    expect(await transport.start()).toEqual({ sessionId: "saved-session" });
+    expect(spawn).not.toHaveBeenCalled();
+    await transport.send({ messageId: "m1", text: "Oi" });
+    expect(spawn).toHaveBeenCalledTimes(1);
+    expect(proc.sent.find(message => message.method === "session/load")?.params.sessionId).toBe("saved-session");
+    expect(proc.sent.some(message => message.method === "session/new")).toBe(false);
+  } finally {
+    await transport.dispose();
+  }
+});
+
 describe("ACP: detecção por CLI", () => {
   it("aplica o modelo escolhido ao retomar uma sessão ACP", async () => {
     const { transport, proc } = setup([], { agent: "copilot", resumeSessionId: "anterior", model: "modelo-novo", requireModel: true }, {

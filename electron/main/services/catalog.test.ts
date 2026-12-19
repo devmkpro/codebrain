@@ -79,6 +79,18 @@ describe("catálogo em disco", () => {
     expect(item?.installedIn.map((install) => install.cli).sort()).toEqual(["claude", "codex"]);
   });
 
+  it("reaproveita a pasta da home entre projetos e vê skill nova pelo mtime", () => {
+    const skills = path.join(home, ".claude", "skills");
+    writeSkill(skills, "a", "alfa");
+    const other = path.join(home, "outro");
+    fs.mkdirSync(other);
+    expect(scanCatalog(workspace).some((item) => item.name === "alfa")).toBe(true);
+    expect(scanCatalog(other).some((item) => item.name === "alfa")).toBe(true);
+    writeSkill(skills, "b", "beta");
+    fs.utimesSync(skills, new Date(), new Date(Date.now() + 5_000));
+    expect(scanCatalog(path.join(home, "terceiro")).some((item) => item.name === "beta")).toBe(true);
+  });
+
   it("lê o formato skill.json do workspace", () => {
     const dir = path.join(workspace, ".codebrain", "skills", "x");
     fs.mkdirSync(dir, { recursive: true });
