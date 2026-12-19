@@ -2,6 +2,17 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.9] — 2026-12-19
+
+### Features
+
+- Em Configurações > Modelo padrão, a opção "Abrir agentes ao iniciar o Codebrain" pode ser desligada. Cada agente fica parado, sem ocupar memória, até você clicar nele ou outro agente mandar uma mensagem.
+- Um agente parado aparece para os outros agentes e abre sozinho quando recebe uma mensagem. Antes, a mensagem voltava com erro.
+
+### Fixes
+
+- Arquivos e pastas citados na conversa aparecem só com o nome, como link. Um clique abre o código no VS Code ou no Cursor, na linha citada; outros arquivos abrem no programa padrão ou aparecem na pasta.
+
 ## [3.3.8] — 2026-12-19
 
 ### Fixes

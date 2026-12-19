@@ -14,6 +14,24 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.9",
+    "date": "19/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Em Configurações > Modelo padrão, a opção \"Abrir agentes ao iniciar o Codebrain\" pode ser desligada. Cada agente fica parado, sem ocupar memória, até você clicar nele ou outro agente mandar uma mensagem."
+      },
+      {
+        "kind": "feat",
+        "text": "Um agente parado aparece para os outros agentes e abre sozinho quando recebe uma mensagem. Antes, a mensagem voltava com erro."
+      },
+      {
+        "kind": "fix",
+        "text": "Arquivos e pastas citados na conversa aparecem só com o nome, como link. Um clique abre o código no VS Code ou no Cursor, na linha citada; outros arquivos abrem no programa padrão ou aparecem na pasta."
+      }
+    ]
+  },
+  {
     "version": "3.3.8",
     "date": "19/12/2026",
     "highlights": [
