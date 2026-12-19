@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -47,5 +47,33 @@ describe("native conversation persistence", () => {
     expect(restarted.forPane("opened-from-history")?.session.id).toBe("replacement");
     expect(restarted.forPane("another-pane")?.session.id).toBe("first");
     expect(restarted.forPane("other")).toBeNull();
+  });
+  it("reads each saved conversation once, however many times it is looked up", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cb-resume-")); dirs.push(dir);
+    const writer = new NativeSessionStore(dir);
+    for (let i = 0; i < 20; i++) writer.save({ ...fixture(`session-${i}`), id: `pane-${i}` });
+    const parse = vi.spyOn(JSON, "parse");
+    try {
+      const store = new NativeSessionStore(dir);
+      for (let i = 0; i < 200; i++) expect(store.forPane(`pane-${i % 20}`)?.session.id).toBe(`session-${i % 20}`);
+      expect(parse).toHaveBeenCalledTimes(20);
+    } finally { parse.mockRestore(); }
+  });
+  it("sees conversations saved, replaced, deleted or damaged after the first lookup", () => {
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cb-resume-")), "sessions"); dirs.push(path.dirname(dir));
+    const store = new NativeSessionStore(dir);
+    expect(store.forPane("pane")).toBeNull();
+    const first = store.save(fixture("first"));
+    expect(store.forPane("pane")?.session.id).toBe("first");
+    const other = new NativeSessionStore(dir);
+    const newer = fixture("newer"); newer.session.capturedAt = 5;
+    const saved = other.save(newer);
+    expect(store.forPane("pane")?.session.id).toBe("newer");
+    fs.writeFileSync(path.join(dir, "damaged.tmp"), "{");
+    fs.renameSync(path.join(dir, "damaged.tmp"), path.join(dir, `${saved.id}.json`));
+    expect(store.forPane("pane")?.session.id).toBe("first");
+    store.delete(first.id);
+    expect(store.forPane("pane")).toBeNull();
+    expect(store.list()).toEqual([]);
   });
 });

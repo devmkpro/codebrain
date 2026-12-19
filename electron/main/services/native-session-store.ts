@@ -23,6 +23,13 @@ export interface SavedConversationPane {
   session: NativeSession;
 }
 
+interface ConversationRow {
+  id: string;
+  workspacePath: string;
+  savedAt: number;
+  panes: SavedConversationPane[];
+}
+
 export function sessionScope(agent: string, cwd: string, accountId?: string, env: NodeJS.ProcessEnv = process.env): string {
   const rootVars: Record<string, string> = { codex: "CODEX_HOME", claude: "CLAUDE_CONFIG_DIR", openclaude: "OPENCLAUDE_CONFIG_DIR", gemini: "GEMINI_CLI_HOME", kimi: "KIMI_CODE_HOME", copilot: "COPILOT_HOME", kiro: "KIRO_HOME", grok: "GROK_HOME", hermes: "HERMES_HOME" };
   const harness = resumeHarnessId(agent);
@@ -38,6 +45,11 @@ export function sessionScope(agent: string, cwd: string, accountId?: string, env
  * no env, auth keys, command line arguments or terminal contents are serialized.
  */
 export class NativeSessionStore {
+  private readonly files = new Map<string, { mtimeMs: number; size: number; pane: SavedConversationPane | null }>();
+  private rows: ConversationRow[] = [];
+  private byPane = new Map<string, SavedConversationPane>();
+  private directoryMtime: number | null = null;
+
   constructor(private readonly directory: string) {}
 
   save(pane: SavedConversationPane): SavedConversationPane {
@@ -70,45 +82,91 @@ export class NativeSessionStore {
     try {
       fs.writeFileSync(temp, JSON.stringify(saved), { mode: 0o600, flag: "wx" });
       fs.renameSync(temp, target);
-    } finally { if (fs.existsSync(temp)) fs.unlinkSync(temp); }
+    } finally {
+      this.directoryMtime = null;
+      if (fs.existsSync(temp)) fs.unlinkSync(temp);
+    }
     return saved;
   }
 
   forPane(paneId: string): SavedConversationPane | null {
-    let latest: SavedConversationPane | null = null;
-    for (const { panes: [pane] } of this.list()) {
-      if (!Array.isArray(pane.paneIds) || !pane.paneIds.includes(paneId)) continue;
-      if (!latest || captureTime(pane, paneId) > captureTime(latest, paneId)) latest = pane;
-    }
-    return latest;
+    this.refresh();
+    return this.byPane.get(paneId) ?? null;
   }
 
-  list(workspace?: string) {
-    if (!fs.existsSync(this.directory)) return [];
-    const rows: { id: string; workspacePath: string; savedAt: number; panes: SavedConversationPane[] }[] = [];
-    for (const entry of fs.readdirSync(this.directory)) {
-      if (!/^[a-f0-9]{64}\.json$/.test(entry)) continue;
-      try {
-        const pane = JSON.parse(fs.readFileSync(path.join(this.directory, entry), "utf8")) as SavedConversationPane;
-        if (!pane.session?.id || pane.id !== entry.slice(0, -5)) continue;
-        validateSessionId(pane.session.id);
-        if (workspace && path.resolve(pane.workspacePath) !== path.resolve(workspace)) continue;
-        rows.push({ id: pane.id, workspacePath: pane.workspacePath, savedAt: pane.session.capturedAt, panes: [pane] });
-      } catch { /* A damaged metadata file must not hide the other conversations. */ }
+  list(workspace?: string): ConversationRow[] {
+    this.refresh();
+    const wanted = workspace && path.resolve(workspace);
+    return this.rows
+      .filter(row => !wanted || path.resolve(row.workspacePath) === wanted)
+      .map(row => ({ ...row, panes: [...row.panes] }));
+  }
+
+  /**
+   * O chat consulta a conversa salva várias vezes por mensagem. Todo arquivo entra por
+   * rename, o que muda a data da pasta: sem mudança nela, a memória basta; com mudança,
+   * só os arquivos novos ou alterados são lidos.
+   */
+  private refresh(): void {
+    let directoryMtime: number;
+    let entries: string[];
+    try {
+      directoryMtime = fs.statSync(this.directory).mtimeMs;
+      if (directoryMtime === this.directoryMtime) return;
+      entries = fs.readdirSync(this.directory);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      directoryMtime = 0;
+      entries = [];
     }
-    return rows.sort((a, b) => b.savedAt - a.savedAt);
+    const present = new Set(entries.filter(entry => /^[a-f0-9]{64}\.json$/.test(entry)));
+    for (const entry of this.files.keys()) if (!present.has(entry)) this.files.delete(entry);
+    for (const entry of present) {
+      const file = path.join(this.directory, entry);
+      try {
+        const { mtimeMs, size } = fs.statSync(file);
+        const known = this.files.get(entry);
+        if (known && known.mtimeMs === mtimeMs && known.size === size) continue;
+        this.files.delete(entry);
+        this.files.set(entry, { mtimeMs, size, pane: readPane(file, entry.slice(0, -5)) });
+      } catch { this.files.delete(entry); }
+    }
+    this.rows = [...this.files.values()]
+      .flatMap(({ pane }) => pane ? [{ id: pane.id, workspacePath: pane.workspacePath, savedAt: pane.session.capturedAt, panes: [pane] }] : [])
+      .sort((a, b) => b.savedAt - a.savedAt);
+    this.byPane = new Map();
+    for (const { panes: [pane] } of this.rows) {
+      if (!Array.isArray(pane.paneIds)) continue;
+      for (const id of pane.paneIds) {
+        const latest = this.byPane.get(id);
+        if (!latest || captureTime(pane, id) > captureTime(latest, id)) this.byPane.set(id, pane);
+      }
+    }
+    // Uma gravação no mesmo instante desta leitura teria a mesma data: a próxima consulta confere de novo.
+    this.directoryMtime = Date.now() - directoryMtime > 50 ? directoryMtime : null;
   }
 
   delete(id: string, workspace?: string): void {
     if (!/^[a-f0-9]{64}$/.test(id)) return;
     if (workspace && !this.list(workspace).some(row => row.id === id)) return;
     const file = path.join(this.directory, `${id}.json`);
+    this.directoryMtime = null;
     if (fs.existsSync(file)) fs.unlinkSync(file);
   }
 
   clear(workspace?: string): void {
     for (const row of this.list(workspace)) this.delete(row.id, workspace);
   }
+}
+
+/** A damaged metadata file must not hide the other conversations. */
+function readPane(file: string, id: string): SavedConversationPane | null {
+  try {
+    const pane = JSON.parse(fs.readFileSync(file, "utf8")) as SavedConversationPane;
+    if (!pane.session?.id || pane.id !== id || typeof pane.workspacePath !== "string") return null;
+    validateSessionId(pane.session.id);
+    return pane;
+  } catch { return null; }
 }
 
 function captureTime(pane: SavedConversationPane, paneId: string): number {
