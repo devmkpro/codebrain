@@ -1,6 +1,7 @@
 /* Portado do OpenBot (Synthetify Labs). Ver src/styles/openbot/NOTICE-OPENBOT.md */
 import React from "react";
 import {
+  ACTIVITY_FACE_LIFT,
   AVATAR_HOVER_EXPRESSIONS,
   FLAME_TONGUE_PATH,
   type AvatarColorId,
@@ -10,11 +11,16 @@ import {
   type AvatarMood,
   type AvatarSilhouetteId,
   type FlameLayer,
+  EYE_STROKE,
   avatarAnimationPhase,
+  avatarCrest,
+  avatarFace,
   avatarFlames,
   avatarMoodPresentation,
   avatarProfile,
+  avatarVisor,
   eyeLayout,
+  furrowPath,
   silhouettePath,
 } from "./agent-avatar";
 import { AvatarActivityScene, type AvatarActivity } from "./AvatarActivity";
@@ -33,15 +39,18 @@ import { useT } from "../../../i18n/runtime";
  * e ao foco, os anéis de "trabalhando" e a fase de animação por semente, para
  * dois avatares não respirarem no mesmo compasso.
  *
- * O desenho é do Codebrain (ver agent-avatar.ts): silhueta de 64 pontos,
- * olhos em cápsula e, opcionalmente, o glifo `<|>` da marca.
+ * O desenho é do Codebrain (ver agent-avatar.ts): cabeça em dois hemisférios,
+ * tela escura no rosto e olhos escritos em código.
  */
 
-/** Meio lado do viewBox. O corpo tem raio 100; a folga de 18 acomoda as
- *  silhuetas que passam do círculo (triângulo, fantasma). Os anéis de
- *  atividade são do CSS, então não precisam de espaço aqui. */
+/** Meio lado do viewBox. A cabeça fica em torno do raio 100; a folga de 18
+ *  acomoda antenas, orelhas e pinos. Os anéis de atividade são do CSS, então
+ *  não precisam de espaço aqui. */
 const VIEW = 118;
-const BODY_RADIUS = 100;
+/** Atividades com o objeto na frente do corpo: o rosto sobe para não ficar tapado. */
+const COVERING_ACTIVITIES: ReadonlySet<AvatarActivity> = new Set(["read", "run", "write", "web"]);
+/** Abaixo disto a testa mostra só o sulco do meio: as dobras virariam ruído. */
+const DETAIL_SIZE = 34;
 /** A foto ocupa a caixa inteira, sem a folga: o fogo cresce junto com ela. */
 const PHOTO_FIRE_VIEW = "-98 -98 196 196";
 /** O SVG do desenho ocupa 128% da caixa (`.agent-avatar > svg` em app-shell.css); o fogo em HTML acompanha. */
@@ -53,9 +62,6 @@ function fireView(size: number): string {
   if (size > 40) return `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`;
   return "-135 -166 270 270";
 }
-/** Olhos um pouco maiores que no vocabulário base: em 28–40 px é o olho que
- *  carrega a expressão, como no OpenBot. */
-const EYE_SCALE = 1.22;
 
 export type AvatarMotion = "hover" | "always" | "idle";
 
@@ -74,8 +80,6 @@ export interface AgentAvatarProps extends Omit<React.HTMLAttributes<HTMLSpanElem
   expression?: AvatarExpressionId;
   /** Tamanho em px. A sidebar do OpenBot usa 40; o cabeçalho, 28. */
   size?: number;
-  /** Marca d'água `<|>` do Codebrain sobre o corpo. */
-  glyph?: boolean;
   /** Para a animação (lista longa, captura, movimento reduzido). */
   paused?: boolean;
   /**
@@ -242,18 +246,26 @@ function AvatarIndicator({ kind, label }: { kind: AgentAvatarIndicator; label?: 
    Calcular uma vez por combinação evita refazer os caminhos SVG a cada
    renderização de cada avatar da lista. */
 const eyesCache = new Map<string, ReturnType<typeof eyeLayout>>();
-function cachedEyes(shown: AvatarExpressionId, closed: boolean): ReturnType<typeof eyeLayout> {
-  const key = `${shown}|${closed ? 1 : 0}`;
+function cachedEyes(shape: AvatarSilhouetteId, shown: AvatarExpressionId, closed: boolean): ReturnType<typeof eyeLayout> {
+  const key = `${shape}|${shown}|${closed ? 1 : 0}`;
   let eyes = eyesCache.get(key);
-  if (!eyes) eyesCache.set(key, eyes = eyeLayout(shown, BODY_RADIUS, { closed, eyeScale: EYE_SCALE }));
+  if (!eyes) eyesCache.set(key, eyes = eyeLayout(shown, avatarVisor(shape), { closed }));
   return eyes;
 }
-const silhouetteCache = new Map<string, string>();
-function cachedSilhouette(shape: Parameters<typeof silhouettePath>[0], scale: number): string {
-  const key = `${String(shape)}|${scale}`;
-  let body = silhouetteCache.get(key);
-  if (body === undefined) silhouetteCache.set(key, body = silhouettePath(shape, BODY_RADIUS, scale));
-  return body;
+const headCache = new Map<string, { body: string; furrow: string }>();
+function cachedHead(shape: AvatarSilhouetteId, detailed: boolean): { body: string; furrow: string } {
+  const key = `${shape}|${detailed ? 1 : 0}`;
+  let head = headCache.get(key);
+  if (!head) headCache.set(key, head = { body: silhouettePath(shape), furrow: furrowPath(shape, detailed) });
+  return head;
+}
+
+/** Mistura a cor do agente com outra. Hex fixo: o avatar é igual nos dois temas. */
+function mix(hex: string, other: string, amount: number): string {
+  const a = Number.parseInt(hex.slice(1), 16);
+  const b = Number.parseInt(other.slice(1), 16);
+  const channel = (shift: number) => Math.round(((a >> shift) & 255) * (1 - amount) + ((b >> shift) & 255) * amount);
+  return `#${[16, 8, 0].map((shift) => channel(shift).toString(16).padStart(2, "0")).join("")}`;
 }
 
 function shallowEqualStyle(a: React.CSSProperties | undefined, b: React.CSSProperties | undefined): boolean {
@@ -282,7 +294,6 @@ function AgentAvatarView({
   silhouette,
   expression,
   size = 40,
-  glyph = false,
   paused = false,
   indicator = null,
   indicatorLabel,
@@ -337,13 +348,19 @@ function AgentAvatarView({
     presentation.expression ??
     profile.expression;
   const shape = silhouette ?? profile.silhouette;
-  const eyes = cachedEyes(shown, Boolean(presentation.asleep));
+  const asleep = Boolean(presentation.asleep);
+  const visor = avatarVisor(shape);
+  const eyes = cachedEyes(shape, shown, asleep);
+  const mouth = asleep || activity === "done" ? "none" : avatarFace(shown).mouth;
   const plush = profile.style === "plush";
-  const body = cachedSilhouette(shape, plush ? 0.98 : 1);
+  const { body, furrow } = cachedHead(shape, size >= DETAIL_SIZE);
   // Cor fixa, não token: no OpenBot o avatar é igual nos dois temas, e as
   // ANSI do tema claro são escurecidas para texto, o que deixaria o corpo
-  // barrento. Os olhos usam a tinta do logo, que também não muda de tema.
+  // barrento.
   const fill = profile.color.fallback;
+  const deep = mix(fill, "#140a33", 0.42);
+  const screen = mix(fill, "#0d0820", 0.88);
+  const glow = mix(fill, "#ffffff", 0.72);
   const gradientId = `agent-avatar-${rawId.replace(/:/g, "")}`;
   const view = flames && flames.tongues.length > 0 ? fireView(size) : `${-VIEW} ${-VIEW} ${VIEW * 2} ${VIEW * 2}`;
 
@@ -376,77 +393,79 @@ function AgentAvatarView({
         aria-hidden="true"
         style={{ ["--agent-avatar-phase" as string]: `${-avatarAnimationPhase(seed).toFixed(3)}s` }}
       >
-        {plush ? (
-          <defs>
-            {/* Volume de pelúcia: luz no alto à esquerda, sombra embaixo.
-                Brancos e pretos translúcidos sobre a cor do agente, para
-                funcionar com qualquer cor da paleta e nos dois temas. */}
-            <radialGradient id={`${gradientId}-light`} cx="34%" cy="26%" r="72%">
-              <stop offset="0" stopColor="#ffffff" stopOpacity="0.42" />
-              <stop offset="0.45" stopColor="#ffffff" stopOpacity="0.1" />
-              <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id={`${gradientId}-shade`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0.5" stopColor="#000000" stopOpacity="0" />
-              <stop offset="1" stopColor="#000000" stopOpacity="0.26" />
-            </linearGradient>
-          </defs>
-        ) : null}
-        <g className="agent-avatar-figure">
-        <g className="bloub-avatar-body">
-          <path d={body} fill={fill} />
+        <defs>
+          <clipPath id={`${gradientId}-screen`}>
+            <rect x={visor.x - visor.w / 2} y={visor.y - visor.h / 2} width={visor.w} height={visor.h} rx={visor.h * 0.42} />
+          </clipPath>
           {plush ? (
             <>
-              <path d={body} fill={`url(#${gradientId}-shade)`} />
-              <path d={body} fill={`url(#${gradientId}-light)`} />
+            {/* Dois hemisférios: o direito fica na sombra, com corte seco no sulco. */}
+            <linearGradient id={`${gradientId}-half`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0.5" stopColor="#140a33" stopOpacity="0" />
+              <stop offset="0.5" stopColor="#140a33" stopOpacity="0.1" />
+            </linearGradient>
+            <linearGradient id={`${gradientId}-shade`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" stopOpacity="0.3" />
+              <stop offset="0.42" stopColor="#ffffff" stopOpacity="0" />
+              <stop offset="0.6" stopColor="#140a33" stopOpacity="0" />
+              <stop offset="1" stopColor="#140a33" stopOpacity="0.34" />
+            </linearGradient>
             </>
           ) : null}
-        </g>
-        <g className="bloub-avatar-face" fill="var(--openbot-logo-eye, #040007)">
-          <g className="agent-avatar-gaze">
-            <g className="agent-avatar-blink">
-              {activity === "done" ? (
-                /* Olhos sorrindo: nenhuma expressão de olho aberto lê como comemoração. */
-                <path d="M-46 4Q-30-28-14 4M14 4Q30-28 46 4" fill="none" stroke="var(--openbot-logo-eye, #040007)" strokeWidth={12} strokeLinecap="round" />
-              ) : eyes.map((item, index) => (
-                <path key={index} d={item.path} transform={item.transform} />
-              ))}
+        </defs>
+        <g className="agent-avatar-figure">
+          <g className="agent-avatar-crest">
+            {avatarCrest(shape).map((part, index) => {
+              const tone = part.tip ? mix(fill, "#ffffff", 0.3) : deep;
+              return part.stroke
+                ? <path key={index} d={part.d} fill="none" stroke={tone} strokeWidth={part.stroke} strokeLinecap="round" />
+                : <path key={index} d={part.d} fill={tone} stroke={tone} strokeWidth={4} strokeLinejoin="round" />;
+            })}
+          </g>
+          <g className="bloub-avatar-body">
+            <path d={body} fill={fill} />
+            {plush ? (
+              <>
+                <path d={body} fill={`url(#${gradientId}-shade)`} />
+                <path d={body} fill={`url(#${gradientId}-half)`} />
+              </>
+            ) : null}
+            <path className="agent-avatar-furrow" d={furrow} fill="none" stroke={deep} strokeWidth={7} strokeLinecap="round" opacity={0.75} />
+          </g>
+          <g transform={activity && COVERING_ACTIVITIES.has(activity) ? `translate(0 ${-ACTIVITY_FACE_LIFT})` : undefined}>
+          <rect
+            className="agent-avatar-screen"
+            x={visor.x - visor.w / 2}
+            y={visor.y - visor.h / 2}
+            width={visor.w}
+            height={visor.h}
+            rx={visor.h * 0.42}
+            fill={screen}
+            stroke={deep}
+            strokeWidth={5}
+          />
+          {/* O recorte fica fora do olhar: o olho se mexe, a tela não. */}
+          <g className="bloub-avatar-face" clipPath={`url(#${gradientId}-screen)`} fill={glow} stroke={glow} strokeWidth={EYE_STROKE} strokeLinecap="round" strokeLinejoin="round">
+            <g className="agent-avatar-gaze">
+              <g className="agent-avatar-blink">
+                {(activity === "done" ? cachedEyes(shape, "heureux", false) : eyes).map((item, index) => (
+                  <path key={index} d={item.path} transform={item.transform} fill={item.fill ? undefined : "none"} stroke={item.fill ? "none" : undefined} />
+                ))}
+              </g>
+              {mouth === "cursor" ? (
+                <rect className="agent-avatar-cursor" x={visor.x - 10} y={visor.y + visor.h * 0.2} width={20} height={8} rx={3} stroke="none" />
+              ) : mouth === "open" ? (
+                <ellipse className="agent-avatar-cursor" cx={visor.x} cy={visor.y + visor.h * 0.24} rx={6} ry={8} stroke="none" />
+              ) : null}
             </g>
           </g>
-        </g>
-        {glyph ? <CodebrainGlyph /> : null}
+          </g>
         </g>
         {activity ? <AvatarActivityScene activity={activity} color={fill} /> : null}
       </svg>
       {flames ? <FireLayer flames={flames} view={view} part="front" id={fireId} px={size * GENERATED_SVG_SCALE} /> : null}
       {indicator ? <AvatarIndicator kind={indicator} label={indicatorLabel} /> : null}
     </span>
-  );
-}
-
-/**
- * Glifo da marca: o cérebro `<|>` do logo do Codebrain
- * (src/assets/codebrain-logo.svg), reduzido e posto como marca d'água sobre o
- * corpo. É a parte Codebrain do avatar: a silhueta e a expressão são o
- * vocabulário do OpenBot, o glifo é a assinatura daqui.
- */
-function CodebrainGlyph(): React.ReactElement {
-  return (
-    <g
-      className="bloub-avatar-glyph"
-      fill="none"
-      stroke="var(--openbot-logo-eye, #040007)"
-      strokeWidth={7}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      opacity={0.32}
-      transform="translate(0 54) scale(0.42)"
-    >
-      <path d="M-30 -40 C -50 -40, -60 -20, -60 0 C -60 30, -40 50, 0 50 C 40 50, 60 30, 60 0 C 60 -20, 50 -40, 30 -40 Z" />
-      <path d="M0 -40 L0 50" />
-      <path d="M-25 -10 L-35 0 L-25 10" />
-      <path d="M25 -10 L35 0 L25 10" />
-    </g>
   );
 }
 

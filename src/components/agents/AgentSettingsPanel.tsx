@@ -171,7 +171,7 @@ function ProfilePage({ agent, providers, registry, save, openPage }: { agent: Ag
           aria-expanded={editorOpen ? "true" : "false"}
           onClick={() => setEditorOpen((open) => !open)}
         >
-          <HeatedAgentAvatar agentId={agent.id} seed={agent.avatar.seed} color={agent.avatar.color} size={88} motion="always" glyph />
+          <HeatedAgentAvatar agentId={agent.id} seed={agent.avatar.seed} color={agent.avatar.color} size={88} motion="always" />
           <span className="agent-settings-avatar-badge" aria-hidden="true">
             <Pencil className="agent-settings-avatar-badge-icon" />
           </span>

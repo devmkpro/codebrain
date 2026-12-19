@@ -2685,7 +2685,7 @@ textarea {
   pointer-events: none;
 }
 
-.bloub-avatar-svg > g:nth-of-type(2) > path:first-child {
+.bloub-avatar-body > path:first-child {
   stroke: var(--agent-avatar-outline, transparent);
   stroke-width: calc(var(--agent-avatar-outline-width, 1.5px) * 2);
   stroke-linejoin: round;

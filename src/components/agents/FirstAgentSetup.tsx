@@ -215,7 +215,7 @@ export function FirstAgentSetup({ mode = "first", templateId = null, onCancel, o
     <main className="conversation-panel first-agent-setup-panel" aria-labelledby={titleId} data-mode={mode}>
       <header className="window-drag first-agent-setup-header">
         <div className="first-agent-header-identity" data-avatar-seed={draft.avatarSeed}>
-          <AgentAvatar seed={draft.avatarSeed} color={draft.color} size={28} motion="idle" />
+          <AgentAvatar seed={draft.avatarSeed} color={draft.color} size={22} motion="idle" />
           <h1 aria-live="polite">{displayName}</h1>
         </div>
         {mode === "additional" && onCancel && (
@@ -230,7 +230,7 @@ export function FirstAgentSetup({ mode = "first", templateId = null, onCancel, o
           <h2 id={titleId} className="sr-only">{mode === "additional" ? t("agents.setup.titleAdditional") : t("agents.setup.titleFirst")}</h2>
 
           <div className="first-agent-live-avatar" data-avatar-seed={draft.avatarSeed}>
-            <AgentAvatar seed={draft.avatarSeed} color={draft.color} size={96} motion="idle" glyph />
+            <AgentAvatar seed={draft.avatarSeed} color={draft.color} size={96} motion="idle" />
           </div>
 
           <fieldset className="first-agent-avatar-fieldset first-agent-color-fieldset" disabled={submitting}>

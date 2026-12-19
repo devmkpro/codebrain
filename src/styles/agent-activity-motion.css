@@ -33,7 +33,7 @@
 
 /* Pensando */
 .agent-avatar[data-activity="think"] .agent-avatar-figure { animation: aa-ponder 3.6s ease-in-out infinite; }
-.agent-avatar[data-activity="think"] .agent-avatar-gaze { transform: translate(12px, -18px); }
+.agent-avatar[data-activity="think"] .agent-avatar-gaze { transform: translate(8px, -9px); }
 .aa-dot { transform-origin: center; animation: aa-dot 1.5s ease-in-out infinite; }
 .aa-chin { animation: aa-chin 1.8s ease-in-out infinite; }
 
@@ -60,7 +60,7 @@
 .aa-pencil { animation: aa-pencil 1.8s ease-in-out infinite; }
 
 /* Na web */
-.agent-avatar[data-activity="web"] .agent-avatar-gaze { transform: translateY(14px); }
+.agent-avatar[data-activity="web"] .agent-avatar-gaze { transform: translateY(3px); }
 .aa-meridian { transform-origin: center; animation: aa-meridian 2.4s linear infinite; }
 .aa-globe { animation: aa-float 2.4s ease-in-out infinite; }
 
@@ -85,14 +85,14 @@
 @keyframes aa-ponder { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(6deg) scale(1.02, 0.98); } }
 @keyframes aa-dot { 0%, 100% { opacity: 0.25; transform: scale(0.7); } 40% { opacity: 1; transform: scale(1); } }
 @keyframes aa-chin { 50% { transform: translateY(-7px); } }
-@keyframes aa-scan { 0%, 100% { transform: translate(-18px, 14px); } 45% { transform: translate(18px, 14px); } 55% { transform: translate(18px, 18px); } }
+@keyframes aa-scan { 0%, 100% { transform: translate(-9px, 2px); } 45% { transform: translate(9px, 2px); } 55% { transform: translate(9px, 4px); } }
 @keyframes aa-page { 0%, 55% { transform: scaleX(1); } 100% { transform: scaleX(-1); } }
 @keyframes aa-flip { 0%, 50%, 100% { transform: none; } 75% { transform: translate(-58px, -18px); } }
 @keyframes aa-peek { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
-@keyframes aa-hunt { 0%, 100% { transform: translate(-16px, 4px); } 50% { transform: translate(18px, 6px); } }
+@keyframes aa-hunt { 0%, 100% { transform: translate(-9px, 3px); } 50% { transform: translate(9px, 4px); } }
 @keyframes aa-lens { 0%, 100% { transform: translate(-52px, 2px) rotate(-6deg); } 50% { transform: translate(30px, 10px) rotate(8deg); } }
 @keyframes aa-bounce { 50% { transform: translateY(-3px) scale(1.018, 0.97); } }
-@keyframes aa-track { 0%, 100% { transform: translate(-12px, 14px); } 75% { transform: translate(14px, 14px); } }
+@keyframes aa-track { 0%, 100% { transform: translate(-9px, 3px); } 75% { transform: translate(9px, 3px); } }
 @keyframes aa-type { 0% { transform: scaleX(0); } 75%, 100% { transform: scaleX(1); } }
 @keyframes aa-caret { 50% { opacity: 0; } }
 @keyframes aa-tap { to { transform: translateY(-13px); } }

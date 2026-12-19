@@ -118,8 +118,8 @@ function Scene({ activity, color }: { activity: AvatarActivity; color: string })
           {[-1, 1].map((side) => (
             <g key={side} className={side < 0 ? "aa-mini" : "aa-mini aa-d1"}>
               <circle cx={side * 96} cy={70} r={32} fill={side < 0 ? "#58cfe6" : "#ff8fb4"} stroke="#000" strokeOpacity={0.18} strokeWidth={3} />
-              <rect x={side * 96 - 12} y={60} width={7} height={17} rx={3.5} fill={INK} />
-              <rect x={side * 96 + 5} y={60} width={7} height={17} rx={3.5} fill={INK} />
+              <rect x={side * 96 - 23} y={59} width={46} height={25} rx={10} fill={INK} />
+              <path d={`M${side * 96 - 7} 66l-6 5.5l6 5.5M${side * 96 + 7} 66l6 5.5l-6 5.5`} fill="none" stroke={PAPER} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" />
             </g>
           ))}
           <g className="aa-pass">

@@ -145,7 +145,7 @@ function AvatarSection(): React.ReactElement {
         ))}
       </Row>
       <Row label="Marca, foto e foto quebrada">
-        <AgentAvatar seed="frontend" size={56} glyph />
+        <AgentAvatar seed="frontend" size={56} />
         <AgentAvatar seed="frontend" size={56} url="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10' fill='%235855e5'/%3E%3C/svg%3E" />
         <AgentAvatar seed="frontend" size={56} url="http://127.0.0.1:1/nao-existe.png" />
       </Row>

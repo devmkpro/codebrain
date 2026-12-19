@@ -147,7 +147,7 @@
 /* ── Humor ───────────────────────────────────────────────────────────────
    O estado aparece na cor do contorno, não em texto: quem precisa de rótulo
    usa o selo da linha de agente da sidebar.                               */
-.agent-avatar[data-mood="failed"] .bloub-avatar-body {
+.agent-avatar[data-mood="failed"] :is(.bloub-avatar-body, .agent-avatar-crest) {
   filter: saturate(0.55);
 }
 

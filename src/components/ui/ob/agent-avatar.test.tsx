@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentAvatar, AgentAvatarChoice } from "./AgentAvatar";
 import { hasText, translateIn } from "../../../i18n/runtime";
 import {
+  ACTIVITY_FACE_LIFT,
   ALL_AVATAR_SILHOUETTES,
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
@@ -17,8 +18,10 @@ import {
   avatarProfile,
   avatarSeedForFace,
   avatarStyleForSeed,
+  avatarVisor,
   eyeLayout,
   silhouettePath,
+  silhouettePoints,
 } from "./agent-avatar";
 
 /* O que estes testes provam: o avatar de uma semente é sempre o mesmo, a
@@ -114,8 +117,8 @@ describe("humor", () => {
       for (const silhouette of ALL_AVATAR_SILHOUETTES) expect(hasText(avatarSilhouetteKey(silhouette), locale)).toBe(true);
       for (const expression of AVATAR_EXPRESSIONS) expect(hasText(avatarExpressionKey(expression), locale)).toBe(true);
     }
-    expect(translateIn("pt-BR", avatarSilhouetteKey("triangle"))).toBe("Triângulo");
-    expect(translateIn("en", avatarSilhouetteKey("triangle"))).toBe("Triangle");
+    expect(translateIn("pt-BR", avatarSilhouetteKey("hexagone"))).toBe("Chip");
+    expect(translateIn("en", avatarSilhouetteKey("cercle"))).toBe("Brain");
   });
 
   it("trabalhando respira e ganha anéis; parado, não", () => {
@@ -131,10 +134,20 @@ describe("humor", () => {
   });
 });
 
+function inside(outline: ReadonlyArray<{ x: number; y: number }>, x: number, y: number): boolean {
+  let hit = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i, i += 1) {
+    const a = outline[i]!;
+    const b = outline[j]!;
+    if (a.y > y !== b.y > y && x < ((b.x - a.x) * (y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
+
 describe("desenho", () => {
   it("toda silhueta gera um caminho fechado", () => {
     for (const silhouette of ALL_AVATAR_SILHOUETTES) {
-      const path = silhouettePath(silhouette, 100);
+      const path = silhouettePath(silhouette);
       expect(path.startsWith("M")).toBe(true);
       expect(path.endsWith("Z")).toBe(true);
       expect(path).not.toContain("NaN");
@@ -144,18 +157,45 @@ describe("desenho", () => {
 
   it("toda expressão desenha dois olhos", () => {
     for (const expression of AVATAR_EXPRESSIONS) {
-      const eyes = eyeLayout(expression, 100);
+      const eyes = eyeLayout(expression, avatarVisor("cercle"));
       expect(eyes).toHaveLength(2);
       for (const eye of eyes) {
         expect(eye.path).not.toContain("NaN");
-        expect(eye.transform).toMatch(/^translate\(-?[\d.]+ -?[\d.]+\) rotate\(-?[\d.]+\)$/);
+        expect(eye.transform).toMatch(/^translate\(-?[\d.]+ -?[\d.]+\)$/);
       }
     }
   });
 
+  it("nada do rosto sai da cabeça, em nenhuma forma ou expressão", () => {
+    for (const silhouette of ALL_AVATAR_SILHOUETTES) {
+      const outline = silhouettePoints(silhouette);
+      const visor = avatarVisor(silhouette);
+      const radius = visor.h * 0.42;
+      for (const lift of [0, ACTIVITY_FACE_LIFT]) {
+        for (let step = 0; step < 48; step += 1) {
+          const angle = (step / 48) * Math.PI * 2;
+          const x = visor.x + Math.sign(Math.cos(angle)) * (visor.w / 2 - radius) + Math.cos(angle) * radius;
+          const y = visor.y - lift + Math.sign(Math.sin(angle)) * (visor.h / 2 - radius) + Math.sin(angle) * radius;
+          expect(inside(outline, x, y), `${silhouette} tela (${Math.round(x)}, ${Math.round(y)}) subida ${lift}`).toBe(true);
+        }
+      }
+      for (const expression of AVATAR_EXPRESSIONS) {
+        for (const eye of eyeLayout(expression, visor)) {
+          expect(Math.abs(eye.x - visor.x) + eye.reach[0], `${silhouette} ${expression}`).toBeLessThanOrEqual(visor.w / 2);
+          expect(Math.abs(eye.y - visor.y) + eye.reach[1], `${silhouette} ${expression}`).toBeLessThanOrEqual(visor.h / 2);
+        }
+      }
+    }
+  });
+
+  it("cada expressão é um par de sinais diferente", () => {
+    const drawn = AVATAR_EXPRESSIONS.map((expression) => eyeLayout(expression, avatarVisor("cercle")).map((eye) => eye.path).join("|"));
+    expect(new Set(drawn).size).toBe(AVATAR_EXPRESSIONS.length);
+  });
+
   it("dormindo, os olhos fecham", () => {
-    const open = eyeLayout("neutre", 100);
-    const closed = eyeLayout("neutre", 100, { closed: true });
+    const open = eyeLayout("neutre", avatarVisor("cercle"));
+    const closed = eyeLayout("neutre", avatarVisor("cercle"), { closed: true });
     expect(closed[0]?.path).not.toBe(open[0]?.path);
   });
 });
@@ -191,20 +231,12 @@ describe("AgentAvatar", () => {
   it("o ponteiro troca a expressão e volta ao sair", () => {
     const { container } = render(<AgentAvatar seed="agente-1" />);
     const root = container.querySelector(".agent-avatar") as HTMLElement;
-    const resting = container.querySelector(".bloub-avatar-face path")?.getAttribute("transform");
+    const resting = container.querySelector(".bloub-avatar-face path")?.getAttribute("d");
     fireEvent.pointerEnter(root);
-    const hoveredTransform = container.querySelector(".bloub-avatar-face path")?.getAttribute("transform");
-    expect(hoveredTransform).not.toBe(resting);
+    const hoveredEye = container.querySelector(".bloub-avatar-face path")?.getAttribute("d");
+    expect(hoveredEye).not.toBe(resting);
     fireEvent.pointerLeave(root);
-    expect(container.querySelector(".bloub-avatar-face path")?.getAttribute("transform")).toBe(resting);
-  });
-
-  it("o glifo da marca entra só quando pedido", () => {
-    const { container: without } = render(<AgentAvatar seed="agente-1" />);
-    expect(without.querySelector(".bloub-avatar-glyph")).toBeNull();
-    cleanup();
-    const { container: with_ } = render(<AgentAvatar seed="agente-1" glyph />);
-    expect(with_.querySelector(".bloub-avatar-glyph")).not.toBeNull();
+    expect(container.querySelector(".bloub-avatar-face path")?.getAttribute("d")).toBe(resting);
   });
 
   it("o selo de estado aparece no canto e pode ter nome acessível", () => {

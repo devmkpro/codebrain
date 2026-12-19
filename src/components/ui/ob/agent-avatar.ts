@@ -10,11 +10,14 @@
  * mão, a lista de candidatos do "sortear outro", e o mapa de humor → estado,
  * expressão, anéis e respiração.
  *
- * O que é do Codebrain: a geometria. No OpenBot as silhuetas e os olhos vêm
- * do pacote de terceiros `@norbert_bodziony/bloub`, que é Solid e não está
- * disponível aqui; as curvas abaixo são implementação própria sobre o mesmo
- * vocabulário, então a troca do desenho por aquele pacote, se um dia ele
- * entrar, não muda a API nem os dados salvos.
+ * O que é do Codebrain: o desenho inteiro. O personagem nasce do logo `<|>`:
+ * uma cabeça em dois hemisférios com sulcos de cérebro, uma tela escura no
+ * rosto e olhos escritos em código (`< >`, `^_^`, `>_<`), com o cursor do
+ * terminal no lugar da boca. Os ids de silhueta e expressão continuam os
+ * mesmos porque estão salvos nos agentes; cada um ganhou uma forma daqui.
+ *
+ * A tela de cada cabeça é escolhida para caber nela, e os olhos são medidos
+ * pela tela: nada do rosto sai do corpo (agent-avatar.test.tsx confere).
  *
  * A paleta é a do Codebrain: o roxo da marca e as cores ANSI do terminal.
  */
@@ -56,8 +59,8 @@ export type AvatarStyle = "plush" | "flat";
 
 export type AvatarMood = "idle" | "working" | "waiting" | "failed" | "responded" | "connecting" | "asleep";
 
-/** Ângulos de amostragem da silhueta. 64 pontos, como no OpenBot. */
-const SAMPLES = 64;
+/** Ângulos de amostragem da silhueta: o bastante para cantos e lóbulos nítidos. */
+const SAMPLES = 96;
 
 const ANGLES = Array.from({ length: SAMPLES }, (_, index) => (index / SAMPLES) * Math.PI * 2);
 const COS = ANGLES.map(Math.cos);
@@ -145,72 +148,160 @@ function rectangle(halfWidth: number, top: number, bottom: number): number[] {
   });
 }
 
-const SILHOUETTE_RADII: Readonly<Record<AvatarSilhouetteId, Radii>> = {
-  cercle: Array.from({ length: SAMPLES }, () => 1),
-  galet: normalize(
-    ANGLES.map((angle) => 1 + 0.075 * Math.cos(2 * angle + 0.5) + 0.035 * Math.cos(3 * angle + 2.1)),
-  ),
-  squircle: superellipse(4.2),
-  capsule: superellipse(5.5, 1, 0.72),
-  triangle: polygon(3, -90, 4),
-  hexagone: polygon(6, 0, 2),
-  nuage: normalize(
-    disks([
-      { x: -0.44, y: 0.2, r: 0.54 },
-      { x: 0.46, y: 0.2, r: 0.5 },
-      { x: 0.02, y: 0.3, r: 0.6 },
-      { x: -0.24, y: -0.3, r: 0.48 },
-      { x: 0.3, y: -0.24, r: 0.44 },
-    ]),
-  ),
-  carre: polygon(4, 45, 3),
-  losange: polygon(4, -90, 3),
-  pentagone: polygon(5, -90, 3),
-  fantome: normalize(
-    smooth(
-      union(
-        disks([{ x: 0, y: -0.12, r: 0.8 }]),
-        rectangle(0.8, 0.12, 0.62),
-        disks([
-          { x: -0.54, y: 0.66, r: 0.27 },
-          { x: 0, y: 0.66, r: 0.27 },
-          { x: 0.54, y: 0.66, r: 0.27 },
-        ]),
-      ),
-      1,
+/** Mistura duas formas: 0 é só `a`, 1 é só `b`. Engorda polígonos finos. */
+function blend(a: Radii, b: Radii, amount: number): number[] {
+  return a.map((value, index) => value * (1 - amount) + (b[index] ?? 0) * amount);
+}
+
+const CIRCLE: Radii = Array.from({ length: SAMPLES }, () => 1);
+
+/** Tela do rosto, em unidades de viewBox: centro, largura e altura. */
+export interface AvatarVisor { x: number; y: number; w: number; h: number }
+
+/** Peça atrás da cabeça (antena, pino, chifre): traço grosso ou forma cheia. */
+export interface AvatarCrestPart { d: string; stroke?: number; tip?: boolean }
+
+interface HeadSpec {
+  radii: Radii;
+  /** Meia largura e meia altura finais da cabeça, em unidades de viewBox. */
+  half: readonly [number, number];
+  /** Centro vertical da cabeça: desce quando há algo em cima. */
+  cy: number;
+  visor: AvatarVisor;
+  crest?: readonly AvatarCrestPart[];
+  /** Estreita o topo (positivo) ou a base (negativo). */
+  taper?: number;
+}
+
+const mirror = (right: string, left: string, rest: Omit<AvatarCrestPart, "d"> = {}): AvatarCrestPart[] => [
+  { d: left, ...rest },
+  { d: right, ...rest },
+];
+
+const HEADS: Readonly<Record<AvatarSilhouetteId, HeadSpec>> = {
+  // Cérebro: cinco lóbulos em cima, base lisa.
+  cercle: {
+    radii: smooth(disks([
+      { x: -0.62, y: -0.22, r: 0.4 }, { x: -0.3, y: -0.56, r: 0.4 }, { x: 0.3, y: -0.56, r: 0.4 },
+      { x: 0.62, y: -0.22, r: 0.4 }, { x: -0.5, y: 0.24, r: 0.5 }, { x: 0.5, y: 0.24, r: 0.5 }, { x: 0, y: 0.3, r: 0.6 },
+    ]), 1),
+    half: [100, 92], cy: 0, visor: { x: 0, y: 12, w: 148, h: 84 },
+  },
+  // Broto: seixo torto com uma folha.
+  galet: {
+    radii: ANGLES.map((angle) => 1 + 0.06 * Math.cos(2 * angle + 0.5) + 0.035 * Math.cos(3 * angle + 2.1)),
+    half: [98, 82], cy: 14, visor: { x: 0, y: 20, w: 140, h: 80 },
+    crest: [
+      { d: "M0 -60Q-2 -84 4 -96", stroke: 11 },
+      { d: "M4 -90C6 -111 28 -117 47 -108C42 -88 24 -79 4 -90Z", tip: true },
+    ],
+  },
+  // Concha: o contorno do próprio logo, com antena.
+  squircle: {
+    radii: superellipse(3), half: [98, 82], cy: 14, taper: 0.14, visor: { x: 0, y: 20, w: 144, h: 82 },
+    crest: [{ d: "M0 -58V-92", stroke: 11 }, { d: "M-15 -100a15 15 0 1 0 30 0a15 15 0 1 0 -30 0Z", tip: true }],
+  },
+  // Terminal: janela larga com duas antenas.
+  capsule: {
+    radii: superellipse(5.5, 1, 0.74), half: [102, 74], cy: 20, visor: { x: 0, y: 24, w: 156, h: 82 },
+    crest: [
+      ...mirror("M34 -44L58 -88", "M-34 -44L-58 -88", { stroke: 11 }),
+      ...mirror("M47 -94a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z", "M-73 -94a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z", { tip: true }),
+    ],
+  },
+  // Pico: montanha de base larga.
+  triangle: {
+    radii: blend(polygon(3, -90, 8), CIRCLE, 0.4), half: [104, 96], cy: -2, visor: { x: 0, y: 28, w: 132, h: 76 },
+  },
+  // Chip: hexágono com pinos dos lados.
+  hexagone: {
+    radii: polygon(6, 0, 4), half: [94, 88], cy: 0, visor: { x: 0, y: 8, w: 134, h: 80 },
+    crest: [
+      ...mirror("M60 -44H98", "M-60 -44H-98", { stroke: 15 }),
+      ...mirror("M60 0H106", "M-60 0H-106", { stroke: 15 }),
+      ...mirror("M60 44H98", "M-60 44H-98", { stroke: 15 }),
+    ],
+  },
+  // Nuvem: deploy ambulante.
+  nuage: {
+    radii: smooth(disks([
+      { x: -0.6, y: 0.2, r: 0.46 }, { x: 0.6, y: 0.22, r: 0.44 }, { x: 0, y: 0.26, r: 0.56 },
+      { x: -0.26, y: -0.3, r: 0.52 }, { x: 0.38, y: -0.16, r: 0.44 },
+    ]), 1),
+    half: [106, 88], cy: 0, visor: { x: 0, y: 14, w: 146, h: 78 },
+  },
+  // Tecla: keycap com fones.
+  carre: {
+    radii: superellipse(6), half: [84, 84], cy: 8, taper: 0.12, visor: { x: 0, y: 14, w: 134, h: 82 },
+    crest: [
+      { d: "M-92 10C-92 -120 92 -120 92 10", stroke: 12 },
+      ...mirror("M80 -14h14a14 14 0 0 1 14 14v28a14 14 0 0 1 -14 14h-14Z", "M-80 -14h-14a14 14 0 0 0 -14 14v28a14 14 0 0 0 14 14h14Z", { tip: true }),
+    ],
+  },
+  // Gema: losango largo.
+  losange: {
+    radii: blend(polygon(4, -90, 5), CIRCLE, 0.45), half: [108, 98], cy: 0, visor: { x: 0, y: 6, w: 138, h: 76 },
+  },
+  // Gato: escudo com orelhas.
+  pentagone: {
+    radii: blend(polygon(5, 90, 5), CIRCLE, 0.35), half: [98, 88], cy: 12, visor: { x: 0, y: 8, w: 142, h: 78 },
+    crest: mirror(
+      "M26 -62L66 -108Q74 -116 78 -104L92 -34Z",
+      "M-26 -62L-66 -108Q-74 -116 -78 -104L-92 -34Z",
     ),
-  ),
-  meduse: normalize(
-    smooth(
-      union(
-        disks([{ x: 0, y: -0.18, r: 0.82 }]),
-        rectangle(0.82, 0, 0.3),
-        disks([
-          { x: -0.62, y: 0.4, r: 0.18 },
-          { x: -0.21, y: 0.46, r: 0.18 },
-          { x: 0.21, y: 0.46, r: 0.18 },
-          { x: 0.62, y: 0.4, r: 0.18 },
-        ]),
-      ),
-      1,
+  },
+  // Daemon: processo de fundo, com chifres.
+  fantome: {
+    radii: smooth(union(
+      disks([{ x: 0, y: -0.1, r: 0.8 }]), rectangle(0.8, 0.1, 0.62),
+      disks([{ x: -0.54, y: 0.66, r: 0.27 }, { x: 0, y: 0.66, r: 0.27 }, { x: 0.54, y: 0.66, r: 0.27 }]),
+    ), 1),
+    half: [88, 92], cy: 12, visor: { x: 0, y: 4, w: 138, h: 80 },
+    crest: mirror(
+      "M30 -62C50 -70 62 -88 60 -114C86 -100 92 -68 76 -40Z",
+      "M-30 -62C-50 -70 -62 -88 -60 -114C-86 -100 -92 -68 -76 -40Z", { tip: true },
     ),
-  ),
-  poulpe: normalize(
-    smooth(
-      union(
-        disks([{ x: 0, y: -0.2, r: 0.78 }]),
-        rectangle(0.66, 0.1, 0.5),
-        disks([
-          { x: -0.56, y: 0.56, r: 0.22 },
-          { x: -0.19, y: 0.62, r: 0.22 },
-          { x: 0.19, y: 0.62, r: 0.22 },
-          { x: 0.56, y: 0.56, r: 0.22 },
-        ]),
-      ),
-      1,
-    ),
-  ),
+  },
+  // Sonda: cúpula com antena e jatos.
+  meduse: {
+    radii: smooth(union(
+      disks([{ x: 0, y: -0.12, r: 0.84 }]), rectangle(0.84, 0, 0.36),
+      disks([{ x: -0.6, y: 0.46, r: 0.2 }, { x: -0.2, y: 0.52, r: 0.2 }, { x: 0.2, y: 0.52, r: 0.2 }, { x: 0.6, y: 0.46, r: 0.2 }]),
+    ), 1),
+    half: [96, 82], cy: 16, visor: { x: 0, y: 12, w: 142, h: 78 },
+    crest: [{ d: "M-26 -92Q0 -116 26 -92", stroke: 11, tip: true }, { d: "M0 -60V-84", stroke: 11 }],
+  },
+  // Polvo: muitos braços, muitas tarefas.
+  poulpe: {
+    radii: smooth(union(
+      disks([{ x: 0, y: -0.16, r: 0.8 }]), rectangle(0.7, 0.1, 0.5),
+      disks([{ x: -0.68, y: 0.52, r: 0.24 }, { x: -0.23, y: 0.64, r: 0.22 }, { x: 0.23, y: 0.64, r: 0.22 }, { x: 0.68, y: 0.52, r: 0.24 }]),
+    ), 1),
+    half: [98, 96], cy: 2, visor: { x: 0, y: -6, w: 138, h: 80 },
+  },
 };
+
+export const avatarVisor = (silhouette: AvatarSilhouetteId): AvatarVisor => HEADS[silhouette].visor;
+export const avatarCrest = (silhouette: AvatarSilhouetteId): readonly AvatarCrestPart[] => HEADS[silhouette].crest ?? [];
+
+/** Quanto a tela sobe quando há um objeto na frente do corpo (livro, terminal). */
+export const ACTIVITY_FACE_LIFT = 14;
+
+/** Contorno da cabeça em unidades de viewBox, já centrado e na medida. */
+export function silhouettePoints(silhouette: AvatarSilhouetteId): Array<{ x: number; y: number }> {
+  const { radii, half, cy, taper = 0 } = HEADS[silhouette];
+  const raw = radii.map((radius, index) => {
+    const y = radius * (SIN[index] ?? 0);
+    return { x: radius * (COS[index] ?? 0) * (1 + taper * y), y };
+  });
+  const xs = raw.map((point) => point.x);
+  const ys = raw.map((point) => point.y);
+  const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return raw.map((point) => ({
+    x: ((point.x - (left + right) / 2) / (right - left)) * 2 * half[0],
+    y: ((point.y - (top + bottom) / 2) / (bottom - top)) * 2 * half[1] + cy,
+  }));
+}
 
 /** Mesma ordem do OpenBot: é ela que a semente indexa. */
 export const AVATAR_SILHOUETTES: readonly AvatarSilhouetteId[] = [
@@ -267,47 +358,57 @@ export const avatarExpressionKey = (id: AvatarExpressionId): string => `avatar.e
 export const avatarStyleKey = (id: AvatarStyle): string => `avatar.style.${id}`;
 export const avatarColorKey = (id: AvatarColorId): string => `avatar.color.${id}`;
 
-/** Um olho: largura, altura, inclinação em graus e quanto está aberto. */
-export interface AvatarEye {
-  w: number;
-  h: number;
-  tilt: number;
-  open: number;
-}
+/* ── Rosto ────────────────────────────────────────────────────────────────
+   Cada olho é um sinal de código desenhado numa célula de -1 a 1. O par vira
+   um kaomoji com o cursor `_` no meio: é assim que o agente "fala" código.  */
+
+/** Curvas dos sinais, na célula de -1 a 1. `fill` pinta; o resto é traço. */
+const SIGNS = {
+  lt: { d: "M.5 -.8L-.5 0L.5 .8" },
+  gt: { d: "M-.5 -.8L.5 0L-.5 .8" },
+  caret: { d: "M-.72 .42L0 -.5L.72 .42" },
+  bar: { d: "M0 -.78V.78" },
+  block: { d: "M-.3 -.8H.3Q.5 -.8 .5 -.6V.6Q.5 .8 .3 .8H-.3Q-.5 .8 -.5 .6V-.6Q-.5 -.8 -.3 -.8Z", fill: true },
+  dash: { d: "M-.66 0H.66" },
+  under: { d: "M-.66 .5H.66" },
+  ring: { d: "M-.66 0A.66 .72 0 1 0 .66 0A.66 .72 0 1 0 -.66 0Z" },
+  target: { d: "M-.8 0A.8 .9 0 1 0 .8 0A.8 .9 0 1 0 -.8 0ZM0 -.04V.04" },
+  dot: { d: "M-.46 .1A.46 .4 0 1 0 .46 .1A.46 .4 0 1 0 -.46 .1Z", fill: true },
+  slash: { d: "M.5 -.6L-.5 .6" },
+  back: { d: "M-.5 -.6L.5 .6" },
+  plus: { d: "M0 -.76V.76M-.76 0H.76" },
+  smile: { d: "M-.68 -.2Q0 .72 .68 -.2" },
+  tilde: { d: "M-.76 .18C-.4 -.6 .4 .6 .76 -.18" },
+  open: { d: "M.36 -.84Q-.1 -.84 -.1 -.42Q-.1 0 -.46 0Q-.1 0 -.1 .42Q-.1 .84 .36 .84" },
+  close: { d: "M-.36 -.84Q.1 -.84 .1 -.42Q.1 0 .46 0Q.1 0 .1 .42Q.1 .84 -.36 .84" },
+  lens: { d: "M-.95 -.42H.95V0Q.95 .56 .4 .56H-.4Q-.95 .56 -.95 0Z", fill: true },
+} as const satisfies Record<string, { d: string; fill?: boolean }>;
+
+type SignId = keyof typeof SIGNS;
 
 export interface AvatarFace {
-  /** Deslocamento horizontal do par de olhos, em unidades de raio. */
-  shift: number;
-  /** Deslocamento vertical do par de olhos. */
-  lift: number;
-  /** Distância entre os olhos. */
-  split: number;
-  eyes: readonly [AvatarEye, AvatarEye];
+  eyes: readonly [SignId, SignId];
+  /** Boca: o cursor `_`, aberta (`o`), ou nenhuma. */
+  mouth: "cursor" | "open" | "none";
 }
 
-const eye = (w: number, h: number, tilt = 0, open = 1): AvatarEye => ({ w, h, tilt, open });
-const pair = (w: number, h: number, tilt = 0, open = 1): readonly [AvatarEye, AvatarEye] => [
-  eye(w, h, tilt, open),
-  eye(w, h, -tilt, open),
-];
-
 const FACES: Readonly<Record<AvatarExpressionId, AvatarFace>> = {
-  neutre: { shift: 0.04, lift: 0.06, split: 0.31, eyes: pair(0.186, 0.412) },
-  attentif: { shift: 0.02, lift: 0.04, split: 0.32, eyes: pair(0.21, 0.44) },
-  surpris: { shift: 0.01, lift: 0.0, split: 0.34, eyes: pair(0.45, 0.47) },
-  excite: { shift: 0.02, lift: -0.04, split: 0.35, eyes: pair(0.4, 0.56, -10) },
-  heureux: { shift: 0.02, lift: 0.05, split: 0.33, eyes: pair(0.27, 0.17, 14) },
-  hilare: { shift: 0.01, lift: 0.07, split: 0.34, eyes: pair(0.34, 0.13, 20) },
-  colere: { shift: 0.01, lift: 0.04, split: 0.33, eyes: pair(0.34, 0.15, 30) },
-  triste: { shift: 0.01, lift: -0.06, split: 0.32, eyes: pair(0.22, 0.4, -28) },
-  effraye: { shift: 0.0, lift: -0.08, split: 0.36, eyes: pair(0.4, 0.6) },
-  mefiant: { shift: 0.07, lift: 0.03, split: 0.31, eyes: [eye(0.21, 0.4), eye(0.22, 0.15)] },
-  confus: { shift: -0.08, lift: 0.02, split: 0.32, eyes: [eye(0.2, 0.44, -18), eye(0.28, 0.17, 14)] },
-  curieux: { shift: 0.09, lift: -0.05, split: 0.32, eyes: [eye(0.24, 0.46, -8), eye(0.2, 0.38, -8)] },
-  fier: { shift: 0.02, lift: 0.08, split: 0.33, eyes: pair(0.3, 0.15, 18) },
-  timide: { shift: -0.1, lift: -0.07, split: 0.28, eyes: pair(0.17, 0.3) },
-  blase: { shift: -0.12, lift: 0.01, split: 0.31, eyes: pair(0.3, 0.12) },
-  somnolent: { shift: 0.03, lift: -0.05, split: 0.31, eyes: pair(0.2, 0.42, 0, 0.42) },
+  neutre: { eyes: ["lt", "gt"], mouth: "none" },
+  attentif: { eyes: ["block", "block"], mouth: "none" },
+  surpris: { eyes: ["ring", "ring"], mouth: "cursor" },
+  excite: { eyes: ["plus", "plus"], mouth: "cursor" },
+  heureux: { eyes: ["caret", "caret"], mouth: "cursor" },
+  hilare: { eyes: ["gt", "lt"], mouth: "cursor" },
+  colere: { eyes: ["back", "slash"], mouth: "cursor" },
+  triste: { eyes: ["slash", "back"], mouth: "cursor" },
+  effraye: { eyes: ["target", "target"], mouth: "open" },
+  mefiant: { eyes: ["block", "dash"], mouth: "none" },
+  confus: { eyes: ["ring", "tilde"], mouth: "cursor" },
+  curieux: { eyes: ["open", "close"], mouth: "none" },
+  fier: { eyes: ["lens", "lens"], mouth: "none" },
+  timide: { eyes: ["dot", "dot"], mouth: "cursor" },
+  blase: { eyes: ["dash", "dash"], mouth: "cursor" },
+  somnolent: { eyes: ["under", "under"], mouth: "none" },
 };
 
 export function avatarFace(expression: AvatarExpressionId): AvatarFace {
@@ -729,25 +830,17 @@ export const AVATAR_HOVER_EXPRESSIONS: readonly AvatarExpressionId[] = [
 
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/**
- * Caminho fechado e suave pelos 64 pontos da silhueta (Catmull-Rom em
- * segmentos cúbicos). `scale` é o raio em unidades de viewBox.
- */
-export function silhouettePath(silhouette: AvatarSilhouetteId, scale: number, squash = 1): string {
-  const radii = SILHOUETTE_RADII[silhouette];
-  const points = radii.map((radius, index) => ({
-    x: radius * (COS[index] ?? 0) * scale,
-    y: radius * (SIN[index] ?? 0) * scale * squash,
-  }));
+/** Caminho fechado e suave pelo contorno (Catmull-Rom em segmentos cúbicos). */
+export function silhouettePath(silhouette: AvatarSilhouetteId): string {
+  const points = silhouettePoints(silhouette);
   const tension = 1 / 6;
-  const first = points[0];
-  if (!first) return "";
-  let path = `M${round(first.x)} ${round(first.y)}`;
+  const at = (index: number) => points[(index + points.length) % points.length]!;
+  let path = `M${round(at(0).x)} ${round(at(0).y)}`;
   for (let index = 0; index < points.length; index += 1) {
-    const before = points[(index - 1 + points.length) % points.length]!;
-    const here = points[index]!;
-    const next = points[(index + 1) % points.length]!;
-    const after = points[(index + 2) % points.length]!;
+    const before = at(index - 1);
+    const here = at(index);
+    const next = at(index + 1);
+    const after = at(index + 2);
     const c1x = here.x + (next.x - before.x) * tension;
     const c1y = here.y + (next.y - before.y) * tension;
     const c2x = next.x - (after.x - here.x) * tension;
@@ -757,44 +850,70 @@ export function silhouettePath(silhouette: AvatarSilhouetteId, scale: number, sq
   return `${path}Z`;
 }
 
-/** Olho em cápsula: retângulo de cantos totalmente arredondados. */
-export function eyePath(width: number, height: number): string {
-  const halfWidth = Math.max(width, 0.01) / 2;
-  const halfHeight = Math.max(height, 0.01) / 2;
-  const radius = Math.min(halfWidth, halfHeight);
-  const w = round(halfWidth);
-  const h = round(halfHeight);
-  const r = round(radius);
-  return (
-    `M${-w} ${round(-halfHeight + radius)}` +
-    `A${r} ${r} 0 0 1 ${round(-halfWidth + radius)} ${-h}` +
-    `L${round(halfWidth - radius)} ${-h}` +
-    `A${r} ${r} 0 0 1 ${w} ${round(-halfHeight + radius)}` +
-    `L${w} ${round(halfHeight - radius)}` +
-    `A${r} ${r} 0 0 1 ${round(halfWidth - radius)} ${h}` +
-    `L${round(-halfWidth + radius)} ${h}` +
-    `A${r} ${r} 0 0 1 ${-w} ${round(halfHeight - radius)}Z`
-  );
+/** Sulcos do cérebro na testa: o do meio separa os hemisférios, como no logo. */
+export function furrowPath(silhouette: AvatarSilhouetteId, detailed: boolean): string {
+  const points = silhouettePoints(silhouette);
+  // Começa na borda de dentro: o contorno fica em x=0, que nem sempre é o ponto mais alto.
+  const top = Math.min(...points.filter((point) => Math.abs(point.x) < 8).map((point) => point.y)) + 4;
+  const { y, h } = HEADS[silhouette].visor;
+  const room = y - h / 2 - top;
+  const middle = `M0 ${round(top)}V${round(top + room)}`;
+  if (!detailed || room < 24) return middle;
+  const fold = top + room * 0.56;
+  const bend = Math.min(room * 0.3, 14);
+  return `${middle}M20 ${round(fold)}q10 ${round(-bend)} 20 0t18 ${round(bend * 0.4)}M-20 ${round(fold)}q-10 ${round(-bend)} -20 0t-18 ${round(bend * 0.4)}`;
 }
 
-/** Posição e matriz de cada olho da expressão, em unidades de viewBox. */
+/** Traço dos olhos, em unidades de viewBox. Grosso para ler em 28 px. */
+export const EYE_STROKE = 13;
+
+export interface AvatarEyeShape {
+  path: string;
+  transform: string;
+  fill: boolean;
+  /** Meia largura e meia altura ocupadas, com o traço. */
+  reach: readonly [number, number];
+  x: number;
+  y: number;
+}
+
+/** Escala um caminho da célula de -1 a 1 (coordenadas absolutas, com arcos). */
+function scaleSign(d: string, w: number, h: number): string {
+  return d.replace(/([MLHVQCAZ])([^MLHVQCAZ]*)/g, (_, command: string, rest: string) => {
+    const values = (rest.match(/-?\d*\.?\d+/g) ?? []).map(Number);
+    const scaled = values.map((value, index) => {
+      if (command === "H") return value * w;
+      if (command === "V") return value * h;
+      if (command === "A") {
+        const slot = index % 7;
+        return slot === 0 || slot === 5 ? value * w : slot === 1 || slot === 6 ? value * h : value;
+      }
+      return index % 2 === 0 ? value * w : value * h;
+    });
+    return command + scaled.map(round).join(" ");
+  });
+}
+
+/** Os dois olhos da expressão, medidos pela tela da cabeça. */
 export function eyeLayout(
   expression: AvatarExpressionId,
-  scale: number,
-  options: { eyeScale?: number; closed?: boolean } = {},
-): Array<{ path: string; transform: string }> {
-  const face = FACES[expression];
-  const eyeScale = options.eyeScale ?? 1;
-  return face.eyes.map((item, index) => {
-    const side = index === 0 ? -1 : 1;
-    const x = (face.shift + side * face.split) * scale;
-    const y = -face.lift * scale;
-    const open = options.closed ? 0.08 : item.open;
-    const width = item.w * scale * eyeScale;
-    const height = item.h * scale * eyeScale * open;
+  visor: AvatarVisor,
+  options: { closed?: boolean } = {},
+): AvatarEyeShape[] {
+  const halfWidth = visor.w * 0.145;
+  const halfHeight = visor.h * 0.29;
+  return FACES[expression].eyes.map((id, index) => {
+    const sign: { d: string; fill?: boolean } = SIGNS[options.closed ? "smile" : id];
+    const x = round(visor.x + (index === 0 ? -1 : 1) * visor.w * 0.25);
+    const y = round(visor.y);
+    const edge = sign.fill ? 0 : EYE_STROKE / 2;
     return {
-      path: eyePath(width, height),
-      transform: `translate(${round(x)} ${round(y)}) rotate(${round(item.tilt)})`,
+      path: scaleSign(sign.d, halfWidth, halfHeight),
+      transform: `translate(${x} ${y})`,
+      fill: Boolean(sign.fill),
+      reach: [halfWidth + edge, halfHeight + edge],
+      x,
+      y,
     };
   });
 }
