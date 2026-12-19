@@ -34,6 +34,8 @@ import { getTokenTracker } from "./services/token-tracker";
 import { installRoleSkills } from "./services/role-skills";
 import { startUsageRefresh } from "./services/accounts";
 import { closeSharedMcpHub } from "./services/shared-mcp";
+import { runShutdownSteps, stopInstallDirProcesses } from "./services/update-shutdown";
+import { chatProcessPids } from "./services/chat/transports/shared/process";
 
 guardConsoleOutput(log.transports.console);
 log.initialize();
@@ -116,8 +118,12 @@ app.whenReady().then(async () => {
   setupAutoUpdater(ctx.mainWindow, async () => {
     // NSIS starts before Electron emits before-quit. Release terminal process
     // trees first so the installer cannot race CLI children holding app files.
-    await disposeCommands(ctx);
-    await ctx.ptyManager.killAllForUpdate();
+    await runShutdownSteps({
+      comandos: () => disposeCommands(ctx),
+      agentes: () => ctx.ptyManager.killAllForUpdate(chatProcessPids()),
+      mcps: () => closeSharedMcpHub(),
+      instalacao: () => app.isPackaged ? stopInstallDirProcesses(path.dirname(process.execPath), app.getAppMetrics().map(metric => metric.pid)) : Promise.resolve(),
+    });
   });
 
   // Discord Rich Presence (fire-and-forget, silent if Discord not running)
@@ -341,7 +347,8 @@ let commandQuitDrain: Promise<void> | null = null;
 app.on("before-quit", async (event) => {
   const ctx = appContext;
   if (!ctx) return;
-  if (hasRunningCommands(ctx)) {
+  // O instalador já está aberto esperando o app sair: adiar a saída faz a atualização falhar.
+  if (hasRunningCommands(ctx) && !isUpdateInstallRequested()) {
     event.preventDefault();
     if (!commandQuitDrain) {
       commandQuitDrain = disposeCommands(ctx).finally(() => { app.quit(); });

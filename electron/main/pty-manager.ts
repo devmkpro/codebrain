@@ -863,10 +863,10 @@ export class PtyManager extends EventEmitter {
   }
 
   /** Stop Windows CLI descendants before closing their ConPTY handles. */
-  async killAllForUpdate(): Promise<void> {
+  async killAllForUpdate(chatPids: readonly number[] = []): Promise<void> {
     if (IS_WIN) {
       const taskkill = nodepath.join(process.env.SystemRoot || "C:\\Windows", "System32", "taskkill.exe");
-      const pids = [...this.panes.keys()].map(id => this.getPid(id))
+      const pids = [...new Set([...[...this.panes.keys()].map(id => this.getPid(id)), ...chatPids])]
         .filter((pid): pid is number => pid !== null && Number.isInteger(pid) && pid > 0 && pid !== process.pid);
       await Promise.all(pids.map(pid => new Promise<void>(resolve => {
         execFile(taskkill, ["/PID", String(pid), "/T", "/F"],

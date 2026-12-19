@@ -6,9 +6,10 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   quitAndInstall: vi.fn(),
   send: vi.fn(),
+  exit: vi.fn(),
 }));
 vi.mock("electron", () => ({
-  app: { isPackaged: false },
+  app: { isPackaged: false, exit: mocks.exit },
   ipcMain: { handle: (name: string, fn: (...args: any[]) => any) => mocks.handlers.set(name, fn) },
 }));
 vi.mock("electron-updater", () => ({
@@ -55,4 +56,18 @@ it("prepares shutdown once before starting the installer even if IPC is repeated
   finish(); await first;
   await vi.advanceTimersByTimeAsync(200);
   expect(mocks.quitAndInstall).toHaveBeenCalledTimes(1);
+});
+
+it("forces the app out when shutdown hangs, but never after the installer failed", async () => {
+  const { setupAutoUpdater } = await import("./auto-updater");
+  const { autoUpdater } = await import("electron-updater");
+  setupAutoUpdater({ webContents: { send: mocks.send } } as any);
+  await mocks.handlers.get("update:install")!();
+  await vi.advanceTimersByTimeAsync(300);
+  autoUpdater.emit("error", new Error("installer could not start"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(mocks.exit).not.toHaveBeenCalled();
+  await mocks.handlers.get("update:install")!();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);
 });

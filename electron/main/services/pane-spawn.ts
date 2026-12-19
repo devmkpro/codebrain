@@ -32,6 +32,7 @@ import { API_KEY_TEMPLATE } from "./chat/cli-login";
 import { sessionScope } from "./native-session-store";
 import { maskAccessSecrets } from "./access-vault-runtime";
 import { isWorkspaceDirectory } from "./workspace-list";
+import { isUpdateInstalling } from "./update-state";
 import type { NativeSession } from "../../../src/types/native-session";
 import type { ChatMessage } from "../../../src/types/chat";
 import { randomUUID } from "node:crypto";
@@ -207,7 +208,9 @@ export function paneMissionMetadata(ctx: AppContext, paneId: string): {
 const resumeFlights = new WeakMap<AppContext, Map<string, Promise<Awaited<ReturnType<typeof spawnPaneOnce>>>>>();
 
 /** Coalesce concurrent requests for the same conversation before any await. */
-export async function spawnPaneInternal(ctx: AppContext, config: SpawnPaneConfig) {
+export async function spawnPaneInternal(ctx: AppContext, config: SpawnPaneConfig): ReturnType<typeof spawnPaneOnce> {
+  // A fila de abertura em segundo plano continua na janela enquanto a atualização encerra os agentes.
+  if (isUpdateInstalling()) return { ok: false, error: "O Codebrain está sendo atualizado." };
   const id = config.session?.id ?? config.claudeSessionId;
   if (!id && !config.paneId) return spawnPaneOnce(ctx, config);
   const key = id

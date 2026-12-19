@@ -2,6 +2,12 @@
 import { spawn as spawnChild, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { childStreams, type JsonRpcStreams } from "./json-rpc";
 import { resolveSpawnTarget } from "./spawn-target";
+import { isUpdateInstalling } from "../../../update-state";
+
+const running = new Set<number>();
+
+/** PIDs dos CLIs abertos pelo chat, para a atualização encerrar a árvore de cada um. */
+export function chatProcessPids(): number[] { return [...running]; }
 
 export interface SpawnedProcess {
   streams: JsonRpcStreams;
@@ -27,6 +33,7 @@ export function shutdownChild(child: ChildProcessWithoutNullStreams, graceMs = 3
 }
 
 function spawnResolved(command: string, args: string[], options: Parameters<ProcessSpawner>[2], allowShell: boolean): SpawnedProcess {
+  if (isUpdateInstalling()) throw new Error("O Codebrain está sendo atualizado.");
   const target = resolveSpawnTarget(command, args, { env: options.env, allowShell });
   if (!target) throw new Error(`Não encontrei o executável "${command}".`);
   const child = spawnChild(target.command, target.args, {
@@ -36,6 +43,11 @@ function spawnResolved(command: string, args: string[], options: Parameters<Proc
     windowsHide: true,
     ...(target.verbatim ? { windowsVerbatimArguments: true } : {}),
   });
+  const { pid } = child;
+  if (pid) {
+    running.add(pid);
+    child.once("exit", () => running.delete(pid));
+  }
   let stderr = "";
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-4_000); });

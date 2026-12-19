@@ -7,9 +7,11 @@ import { autoUpdater } from "electron-updater";
 import log from "electron-log/main.js";
 import { execSync } from "node:child_process";
 import * as path from "node:path";
+import { isUpdateInstalling, setUpdateInstalling } from "./services/update-state";
 
 let windowRef: BrowserWindow | null = null;
-let updateRequested = false;
+/** O app já deveria ter saído: passa disso só se algo travou o encerramento. */
+const FORCE_EXIT_MS = 4_000;
 let ipcRegistered = false;
 
 /**
@@ -83,7 +85,7 @@ export function setupAutoUpdater(
   });
 
   autoUpdater.on("error", (err) => {
-    updateRequested = false;
+    setUpdateInstalling(false);
     windowRef?.webContents.send("update:error", { message: err.message });
   });
 
@@ -108,9 +110,9 @@ export function setupAutoUpdater(
     });
 
     ipcMain.handle("update:install", async () => {
-      if (updateRequested) return { ok: true };
+      if (isUpdateInstalling()) return { ok: true };
       try {
-        updateRequested = true;
+        setUpdateInstalling(true);
         // Notify renderer that install is starting (for UI feedback)
         windowRef?.webContents.send("update:installing");
         if (onBeforeInstall) {
@@ -119,8 +121,9 @@ export function setupAutoUpdater(
         setTimeout(() => {
           try {
             autoUpdater.quitAndInstall(true, true);
+            setTimeout(() => { if (isUpdateInstalling()) app.exit(0); }, FORCE_EXIT_MS);
           } catch (err: any) {
-            updateRequested = false;
+            setUpdateInstalling(false);
             log.error("[auto-updater] quitAndInstall failed:", err);
             windowRef?.webContents.send("update:error", { message: err.message ?? "Falha ao instalar atualização" });
           }
@@ -128,7 +131,7 @@ export function setupAutoUpdater(
         return { ok: true };
       } catch (err: any) {
         log.error("[auto-updater] quitAndInstall failed:", err);
-        updateRequested = false;
+        setUpdateInstalling(false);
         return { ok: false, error: err.message ?? "Falha ao instalar atualização" };
       }
     });
@@ -147,7 +150,7 @@ export function teardownAutoUpdater(): void {
 }
 
 export function isUpdateInstallRequested(): boolean {
-  return updateRequested;
+  return isUpdateInstalling();
 }
 
 export function getMostRecentBackup(): string | null {

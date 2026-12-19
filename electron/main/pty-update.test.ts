@@ -44,3 +44,13 @@ it("uses normal PTY shutdown outside Windows", async () => {
   expect(mocks.execFile).not.toHaveBeenCalled();
   expect(manager.killAll).toHaveBeenCalledOnce();
 });
+
+it("also terminates the process trees opened by chat agents", async () => {
+  vi.stubGlobal("process", { ...process, platform: "win32" });
+  const { PtyManager } = await import("./pty-manager");
+  const manager = Object.create(PtyManager.prototype);
+  Object.assign(manager, { panes: new Map([["chat", {}]]), getPid: () => null, killAll: vi.fn() });
+  mocks.execFile.mockImplementation((_exe, _args, _opts, callback) => callback(null));
+  await manager.killAllForUpdate([4321, 4321, 8765]);
+  expect(mocks.execFile.mock.calls.map(call => call[1][1])).toEqual(["4321", "8765"]);
+});
