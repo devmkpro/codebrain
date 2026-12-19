@@ -14,6 +14,28 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.7",
+    "date": "19/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Os avatares dos agentes têm desenho próprio do Codebrain: cabeça em dois hemisférios como o logo, tela no rosto e olhos escritos em código. Cada agente mantém a forma, a cor e a expressão que já tinha."
+      },
+      {
+        "kind": "fix",
+        "text": "Com muitos agentes, a abertura não relê mais as skills a cada agente. Num teste com 48 agentes simulados, todos ficam prontos em cerca de 22 segundos; antes, não terminavam em 75."
+      },
+      {
+        "kind": "fix",
+        "text": "Na abertura, os agentes do Antigravity, do Gemini e de CLIs ACP só iniciam o processo na primeira mensagem, e a conversa salva é retomada."
+      },
+      {
+        "kind": "fix",
+        "text": "Os olhos dos avatares não saem mais do rosto, e o livro, o terminal e os outros objetos de atividade voltam a ter contorno."
+      }
+    ]
+  },
+  {
     "version": "3.3.6",
     "date": "18/12/2026",
     "highlights": [
