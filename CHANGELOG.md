@@ -2,6 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.8] — 2026-12-19
+
+### Fixes
+
+- A abertura não trava mais para quem tem muitas conversas salvas. O Codebrain relia todas elas do disco a cada consulta de um agente; agora lê cada uma uma vez. Num teste com 48 agentes e 373 conversas, a maior pausa caiu de 16 segundos para meio segundo.
+- Ao clicar em atualizar, o Codebrain encerra os agentes, os comandos e os servidores MCP antes de abrir o instalador, e nenhum agente novo abre nesse intervalo.
+- O instalador para Windows fecha tudo o que roda da pasta do Codebrain e tenta de novo quando algo volta a abrir. Se não conseguir, reabre a versão instalada.
+
 ## [3.3.7] — 2026-12-19
 
 ### Features
