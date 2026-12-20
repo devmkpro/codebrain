@@ -12,6 +12,8 @@
   "tour.talks.text": "Um agente guarda várias conversas. Troque, renomeie ou apague. O que for apagado fica 7 dias na lixeira.",
   "tour.levels.title": "Eles sobem de nível com você",
   "tour.levels.text": "Cada trabalho terminado vale XP. Complete missões, mantenha a sequência e veja o time pegar fogo.",
+  "tour.import.title": "Traga o que você já tem",
+  "tour.import.text": "Skills e agentes dos harness instalados neste computador. Importe agora ou depois, em Configurações, Importação local.",
   "tour.setup.title": "Deixe com a sua cara",
   "tour.setup.text": "Dá para mudar tudo depois nas Configurações.",
   "tour.setup.theme": "Tema",

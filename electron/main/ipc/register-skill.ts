@@ -4,6 +4,7 @@ import * as path from "node:path";
 import * as os from "node:os";
 import type { AppContext } from "../context";
 import { setupClaudeIntegration } from "../services/setup-claude";
+import { requestSkillSync } from "../services/skill-sync";
 import { createMarketplace, humanMarketplaceError } from "../services/marketplace";
 
 const SKILLS_DIR = path.join(os.homedir(), ".codebrain", "skills");
@@ -67,6 +68,9 @@ function copyDirRecursive(src: string, dest: string): void {
 // ── Registration ──
 
 export function registerSkillHandlers(_ctx: AppContext): void {
+  const spread = (delayMs?: number) => requestSkillSync(delayMs, error => console.warn("[skill-sync]", error));
+  // Depois da abertura, para não disputar disco com a janela e os agentes.
+  spread(20_000);
   const marketplace = createMarketplace({
     homeDir: os.homedir(),
     skillsDir: SKILLS_DIR,
@@ -174,7 +178,9 @@ export function registerSkillHandlers(_ctx: AppContext): void {
   // Marketplace (skills.sh). `targets`: codebrain | claude | agents; vazio = todos.
   ipcMain.handle("skill:installFromRegistry", async (_evt, args: { id: string; targets?: string[] }) => {
     try {
-      return await marketplace.install(args?.id, args?.targets);
+      const result = await marketplace.install(args?.id, args?.targets);
+      spread();
+      return result;
     } catch (err) {
       return { ok: false, error: humanMarketplaceError(err) };
     }
@@ -184,6 +190,7 @@ export function registerSkillHandlers(_ctx: AppContext): void {
       if (typeof args?.id !== "string" || !/^[a-zA-Z0-9_-]+$/.test(args.id)) throw new Error("Identificador de skill inválido");
       const skillDir = path.join(SKILLS_DIR, args.id);
       if (fs.existsSync(skillDir)) fs.rmSync(skillDir, { recursive: true, force: true });
+      spread();
       return { ok: true };
     } catch (err: any) {
       return { ok: false, error: err?.message || String(err) };
@@ -193,7 +200,9 @@ export function registerSkillHandlers(_ctx: AppContext): void {
   ipcMain.handle("skill:sync", async (_evt, args: { direction: "pull" | "push" }) => {
     if (args?.direction !== "pull") return { ok: false, error: "Publicar skills não é suportado." };
     try {
-      return await marketplace.update();
+      const result = await marketplace.update();
+      spread();
+      return result;
     } catch (err) {
       return { ok: false, results: [], error: humanMarketplaceError(err) };
     }

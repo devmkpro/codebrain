@@ -6,10 +6,11 @@
    instaladas nos CLIs e `codeBrainApp.skill` (registryIndex,
    installFromRegistry, uninstallSkill, sync) para o marketplace. */
 import React from "react";
-import { Blocks, Check, Download, Package, Palette, Rocket, ScanSearch, Sparkles, Users } from "lucide-react";
+import { Blocks, Check, Download, LoaderCircle, Package, Palette, Rocket, ScanSearch, Sparkles, Users } from "lucide-react";
 import { SlidingTabs } from "../../components/ui/ob/SlidingTabs";
 import { Switch } from "../../components/ui/ob/Switch";
 import { notify } from "../../lib/notify";
+import { useSkillInstalls } from "../../stores/skill-installs-store";
 import { Select } from "../../components/ui/ob/Select";
 import {
   DetailPanel,
@@ -244,34 +245,77 @@ function SkillDetail({
   );
 }
 
+/** Linha memorizada: instalar uma skill redesenha só a linha dela, não o catálogo inteiro. */
+const MarketRow = React.memo(function MarketRow({ id, name, description, state, onInstall }: {
+  id: string;
+  name: string;
+  description: string;
+  state: "available" | "installing" | "installed";
+  onInstall: (id: string) => void;
+}) {
+  const { t } = useText();
+  return (
+    <li className="marketplace-app-row cb-market-row">
+      <span className="ob-row-icon">
+        <Package aria-hidden="true" />
+      </span>
+      <span className="marketplace-app-row-copy">
+        <span className="marketplace-app-row-name">{name}</span>
+        <span className="marketplace-app-row-tagline">{description}</span>
+      </span>
+      <span className="marketplace-app-row-status">
+        {state === "installed" ? (
+          <span className="cb-market-installed">
+            <Check aria-hidden="true" />
+            {t("skills.market.installed")}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="ui-button ui-button-variant-secondary ui-button-size-sm"
+            aria-label={t(state === "installing" ? "skills.market.installingNamed" : "skills.market.installNamed", { name })}
+            aria-busy={state === "installing"}
+            disabled={state === "installing"}
+            onClick={() => onInstall(id)}
+          >
+            {state === "installing" && <LoaderCircle className="cb-market-spinner" aria-hidden="true" />}
+            {t(state === "installing" ? "skills.market.installing" : "skills.market.install")}
+          </button>
+        )}
+      </span>
+    </li>
+  );
+});
+
 function MarketplaceTab() {
   const { t } = useText();
   const [query, setQuery] = React.useState("");
-  const [busy, setBusy] = React.useState<string | null>(null);
+  const search = React.useDeferredValue(query);
+  const [syncing, setSyncing] = React.useState(false);
+  const running = useSkillInstalls((state) => state.running);
+  const done = useSkillInstalls((state) => state.done);
   const index = useResource<MarketSkill[] | null>(
     async () => {
+      const settled = Object.keys(useSkillInstalls.getState().done);
       const result = await app()?.skill?.registryIndex?.();
       if (!result?.ok) return null;
+      useSkillInstalls.getState().forget(settled);
       const installed = new Set(((result.installed ?? []) as MarketSkill[]).map((skill) => skill.id));
       return ((result.index?.skills ?? []) as MarketSkill[]).map((skill) => ({ ...skill, installed: skill.installed || installed.has(skill.id) }));
     },
     [],
     null,
   );
-  const act = async (skill: MarketSkill) => {
-    setBusy(skill.id);
-    try {
-      const result = skill.installed ? await app()?.skill?.uninstallSkill?.({ id: skill.localId ?? skill.id }) : await app()?.skill?.installFromRegistry?.({ id: skill.id });
-      if (!result?.ok) throw new Error(result?.error);
-      await index.reload();
-    } catch (error) {
-      notify(t("skills.loadFailed"), error instanceof Error ? error.message : undefined, "error");
-    } finally {
-      setBusy(null);
-    }
-  };
+  const skills = index.data ?? [];
+  const names = React.useRef(new Map<string, string>());
+  names.current = React.useMemo(() => new Map(skills.map((skill) => [skill.id, skill.name])), [index.data]);
+  const install = React.useCallback(async (id: string) => {
+    const name = names.current.get(id) ?? id;
+    const result = await useSkillInstalls.getState().install(id);
+    if (!result.ok) notify(t("skills.market.installFailed", { name }), result.error, "error");
+  }, [t]);
   const sync = async () => {
-    setBusy("sync");
+    setSyncing(true);
     try {
       const result = await app()?.skill?.sync?.({ direction: "pull" });
       if (!result?.ok) throw new Error(result?.error);
@@ -280,16 +324,15 @@ function MarketplaceTab() {
     } catch (error) {
       notify(t("skills.loadFailed"), error instanceof Error ? error.message : undefined, "error");
     } finally {
-      setBusy(null);
+      setSyncing(false);
     }
   };
-  const skills = index.data ?? [];
-  const shown = skills.filter((skill) => matchesQuery(query, skill.name, skill.description, skill.author));
+  const shown = skills.filter((skill) => matchesQuery(search, skill.name, skill.description, skill.author));
   return (
     <PageScroll>
       <div className="ob-page-toolbar">
         <SearchField label={t("skills.search")} value={query} onChange={setQuery} />
-        <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" disabled={busy !== null} onClick={() => void sync()}>
+        <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" disabled={syncing || Object.keys(running).length > 0} onClick={() => void sync()}>
           <Download aria-hidden="true" />
           {t("skills.sync.pull")}
         </button>
@@ -310,33 +353,14 @@ function MarketplaceTab() {
       {shown.length > 0 && (
         <ul className="marketplace-app-list">
           {shown.map((skill) => (
-            <li key={skill.id} className="marketplace-app-row">
-              <span className="ob-row-icon">
-                <Package aria-hidden="true" />
-              </span>
-              <span className="marketplace-app-row-copy">
-                <span className="marketplace-app-row-name">{skill.name}</span>
-                <span className="marketplace-app-row-tagline">{skill.description}</span>
-              </span>
-              <span className="marketplace-app-row-status">
-                {skill.installed ? (
-                  <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-sm" disabled={busy !== null} onClick={() => void act(skill)}>
-                    <Check aria-hidden="true" />
-                    {t("skills.market.installed")}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="ui-button ui-button-variant-secondary ui-button-size-sm"
-                    aria-label={t("skills.market.installNamed", { name: skill.name })}
-                    disabled={busy !== null}
-                    onClick={() => void act(skill)}
-                  >
-                    {t("skills.market.install")}
-                  </button>
-                )}
-              </span>
-            </li>
+            <MarketRow
+              key={skill.id}
+              id={skill.id}
+              name={skill.name}
+              description={skill.description}
+              state={running[skill.id] ? "installing" : skill.installed || done[skill.id] ? "installed" : "available"}
+              onInstall={install}
+            />
           ))}
         </ul>
       )}

@@ -4,12 +4,13 @@ import { lstat, mkdir, open, readdir, writeFile } from "node:fs/promises";
 import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { invalidateCatalogCache, isPortablePath, parseFrontmatter, redactCatalogText } from "./catalog";
-import type { LocalImportCandidate, LocalImportRoots } from "./local-import-types";
+import type { ImportedAgent, LocalImportCandidate, LocalImportRoots } from "./local-import-types";
+import { bundledRoleSkillNames } from "./role-skills";
+import { MIRROR_MARKER } from "./skill-sync";
 
 type Kind = "skill" | "agent";
-type Source = "claude" | "codex";
-type Entry = { root: string; kind: Kind; source: Source; file: string; bundle?: string };
-type Bundle = { name: string; files: Map<string, Buffer>; hash: string; id: string };
+type Entry = { root: string; kind: Kind; source: string; file: string; bundle?: string };
+type Bundle = { name: string; description: string; prompt: string; files: Map<string, Buffer>; hash: string; id: string };
 
 const markdown = (kind: Kind) => kind === "skill" ? "SKILL.md" : "AGENT.md";
 const key = (name: string) => name.normalize("NFC").toLowerCase();
@@ -25,14 +26,17 @@ async function safeDirectory(dir: string, create = false): Promise<boolean> {
   const resolved = path.resolve(dir);
   const root = path.parse(resolved).root;
   let current = root;
-  for (const part of resolved.slice(root.length).split(path.sep).filter(Boolean)) {
-    current = path.join(current, part);
-    let stat = await lstat(current).catch(() => null);
-    if (!stat && create) {
-      await mkdir(current, { mode: 0o700 }).catch(err => { if (err.code !== "EEXIST") throw err; });
-      stat = await lstat(current);
-    }
-    if (!stat?.isDirectory() || stat.isSymbolicLink()) return false;
+  const levels = resolved.slice(root.length).split(path.sep).filter(Boolean).map(part => current = path.join(current, part));
+  const real = async (dir: string) => {
+    const stat = await lstat(dir).catch(() => null);
+    return !!stat?.isDirectory() && !stat.isSymbolicLink();
+  };
+  // Só leitura: os níveis são consultados juntos, não um depois do outro.
+  if (!create) return (await Promise.all(levels.map(real))).every(Boolean);
+  for (const level of levels) {
+    if (await real(level)) continue;
+    await mkdir(level, { mode: 0o700 }).catch(err => { if (err.code !== "EEXIST") throw err; });
+    if (!await real(level)) return false;
   }
   return true;
 }
@@ -58,7 +62,16 @@ async function readFileBounded(file: string, limit: number): Promise<Buffer> {
   }
 }
 
-async function entries(root: string, source: Source, kind: Kind): Promise<Entry[]> {
+/** `revisor.agent.md` (Copilot) e `revisor.md` viram `revisor`. */
+const fileStem = (file: string) => path.parse(file).name.replace(/\.agent$/i, "");
+
+/** Aceita `["a", "b"]`, `[a, b]` e `a, b`. */
+function skillList(value: string): string[] {
+  try { const list = JSON.parse(value); if (Array.isArray(list)) return list; } catch {}
+  return value.replace(/^\[|\]$/g, "").split(",").map(item => item.trim().replace(/^["']|["']$/g, "")).filter(Boolean);
+}
+
+async function entries(root: string, source: string, kind: Kind): Promise<Entry[]> {
   if (!await safeDirectory(root)) return [];
   const result: Entry[] = [];
   for (const dirent of await readdir(root, { withFileTypes: true })) {
@@ -66,6 +79,8 @@ async function entries(root: string, source: Source, kind: Kind): Promise<Entry[
     const file = path.join(root, dirent.name);
     if (dirent.isDirectory()) {
       const names = await readdir(file).catch(() => [] as string[]);
+      // Cópias feitas pelo próprio Codebrain não são novidade para importar.
+      if (names.includes(MIRROR_MARKER)) continue;
       const md = names.find(n => n === markdown(kind) || n === markdown(kind).toLowerCase());
       if (md) result.push({ root, source, kind, file: path.join(file, md), bundle: file });
     } else if (dirent.isFile() && (/\.md$/i.test(file) || (source === "codex" && kind === "agent" && /\.toml$/i.test(file)))) {
@@ -81,7 +96,7 @@ async function bundleFor(entry: Entry): Promise<Bundle> {
   const input = new TextDecoder("utf-8", { fatal: true }).decode(raw);
   const toml = entry.file.toLowerCase().endsWith(".toml") ? parseToml(input) : null;
   const { data, body } = parseFrontmatter(input);
-  const fallback = entry.bundle ? path.basename(entry.bundle) : path.parse(entry.file).name;
+  const fallback = entry.bundle ? path.basename(entry.bundle) : fileStem(entry.file);
   const name = (toml ? toml.name : data.name) || fallback;
   const prompt = toml ? toml.developer_instructions : body;
   if (typeof name !== "string" || !validName(name) || typeof prompt !== "string" || !prompt.trim() || prompt.includes("\0")) throw new Error("Unsupported definition");
@@ -89,11 +104,12 @@ async function bundleFor(entry: Entry): Promise<Bundle> {
   const header = ["---", "name: " + JSON.stringify(name)];
   if (typeof description === "string" && description.trim()) header.push("description: " + JSON.stringify(sanitize(description.replace(/\s+/g, " "))));
   if (!toml && entry.kind === "agent" && (data.allowedSkills || data.skills)) {
-    const skills = JSON.parse(data.allowedSkills || data.skills);
-    if (!Array.isArray(skills) || !skills.every(s => typeof s === "string" && validName(s))) throw new Error("Invalid skills");
+    const skills = skillList(data.allowedSkills || data.skills);
+    if (!skills.every(s => typeof s === "string" && validName(s))) throw new Error("Invalid skills");
     header.push("allowedSkills: " + JSON.stringify(skills));
   }
-  const content = Buffer.from([...header, "---", "", sanitize(prompt.trim()), ""].join("\n"));
+  const instructions = sanitize(prompt.trim());
+  const content = Buffer.from([...header, "---", "", instructions, ""].join("\n"));
   if (content.length > 256_000) throw new Error("Too large");
   const files = new Map<string, Buffer>([[markdown(entry.kind), content]]);
   const sourceHash = createHash("sha256").update(entry.source).update(entry.file).update(digest(raw));
@@ -121,7 +137,7 @@ async function bundleFor(entry: Entry): Promise<Bundle> {
   }
   if (entry.bundle) await collect(entry.bundle, 0);
   const hash = digest(JSON.stringify(Array.from(files, ([relative, bytes]) => [relative, digest(bytes)])));
-  return { name, files, hash, id: sourceHash.update(hash).digest("hex") };
+  return { name, description: typeof description === "string" ? sanitize(description.trim()) : "", prompt: instructions, files, hash, id: sourceHash.update(hash).digest("hex") };
 }
 
 async function installed(root: string, kind: Kind): Promise<Map<string, string>> {
@@ -146,7 +162,7 @@ async function installed(root: string, kind: Kind): Promise<Map<string, string>>
   return result;
 }
 
-async function install(entry: Entry, id: string, root: string): Promise<boolean> {
+async function install(entry: Entry, id: string, root: string, onAgent?: (agent: Pick<ImportedAgent, "name" | "description" | "instructions" | "file">) => void): Promise<boolean> {
   try {
     const bundle = await bundleFor(entry);
     if (bundle.id !== id || !await safeDirectory(root, true)) return false;
@@ -163,6 +179,7 @@ async function install(entry: Entry, id: string, root: string): Promise<boolean>
     for (const [relative, bytes] of bundle.files) if (relative !== main) await write(relative, bytes);
     await write(main, bundle.files.get(main)!);
     invalidateCatalogCache();
+    if (entry.kind === "agent") onAgent?.({ name: bundle.name, description: bundle.description, instructions: bundle.prompt, file: path.join(target, main) });
     return true;
   } catch {
     return false;
@@ -172,26 +189,37 @@ async function install(entry: Entry, id: string, root: string): Promise<boolean>
 export async function scanLocalFiles(roots: LocalImportRoots): Promise<LocalImportCandidate[]> {
   const result: LocalImportCandidate[] = [];
   const seen = new Set<string>();
+  const bundled = new Set(bundledRoleSkillNames());
+  const own = (name: string) => bundled.has(name) || name === "codebrain-skill" || name.startsWith("codebrain-agent-");
   for (const kind of ["agent", "skill"] as const) {
     const target = path.join(roots.codebrain, kind + "s");
     const existing = await installed(target, kind);
-    const dirs: [Source, string][] = [["claude", path.join(roots.claude, kind + "s")], ["codex", path.join(roots.codex, kind + "s")]];
-    if (kind === "skill") dirs.push(["codex", roots.sharedSkills]);
-    for (const [source, dir] of dirs) {
-      const listing = await entries(dir, source, kind);
+    const visited = new Set<string>();
+    const dirs = roots.sources.flatMap(origin => (kind === "skill" ? origin.skills : origin.agents).map(dir => ({ origin, dir })))
+      .filter(({ dir }) => !visited.has(path.resolve(dir)) && visited.add(path.resolve(dir)));
+    const listings = await Promise.all(dirs.map(({ origin, dir }) => entries(dir, origin.id, kind).catch(() => [])));
+    for (const [index, { origin }] of dirs.entries()) {
+      const source = origin.id;
+      const listing = listings[index];
       for (let offset = 0; offset < listing.length; offset += 6) {
         const batch = listing.slice(offset, offset + 6);
         const bundles = await Promise.all(batch.map(entry => bundleFor(entry).catch(() => null)));
         for (const [index, entry] of batch.entries()) {
           const bundle = bundles[index];
-          const name = bundle?.name ?? (entry.bundle ? path.basename(entry.bundle) : path.parse(entry.file).name);
+          const name = bundle?.name ?? (entry.bundle ? path.basename(entry.bundle) : fileStem(entry.file));
+          if (kind === "skill" && own(name)) continue;
           const id = bundle?.id ?? digest(source + entry.file);
           const identity = kind + ":" + key(name) + ":" + (bundle?.hash ?? id);
           if (seen.has(identity)) continue;
           seen.add(identity);
           const present = existing.get(key(name));
           const status = !bundle ? "unsupported" : present === undefined ? "available" : present === bundle.hash ? "existing" : "conflict";
-          result.push({ item: { id, kind, source, name, status }, apply: () => status === "available" ? install(entry, id, target) : Promise.resolve(false) });
+          result.push({
+            item: { id, kind, source, sourceLabel: origin.label, name, status, ...(bundle?.description ? { description: bundle.description.slice(0, 240) } : {}), ...(origin.project ? { project: path.basename(origin.project) } : {}) },
+            apply: () => status === "available"
+              ? install(entry, id, target, agent => roots.onAgent?.({ ...agent, cli: source, project: origin.project ?? null }))
+              : Promise.resolve(false),
+          });
         }
       }
     }

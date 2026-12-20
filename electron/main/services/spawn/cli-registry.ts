@@ -88,6 +88,10 @@ export interface HarnessEntry {
   /** Env var that moves the whole config/credential dir; only set when documented. */
   accountEnvVar: string | null;
   skillsDir: { project?: string; user?: string } | null;
+  /** Outras pastas de usuário que o harness também lê, conforme a documentação dele. */
+  sharedSkillDirs?: readonly string[];
+  /** Mostra duas vezes a mesma skill quando ela está em duas pastas; os outros ficam com uma. */
+  repeatsSkills?: boolean;
   verified: boolean;
   confirmedBy: ConfirmedBy;
   docsUrl: string;
@@ -123,7 +127,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     loginCommand: "openclaude auth login",
     capabilities: caps(ALL_CAPS),
     accountEnvVar: "OPENCLAUDE_CONFIG_DIR",
-    skillsDir: null,
+    skillsDir: { user: "~/.openclaude/skills" },
     verified: true,
     confirmedBy: "binary",
     docsUrl: "https://www.npmjs.com/package/@gitlawb/openclaude",
@@ -152,6 +156,8 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     capabilities: caps(ALL_CAPS),
     accountEnvVar: "CODEX_HOME",
     skillsDir: { user: "~/.codex/skills" },
+    sharedSkillDirs: ["~/.agents/skills"],
+    repeatsSkills: true,
     verified: true,
     confirmedBy: "binary",
     docsUrl: "https://developers.openai.com/codex/cli",
@@ -166,6 +172,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     capabilities: caps(["model", "systemPrompt", "mcp", "resume", "multiAccount", "skills", "skipPermissions"]),
     accountEnvVar: "GEMINI_CLI_HOME",
     skillsDir: { project: ".gemini/skills", user: "~/.gemini/skills" },
+    sharedSkillDirs: ["~/.agents/skills"],
     verified: true,
     confirmedBy: "existing-branch",
     docsUrl: "https://geminicli.com/docs/reference/configuration/",
@@ -184,7 +191,8 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     loginCommand: "kimi",
     capabilities: caps(["model", "systemPrompt", "mcp", "resume", "multiAccount", "skills"]),
     accountEnvVar: "KIMI_CODE_HOME",
-    skillsDir: { project: ".kimi/skills", user: "~/.kimi/skills" },
+    skillsDir: { project: ".kimi-code/skills", user: "~/.kimi-code/skills" },
+    sharedSkillDirs: ["~/.agents/skills"],
     verified: true,
     confirmedBy: "existing-branch",
     docsUrl: "https://www.kimi.com/code/docs/en/kimi-code-cli/configuration/environment-variables.html",
@@ -202,9 +210,10 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
       description: "Script oficial do Cursor CLI",
     },
     loginCommand: "cursor-agent login",
-    capabilities: caps(["model", "systemPrompt", "mcp", "resume", "skipPermissions"]),
+    capabilities: caps(["model", "systemPrompt", "mcp", "resume", "skills", "skipPermissions"]),
     accountEnvVar: null,
-    skillsDir: null,
+    skillsDir: { user: "~/.cursor/skills" },
+    sharedSkillDirs: ["~/.agents/skills", "~/.claude/skills", "~/.codex/skills"],
     verified: true,
     confirmedBy: "existing-branch",
     docsUrl: "https://cursor.com/docs/cli/installation",
@@ -220,6 +229,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     capabilities: caps(["model", "systemPrompt", "mcp", "resume", "multiAccount", "skills"]),
     accountEnvVar: "COPILOT_HOME",
     skillsDir: { user: "~/.copilot/skills" },
+    sharedSkillDirs: ["~/.agents/skills"],
     verified: true,
     confirmedBy: "existing-branch",
     docsUrl: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference",
@@ -269,9 +279,10 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     install: { via: "npm", pkg: "opencode-ai" },
     loginCommand: "opencode auth login",
     // OPENCODE_CONFIG_DIR does not move auth.json, so it is not a real account switch.
-    capabilities: caps(["model", "systemPrompt", "mcp", "resume", "skipPermissions"]),
+    capabilities: caps(["model", "systemPrompt", "mcp", "resume", "skills", "skipPermissions"]),
     accountEnvVar: null,
-    skillsDir: null,
+    skillsDir: { user: "$XDG_CONFIG_HOME/opencode/skills" },
+    sharedSkillDirs: ["~/.agents/skills", "~/.claude/skills"],
     verified: true,
     confirmedBy: "official-docs",
     docsUrl: "https://docs.opencode.ai/docs/cli",
@@ -328,6 +339,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     capabilities: caps(["model", "effort", "mcp", "resume", "skills", "skipPermissions"]),
     accountEnvVar: null,
     skillsDir: { project: ".agents/skills", user: "~/.gemini/antigravity-cli/skills" },
+    sharedSkillDirs: ["~/.agents/skills", "~/.gemini/skills", "~/.gemini/config/skills"],
     verified: true,
     confirmedBy: "official-docs",
     docsUrl: "https://antigravity.google/docs/cli/reference",
@@ -430,6 +442,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     capabilities: caps(["model", "effort", "mcp", "resume", "skills", "skipPermissions"]),
     accountEnvVar: null,
     skillsDir: { project: ".commandcode/skills", user: "~/.commandcode/skills" },
+    sharedSkillDirs: ["~/.agents/skills"],
     verified: true,
     confirmedBy: "official-docs",
     docsUrl: "https://commandcode.ai/docs/reference/cli",
@@ -733,6 +746,21 @@ export function hermesHome(
   if (env["HERMES_HOME"]) return env["HERMES_HOME"];
   if (platform === "win32") return path.win32.join(env["LOCALAPPDATA"] ?? path.win32.join(home, "AppData", "Local"), "hermes");
   return path.posix.join(home, ".hermes");
+}
+
+/** Caminho absoluto de uma pasta declarada no registro; null quando usa variável desconhecida. */
+export function expandHarnessDir(
+  template: string,
+  env: Record<string, string | undefined> = process.env,
+  home: string = os.homedir(),
+  platform: NodeJS.Platform = process.platform,
+): string | null {
+  const flavor = platform === "win32" ? path.win32 : path.posix;
+  const expanded = template
+    .replace(/^~(?=\/|\\|$)/, () => home)
+    .replace(/\$HERMES_HOME\b/g, () => hermesHome(env, platform, home))
+    .replace(/\$XDG_CONFIG_HOME\b/g, () => env["XDG_CONFIG_HOME"] || flavor.join(home, ".config"));
+  return expanded.includes("$") ? null : flavor.normalize(expanded);
 }
 
 export function museSettingsPath(env: Record<string, string | undefined>, home: string = os.homedir()): string {

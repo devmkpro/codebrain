@@ -2,6 +2,7 @@ import { rememberWindowTheme } from "../window-theme";
 import { BrowserWindow, ipcMain, app, shell } from "electron";
 import { isWebAddress } from "../external-links";
 import type { AppContext } from "../context";
+import { setAppZoom } from "../window-zoom";
 
 export function registerAppHandlers(ctx: AppContext): void {
   ipcMain.handle("app:version", () => app.getVersion());
@@ -18,15 +19,7 @@ export function registerAppHandlers(ctx: AppContext): void {
     ctx.mainWindow?.webContents.reload();
   });
   // Native zoom — replaces document.body.style.zoom so xterm coordinates stay correct.
-  ipcMain.handle("app:set-zoom", (_evt, factor: number) => {
-    const win = ctx.mainWindow;
-    if (win && !win.isDestroyed()) {
-      const clamped = Math.max(0.5, Math.min(2, factor));
-      win.webContents.setZoomFactor(clamped);
-      return clamped;
-    }
-    return 1;
-  });
+  ipcMain.handle("app:set-zoom", (_evt, factor: number) => setAppZoom(factor));
   // The Chromium title-bar overlay is native, so CSS theme tokens do not
   // reach minimize/maximize/close. Keep it in sync with the renderer theme.
   // Link do chat que a pessoa escolheu abrir fora do app. Só http(s): nada de file:, javascript: ou esquemas de outros apps.

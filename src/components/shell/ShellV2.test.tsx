@@ -91,6 +91,24 @@ describe("ShellV2", () => {
     expect(screen.getByRole("main", { name: "Conversa com Revisor" })).toBeTruthy();
   });
 
+  it("com a barra recolhida, o trilho oferece expandir em Novo agente e nas páginas, sem repetir o da conversa", () => {
+    try {
+      act(() => {
+        nav().openWorkspace("D:/repo");
+        usePanesStore.setState({ panes: [{ id: "p1", agent: "claude", cwd: "D:/repo", workspacePath: "D:/repo" }], activePaneId: "p1" } as any);
+      });
+      render(<ShellV2 appVersion={null} />);
+      act(() => useShellStore.getState().setRailCollapsed(true));
+      expect(screen.getAllByRole("button", { name: "Mostrar barra lateral" })).toHaveLength(1);
+      act(() => useAgentsUi.getState().openNewAgent());
+      fireEvent.click(screen.getByRole("button", { name: "Mostrar barra lateral" }));
+      expect(useShellStore.getState().railCollapsed).toBe(false);
+      expect(screen.queryByRole("button", { name: "Mostrar barra lateral" })).toBeNull();
+      act(() => { useShellStore.setState({ railCollapsed: true }); nav().goHome(); navigate("/tarefas"); });
+      expect(screen.getByRole("button", { name: "Mostrar barra lateral" })).toBeTruthy();
+    } finally { useShellStore.setState({ railCollapsed: false }); }
+  });
+
   it("volta ao início pelo logo sem encerrar a conversa e permite reabri-la", () => {
     act(() => {
       nav().openWorkspace("D:/a");

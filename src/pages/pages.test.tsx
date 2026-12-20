@@ -285,6 +285,24 @@ describe("Skills", () => {
     render(<SkillsPage initialTab="marketplace" />);
     expect(await screen.findByText(/O marketplace não respondeu agora/)).toBeTruthy();
   });
+
+  it("instala várias skills ao mesmo tempo, mantém o andamento ao trocar de aba e libera só a que falhou", async () => {
+    const skill = (name: string) => ({ id: `skills.sh:a/b/${name}`, name, description: "", installed: false });
+    const finish = new Map<string, (result: unknown) => void>();
+    const installFromRegistry = vi.fn(({ id }: { id: string }) => new Promise((resolve) => finish.set(id, resolve)));
+    app.skill = { registryIndex: vi.fn(async () => ({ ok: true, index: { skills: [skill("um"), skill("dois"), skill("tres")] }, installed: [] })), installFromRegistry };
+    render(<SkillsPage initialTab="marketplace" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Instalar um" }));
+    fireEvent.click(screen.getByRole("button", { name: "Instalar dois" }));
+    expect(installFromRegistry).toHaveBeenCalledTimes(2);
+    expect((screen.getByRole("button", { name: "Instalar tres" }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole("tab", { name: "Instaladas" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Marketplace" }));
+    expect(((await screen.findByRole("button", { name: "Instalando um" })) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { finish.get("skills.sh:a/b/um")!({ ok: true }); finish.get("skills.sh:a/b/dois")!({ ok: false, error: "sem rede" }); });
+    expect(screen.getByText("Instalada")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Instalar dois" }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });
 
 describe("Findings", () => {

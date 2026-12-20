@@ -320,6 +320,36 @@ describe("WorkspaceSidebar", () => {
       expect(screen.queryByRole("menu")).toBeNull();
     } finally { useTeamsStore.setState({ mutate: originalMutate }); }
   });
+  it("arrasta agente parado para outra pasta e cria pasta nova pelo menu dele", async () => {
+    const base = { title: "", description: "", avatar: { seed: "s", color: null }, workspacePath: "D:/repo", paneIds: [] };
+    useAgentsStore.setState({ agents: [{ ...base, id: "a1", name: "Lia" }], loaded: true } as any);
+    const layout = { revision: 1, sections: [{ id: "t1", name: "Origem", parentId: null, collapsed: false }, { id: "t2", name: "Destino", parentId: "t1", collapsed: true }], agentAssignments: { a1: "t1" }, agentOrder: ["a1"] };
+    const mutate = vi.fn(async (action: any) => ({ ok: true, layout: action.type === "create" ? { ...layout, sections: [...layout.sections, { id: "novo", name: action.name, parentId: null, collapsed: false }] } : layout }));
+    const original = useTeamsStore.getState().mutate;
+    useTeamsStore.setState({ layout, loaded: true, mutate } as any);
+    try {
+      withRouter(<WorkspaceSidebar appVersion={null} />);
+      const row = screen.getByRole("button", { name: /^Lia\./ });
+      const dataTransfer = { setData: vi.fn(), getData: () => "", types: [], effectAllowed: "", dropEffect: "" };
+      fireEvent.dragStart(row.closest("[draggable]")!, { dataTransfer });
+      await screen.findByText("Solte aqui para tirar da pasta");
+      const target = screen.getByRole("button", { name: "Destino" });
+      expect(screen.getByRole("region", { name: "Destino" }).dataset.depth).toBe("1");
+      fireEvent.dragOver(target, { dataTransfer });
+      expect(target.dataset.drop).toBe("into");
+      fireEvent.drop(target, { dataTransfer });
+      expect(mutate).toHaveBeenCalledWith({ type: "assign", agentId: "a1", sectionId: "t2", beforeAgentId: null });
+      await waitFor(() => expect(screen.queryByText("Solte aqui para tirar da pasta")).toBeNull());
+
+      fireEvent.contextMenu(row);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Mover para…" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Nova pasta…" }));
+      fireEvent.change(screen.getByLabelText("Nome da pasta"), { target: { value: "Clientes" } });
+      fireEvent.click(screen.getByRole("button", { name: "Criar pasta" }));
+      await waitFor(() => expect(mutate).toHaveBeenCalledWith({ type: "assign", agentId: "a1", sectionId: "novo", beforeAgentId: null }));
+      expect(mutate).toHaveBeenCalledWith({ type: "create", name: "Clientes", parentId: null });
+    } finally { useTeamsStore.setState({ mutate: original }); }
+  });
   it("mostra membros ativos e inativos na pasta C8, respeitando IDs e estado recolhido", () => {
     const base = { title: "", description: "", avatar: { seed: "s", color: null }, workspacePath: "D:/repo" };
     useAgentsStore.setState({ agents: [

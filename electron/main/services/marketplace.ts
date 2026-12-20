@@ -236,7 +236,14 @@ export function createMarketplace(options: {
   now?: () => number;
 }) {
   const request = options.fetch ?? globalThis.fetch;
-  const run = options.run ?? defaultRunner;
+  const runCli = options.run ?? defaultRunner;
+  let cliQueue: Promise<unknown> = Promise.resolve();
+  /** Um CLI por vez: todos gravam o mesmo `.skill-lock.json` e um apagaria o registro do outro. */
+  function inTurn<T>(task: () => Promise<T>): Promise<T> {
+    const turn = cliQueue.then(task);
+    cliQueue = turn.catch(() => {});
+    return turn;
+  }
   const now = options.now ?? Date.now;
   const searches = new Map<string, { at: number; skills: MarketplaceSkill[] }>();
   const installing = new Set<string>();
@@ -449,19 +456,38 @@ export function createMarketplace(options: {
   });
 
   /** JSON do `--json` do CLI: a última lista impressa na saída. */
-  function cliJson(stdout: string): Array<{ status?: string; error?: string; path?: string }> | null {
+  function cliJson(stdout: string): Array<{ name?: string; skill?: string; status?: string; error?: string; path?: string }> | null {
     const at = stdout.lastIndexOf("\n[");
     try { const list = JSON.parse(stdout.slice(at < 0 ? stdout.indexOf("[") : at + 1)); return Array.isArray(list) ? list : null; } catch { return null; }
   }
 
-  async function installWithCli(owner: string, repo: string, skill: string, targets: Array<Exclude<InstallTarget, "codebrain">>): Promise<string | null> {
-    const result = await run(["-y", SKILLS_CLI, "add", `${owner}/${repo}`, "--skill", skill, "--global", "--agent", ...targets.map(target => CLI_AGENT[target]), "--yes", "--copy", "--json"],
+  type CliTarget = Exclude<InstallTarget, "codebrain">;
+  const waiting = new Map<string, { skills: Set<string>; result: Promise<(skill: string) => string | null> }>();
+
+  /** Pedidos do mesmo repositório que esperam a vez saem num comando só: o repositório é baixado uma vez. */
+  async function installWithCli(owner: string, repo: string, skill: string, targets: CliTarget[]): Promise<string | null> {
+    const key = `${owner}/${repo} ${targets.join(",")}`;
+    let batch = waiting.get(key);
+    if (!batch) {
+      const skills = new Set<string>();
+      batch = { skills, result: inTurn(() => { waiting.delete(key); return addWithCli(owner, repo, [...skills], targets); }) };
+      waiting.set(key, batch);
+    }
+    batch.skills.add(skill);
+    return (await batch.result)(skill);
+  }
+
+  async function addWithCli(owner: string, repo: string, skills: string[], targets: CliTarget[]): Promise<(skill: string) => string | null> {
+    const result = await runCli(["-y", SKILLS_CLI, "add", `${owner}/${repo}`, "--skill", ...skills, "--global", "--agent", ...targets.map(target => CLI_AGENT[target]), "--yes", "--copy", "--json"],
       { cwd: options.homeDir, env: cliEnv(), timeoutMs: CLI_TIMEOUT });
-    if (result.error?.code === "ENOENT") return mainT("marketplace.error.npxMissing");
-    if (result.timedOut) return mainT("marketplace.error.cliTimeout");
-    const failed = cliJson(result.stdout)?.find(item => item.status === "failed");
-    if (result.code !== 0 || failed) return mainT("marketplace.error.cliFailed", { reason: (failed?.error ?? result.stderr).split("\n").find(line => line.trim())?.trim().slice(0, 200) ?? `exit ${result.code}` });
-    return null;
+    if (result.error?.code === "ENOENT") return () => mainT("marketplace.error.npxMissing");
+    if (result.timedOut) return () => mainT("marketplace.error.cliTimeout");
+    const failures = cliJson(result.stdout)?.filter(item => item.status === "failed") ?? [];
+    return skill => {
+      const failed = failures.find(item => { const name = item.name ?? item.skill; return !name || name === skill; });
+      if (!failed && (result.code === 0 || failures.length)) return null;
+      return mainT("marketplace.error.cliFailed", { reason: (failed?.error ?? result.stderr).split("\n").find(line => line.trim())?.trim().slice(0, 200) ?? `exit ${result.code}` });
+    };
   }
 
   async function install(id: string, wanted?: unknown): Promise<InstallResult> {
@@ -512,7 +538,7 @@ export function createMarketplace(options: {
   /** `npx skills update` para o que o CLI rastreia, e o download para o resto. */
   async function update(): Promise<UpdateResult> {
     const results: UpdateResult["results"] = [];
-    const cli = await run(["-y", SKILLS_CLI, "update", "--global", "--yes"], { cwd: options.homeDir, env: cliEnv(), timeoutMs: CLI_TIMEOUT * 2 });
+    const cli = await inTurn(() => runCli(["-y", SKILLS_CLI, "update", "--global", "--yes"], { cwd: options.homeDir, env: cliEnv(), timeoutMs: CLI_TIMEOUT * 2 }));
     const lockCount = Object.keys(await readLock()).length;
     if (lockCount) {
       if (cli.error?.code === "ENOENT") results.push({ id: SKILLS_CLI, target: "cli", action: "failed", error: mainT("marketplace.error.npxMissing") });

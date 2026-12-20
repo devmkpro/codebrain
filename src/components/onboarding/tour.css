@@ -11,6 +11,7 @@
 .cb-tour[data-scene="team"] { --hue: #11674f; }
 .cb-tour[data-scene="talks"] { --hue: #1f5fc4; }
 .cb-tour[data-scene="levels"] { --hue: #a9541a; }
+.cb-tour[data-scene="import"] { --hue: #3d3a8c; }
 .cb-tour[data-scene="setup"] { --hue: #2b2f45; }
 .cb-tour[data-leaving] { animation: cb-tour-out 280ms ease-in both; pointer-events: none; }
 @keyframes cb-tour-in { from { opacity: 0; } }
@@ -19,7 +20,7 @@
 .cb-tour-stage { position: relative; overflow: hidden; margin: 44px 16px 0; border-radius: 30px; background: var(--hue); container-type: size; transition: background-color 700ms ease; }
 .cb-tour-floor { position: absolute; left: 50%; bottom: -120cqw; width: 190cqw; height: 150cqw; border-radius: 50%; background: rgb(0 0 0 / 17%); transform: translateX(-50%); transition: transform 900ms var(--openbot-ease-out); }
 .cb-tour[data-scene="team"] .cb-tour-floor { transform: translate(-50%, 7%); }
-.cb-tour[data-scene="setup"] .cb-tour-floor { transform: translate(-50%, 20%); }
+.cb-tour:is([data-scene="import"], [data-scene="setup"]) .cb-tour-floor { transform: translate(-50%, 20%); }
 
 /* ── Elenco ──────────────────────────────────────────────────────────── */
 .cb-tour-actor {
@@ -79,6 +80,11 @@
 .cb-tour-level > i { width: 100%; height: 8px; overflow: hidden; border-radius: 8px; background: rgb(0 0 0 / 32%); }
 .cb-tour-level > i > i { display: block; height: 100%; border-radius: inherit; background: #ffd75e; transform: scaleX(var(--fill)); transform-origin: 0 50%; animation: cb-tour-fill 1300ms 800ms var(--openbot-ease-out) both; }
 @keyframes cb-tour-fill { from { transform: scaleX(0); } }
+
+/* ── Trazer o que já existe ──────────────────────────────────────────── */
+.cb-tour-import { position: absolute; inset: 21% 0 18px; display: flex; width: min(900px, 94cqw); height: fit-content; max-height: calc(79% - 18px); overflow: auto; margin-inline: auto; border-radius: 24px; background: var(--openbot-bg-surface); padding: 20px 22px; animation: cb-tour-rise 620ms 180ms var(--spring) both; }
+.cb-tour-import .cb-import-picker { width: 100%; }
+.cb-tour-import .cb-import-list { max-height: max(120px, 34cqh); }
 
 /* ── Do seu jeito ────────────────────────────────────────────────────── */
 .cb-tour-setup { position: absolute; inset: 25% 0 0; display: grid; width: min(820px, 92cqw); height: fit-content; max-height: 72%; grid-template-columns: 1fr 1.5fr; gap: 24px 30px; overflow: auto; margin-inline: auto; border-radius: 24px; background: var(--openbot-bg-surface); padding: 26px 28px; animation: cb-tour-rise 620ms 180ms var(--spring) both; }

@@ -83,6 +83,9 @@ function loadMeta(): CatalogMeta {
   }
 }
 
+/** Skill ou agente desligado pelo usuário na página Skills. */
+export const isCatalogDisabled = (kind: CatalogKind, name: string): boolean => loadMeta().disabled.includes(metaKey(kind, name));
+
 interface CatalogCacheEntry {
   workspace: string | null;
   items: CatalogItem[];
@@ -98,6 +101,7 @@ let catalogRevision = 0;
  * relia milhares de arquivos no processo principal.
  */
 const DIR_CACHE_MS = 5 * 60_000;
+const SCAN_SLICE_MS = 8;
 interface DirCacheEntry<T> { mtimeMs: number; expiresAt: number; entries: T[] }
 const skillDirCache = new Map<string, DirCacheEntry<FoundEntry>>();
 const agentDirCache = new Map<string, DirCacheEntry<FoundEntry & { body: string }>>();
@@ -523,6 +527,19 @@ export function scanCatalog(
   let step = scan.next();
   while (!step.done) step = scan.next();
   return step.value;
+}
+
+/** Mesma leitura, em fatias curtas: abrir a tela de skills não segura o processo principal. */
+export async function scanCatalogInSlices(workspace?: string | null): Promise<CatalogItem[]> {
+  const scan = catalogSteps(workspace);
+  let sliceEnd = performance.now() + SCAN_SLICE_MS;
+  for (;;) {
+    const step = scan.next();
+    if (step.done) return step.value;
+    if (performance.now() < sliceEnd) continue;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    sliceEnd = performance.now() + SCAN_SLICE_MS;
+  }
 }
 
 export function* catalogSteps(

@@ -12,6 +12,8 @@
   "tour.talks.text": "One agent keeps many conversations. Switch, rename or delete them. Deleted ones stay in the trash for 7 days.",
   "tour.levels.title": "They level up with you",
   "tour.levels.text": "Every finished job earns XP. Complete missions, keep the streak and watch the team catch fire.",
+  "tour.import.title": "Bring what you already have",
+  "tour.import.text": "Skills and agents from the harnesses installed here. Import them now, or later in Settings, Local imports.",
   "tour.setup.title": "Make it yours",
   "tour.setup.text": "You can change all of this later in Settings.",
   "tour.setup.theme": "Theme",

@@ -18,8 +18,12 @@ for (const key of [
   Object.defineProperty(globalThis, key, { configurable: true, value: dom.window[key] });
 const { fireEvent, render, screen, cleanup, waitFor } = await import("@testing-library/react");
 const { useTeamsStore } = await import("../src/stores/teams-store");
-const { TeamContextMenu, ProjectSectionMenu, canMoveTeam } =
+const { TeamContextMenu, ProjectSectionMenu } =
   await import("../src/components/shell/TeamContextMenu");
+const { folderDestinations } = await import("../src/components/shell/folder-destinations");
+const canMoveTeam = (layout, id, parentId) =>
+  layout.sections.find((s) => s.id === id)?.parentId !== parentId &&
+  folderDestinations(layout, id).some((option) => option.id === parentId);
 const { t } = await import("../src/i18n");
 mkdirSync("local", { recursive: true });
 const dir = mkdtempSync("local/folder-check-");

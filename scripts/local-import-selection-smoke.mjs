@@ -10,12 +10,14 @@ try {
   const output = join(temp, "selection.cjs");
   await build({ entryPoints: ["electron/main/services/local-imports.ts"], bundle: true, format: "cjs", platform: "node", external: ["electron"], outfile: output });
   const { createLocalImports, localRoots } = createRequire(import.meta.url)(output);
-  const roots = { ...localRoots(temp), codex: join(temp, ".codex"), claude: join(temp, ".claude") };
+  delete process.env.CLAUDE_CONFIG_DIR;
+  delete process.env.CODEX_HOME;
+  const roots = localRoots(temp);
   for (const dir of [roots.codex, roots.claude]) {
     mkdirSync(join(dir, "skills", "review"), { recursive: true });
     writeFileSync(join(dir, "skills", "review", "SKILL.md"), "---\nname: review\n---\n" + (dir === roots.codex ? "First" : "Second"));
   }
-  const bridge = createLocalImports(roots);
+  const bridge = createLocalImports(() => roots);
   const { items } = await bridge.scan();
   assert.equal(items.length, 2);
   assert.equal((await bridge.apply(items.map(item => item.id))).skipped.length, 2);
@@ -28,9 +30,10 @@ try {
   assert.deepEqual((await bridge.scan()).items.map(item => item.status).sort(), ["conflict", "existing"]);
   console.log("PASS local selection, conflicts, invalid requests and concurrent imports");
   if (process.argv.includes("--real")) {
-    const real = createLocalImports({ ...localRoots(), codebrain: join(temp, "real", ".codebrain") });
+    const real = createLocalImports(() => ({ ...localRoots(), codebrain: join(temp, "real", ".codebrain") }));
     const available = (await real.scan()).items.filter(item => item.status === "available");
-    const chosen = new Map(available.map(item => [item.source + "/" + item.kind, item.id]));
+    const byName = new Map(available.map(item => [item.kind + "/" + item.name.toLowerCase(), item]));
+    const chosen = new Map([...byName.values()].map(item => [item.source + "/" + item.kind, item.id]));
     const selection = [...chosen.values()];
     const first = await real.apply(selection);
     const repeat = await real.apply(selection);

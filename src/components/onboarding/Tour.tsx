@@ -7,6 +7,8 @@ import { useTerminalSettings } from "../../stores/terminal-settings-store";
 import type { TourMode } from "../../stores/tour-store";
 import { AGENT_TEMPLATES, templateKey } from "../agents/agent-templates";
 import { useAgentsUi } from "../agents/use-agents";
+import { useLocalImports } from "../../stores/local-imports-store";
+import { ImportPicker } from "../settings/LocalImports";
 import { DensityPicker } from "../shell/DensityPicker";
 import { goPage } from "../shell/WorkspacePageRail";
 import { AgentAvatar, Button } from "../ui/ob";
@@ -18,14 +20,14 @@ import "./tour.css";
    começo ao fim. Trocar de cena muda o lugar, o tamanho e a atividade de cada
    um; o CSS faz o caminho. Só transform e opacity. */
 
-type Scene = "hello" | "news" | "work" | "team" | "talks" | "levels" | "setup";
+type Scene = "hello" | "news" | "work" | "team" | "talks" | "levels" | "import" | "setup";
 /** x e y em % do palco a partir do centro; s é a escala. */
 type Mark = [x: number, y: number, s: number, activity?: AvatarActivity, heat?: AvatarHeat];
 
 const CAST = AGENT_TEMPLATES.slice(0, 5);
 
 const SCENES: Record<TourMode, Scene[]> = {
-  welcome: ["hello", "work", "team", "talks", "levels", "setup"],
+  welcome: ["hello", "work", "team", "talks", "levels", "import", "setup"],
   news: ["news", "talks", "team", "levels", "setup"],
 };
 
@@ -36,6 +38,7 @@ const MARKS: Record<Scene, Mark[]> = {
   team: [[0, -24, 1.35, "delegate"], [-34, 18, 1.1, "write"], [-12, 18, 1.1, "search"], [12, 18, 1.1, "run"], [34, 18, 1.1, "read"]],
   talks: [[-24, 2, 1.7], [-60, 30, 0.7], [-64, -20, 0.7], [62, 34, 0.7], [64, -24, 0.7]],
   levels: [[0, -8, 1.45, undefined, 4], [-18, 2, 1.15, undefined, 3], [18, 2, 1.15, undefined, 2], [-35, 12, 0.9, undefined, 1], [35, 12, 0.9]],
+  import: [[0, -40, 0.62], [-9, -39.5, 0.55], [9, -39.5, 0.55], [-17, -39, 0.48], [17, -39, 0.48]],
   setup: [[0, -35, 0.9], [-12, -34, 0.8], [12, -34, 0.8], [-23, -33, 0.7], [23, -33, 0.7]],
 };
 
@@ -99,6 +102,16 @@ function LevelProps() {
       ))}
     </>
   );
+}
+
+const IMPORT_KINDS = ["skill", "agent"] as const;
+
+/** Primeira abertura: traz o que a pessoa já tem nos harness instalados. Servidores MCP ficam nas Configurações. */
+function ImportProps() {
+  const dismiss = useLocalImports((state) => state.dismiss);
+  const scanned = useLocalImports((state) => state.scanned);
+  React.useEffect(() => { if (scanned) dismiss(IMPORT_KINDS); }, [scanned, dismiss]);
+  return <div className="cb-tour-import"><ImportPicker kinds={IMPORT_KINDS} preselect /></div>;
 }
 
 type Cli = { id: string; label: string; found: boolean };
@@ -179,6 +192,8 @@ export function Tour({ mode, version, onFinish }: { mode: TourMode; version?: st
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); leave(); }
+      // As setas dentro de um campo ou das abas são do campo.
+      else if (event.target instanceof Element && event.target.closest("input, [role='tablist']")) return;
       else if (event.key === "ArrowRight") setIndex((value) => Math.min(value + 1, scenes.length - 1));
       else if (event.key === "ArrowLeft") setIndex((value) => Math.max(value - 1, 0));
     };
@@ -202,6 +217,7 @@ export function Tour({ mode, version, onFinish }: { mode: TourMode; version?: st
           {scene === "team" && <TeamProps />}
           {scene === "talks" && <TalksProps />}
           {scene === "levels" && <LevelProps />}
+          {scene === "import" && <ImportProps />}
           {scene === "setup" && <SetupProps />}
         </div>
         {CAST.map((agent, actor) => {

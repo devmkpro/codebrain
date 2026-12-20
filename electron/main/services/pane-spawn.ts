@@ -802,7 +802,7 @@ async function spawnPaneOnce(
     // ── Kimi CLI branch (Moonshot) ─────────────────────────────────────────────
     // Config: written to ~/.kimi-code/config.toml (Kimi Code v0.6+)
     // System prompt: injected via --skills-dir pointing to a temp dir with a codebrain skill.
-    // Kimi auto-discovers skills from project .kimi/skills/ and ~/.kimi/skills/, and also from
+    // Kimi auto-discovers skills from project .kimi-code/skills/ and ~/.kimi-code/skills/, and also from
     // any directory passed via --skills-dir.
     const isKimi = agent === "kimi";
     if (isKimi) {

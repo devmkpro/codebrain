@@ -9,7 +9,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as os from "node:os";
 import { accountSkillDirs } from "./accounts";
-import { CLI_REGISTRY, hermesHome } from "./spawn/cli-registry";
+import { CLI_REGISTRY, expandHarnessDir } from "./spawn/cli-registry";
 
 /** electron-builder usa extraResources; electron-packager mantém os recursos no app.asar. */
 export function roleSkillsDirForApp(appPath: string, resourcesPath?: string): string {
@@ -104,16 +104,15 @@ export function userRoleSkillDirs(
   home: string = os.homedir(),
   platform: NodeJS.Platform = process.platform,
 ): string[] {
-  const join = platform === "win32" ? path.win32.join : path.posix.join;
   return CLI_REGISTRY.flatMap((entry) => {
-    const template = entry.skillsDir?.user;
-    if (!template) return [];
-    const expanded = template
-      .replace(/^~(?=\/|\\|$)/, home)
-      .replace(/\$HERMES_HOME\b/g, hermesHome(env, platform, home))
-      .replace(/\$XDG_CONFIG_HOME\b/g, env.XDG_CONFIG_HOME || join(home, ".config"));
-    // Só expande variáveis que conhecemos; nunca cria uma pasta chamada "$VAR".
-    return expanded.includes("$") ? [] : [platform === "win32" ? path.win32.normalize(expanded) : path.posix.normalize(expanded)];
+    const own = entry.skillsDir?.user ? expandHarnessDir(entry.skillsDir.user, env, home, platform) : null;
+    if (!own) return [];
+    // Quem também lê a pasta do Claude Code ou do Codex já recebe as cb-* por lá.
+    const covered = (entry.sharedSkillDirs ?? []).some((dir) => {
+      const shared = /^~\/\.(?:claude|codex)\//.test(dir) ? expandHarnessDir(dir, env, home, platform) : null;
+      return shared !== null && fs.existsSync(path.dirname(shared));
+    });
+    return covered ? [] : [own];
   });
 }
 

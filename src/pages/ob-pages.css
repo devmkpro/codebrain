@@ -782,3 +782,36 @@
   flex: 1 1 200px;
   min-width: 0;
 }
+
+/* O catálogo tem centenas de linhas: o navegador só desenha as que estão à vista. */
+.cb-market-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+.cb-market-installed {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+  padding-inline: var(--openbot-space-2);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-md);
+}
+
+.cb-market-installed > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+  color: var(--openbot-success);
+}
+
+.cb-market-spinner {
+  animation: cb-market-spin 900ms linear infinite;
+}
+
+@keyframes cb-market-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-market-spinner { animation: none; }
+}

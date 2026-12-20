@@ -899,8 +899,8 @@ export function AwaitingReplies({ paneId, items: requests, nameFor }: { paneId: 
           <span className="sr-only">{t("chat.awaiting.summary", { done, total: items.length })}</span>
           <ChevronDown className="task-list-chevron" aria-hidden />
         </button>
-        <button type="button" className={`${ICON_BUTTON} awaiting-replies-dismiss`} aria-label={t("chat.awaiting.hideAll")} title={t("chat.awaiting.hideAll")} onClick={() => dismiss(items.map(item => item.id))}>
-          <X size={16} aria-hidden />
+        <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-icon-xs awaiting-replies-dismiss" aria-label={t("chat.awaiting.hideAll")} title={t("chat.awaiting.hideAll")} onClick={() => dismiss(items.map(item => item.id))}>
+          <X aria-hidden />
         </button>
       </div>
       <div id={panelId} className="task-list-panel" inert={open ? undefined : true}>
@@ -917,16 +917,16 @@ export function AwaitingReplies({ paneId, items: requests, nameFor }: { paneId: 
                   {preview && <span className="awaiting-replies-preview">{preview}</span>}
                 </span>
                 <span className="awaiting-replies-state">
-                  <span className="awaiting-replies-state-label">{label[item.status]}</span>
                   {state === "active" && <span className="awaiting-replies-mark">
                     <span className="task-list-item-mark" aria-hidden>
                       <LoaderCircle className="composer-spinner" />
                     </span>
                   </span>}
-                  <button type="button" className={ICON_BUTTON} aria-label={hideLabel} title={hideLabel} onClick={() => dismiss([item.id])}>
-                    <X size={14} aria-hidden />
-                  </button>
+                  <span className="awaiting-replies-state-label">{label[item.status]}</span>
                 </span>
+                <button type="button" className="ui-button ui-button-variant-ghost ui-button-size-icon-xs awaiting-replies-dismiss" aria-label={hideLabel} title={hideLabel} onClick={() => dismiss([item.id])}>
+                  <X aria-hidden />
+                </button>
               </li>
             );
           })}

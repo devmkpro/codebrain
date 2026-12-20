@@ -19,7 +19,8 @@ import {
   setLockedAccount,
   type AccountCli,
 } from "../services/accounts";
-import { copyCatalogTo, listAgents, scanCatalog, setCatalogMeta } from "../services/catalog";
+import { requestSkillSync } from "../services/skill-sync";
+import { copyCatalogTo, listAgents, scanCatalogInSlices, setCatalogMeta } from "../services/catalog";
 import {
   deciderCredentials,
   listDeciderProviders,
@@ -135,12 +136,14 @@ export function registerHarnessHandlers(ctx: AppContext): void {
   );
 
   // ── Catálogo ──────────────────────────────────────────────────────────────
-  handle("agentCatalog:scan", ({ workspace }) => ({
+  handle("agentCatalog:scan", async ({ workspace }) => ({
     ok: true,
-    items: scanCatalog(workspace ?? ctx.currentWorkspacePath),
+    items: await scanCatalogInSlices(workspace ?? ctx.currentWorkspacePath),
   }));
   handle("agentCatalog:setMeta", (update) => {
     setCatalogMeta(update);
+    // Ligar ou desligar uma skill vale também para as cópias nos harness.
+    requestSkillSync();
     return { ok: true };
   });
   handle("agentCatalog:copyTo", ({ name, cli, workspace, kind }) => ({

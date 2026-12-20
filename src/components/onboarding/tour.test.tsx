@@ -29,7 +29,7 @@ describe("Apresentação do Codebrain", () => {
     render(<Tour mode="welcome" onFinish={vi.fn()} />);
     expect(screen.getByRole("heading", { name: "Seu time de agentes mora aqui" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Começar" }));
-    for (let scene = 0; scene < 4; scene++) fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
+    for (let scene = 0; scene < 5; scene++) fireEvent.click(screen.getByRole("button", { name: "Continuar" }));
     await act(async () => { await Promise.resolve(); });
     expect(screen.getByRole("button", { name: "Criar meu primeiro agente" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Pular" })).toBeNull();

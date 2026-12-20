@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Download, ExternalLink, Package, RefreshCw, Search } from "lucide-react";
 import { useFormat, useT } from "../../i18n";
 import { Button, SlidingTabs } from "../ui/ob";
+import { useSkillInstalls } from "../../stores/skill-installs-store";
 
 export interface MarketplaceItem {
   id: string;
@@ -59,7 +60,9 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
     try {
       const api = window.codeBrainApp?.skill;
       if (!api?.registryIndex) throw new Error(t("settings.market.unavailable"));
+      const settled = Object.keys(useSkillInstalls.getState().done);
       const result: MarketplaceResult = await api.registryIndex();
+      if (result.ok) useSkillInstalls.getState().forget(settled);
       if (!mounted.current || request !== requestNumber.current) return;
       setCatalog(result.index?.skills ?? []);
       setInstalled(result.installed ?? []);
@@ -82,7 +85,21 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
     onSummaryChange?.({ online: catalog.length, installed: installed.length, loading });
   }, [catalog.length, installed.length, loading, onSummaryChange]);
 
-  async function mutate(item: MarketplaceItem, action: "install" | "remove") {
+  const running = useSkillInstalls(state => state.running);
+  const done = useSkillInstalls(state => state.done);
+
+  async function install(item: MarketplaceItem) {
+    setError("");
+    setNotice("");
+    const result = await useSkillInstalls.getState().install(item.id);
+    if (!mounted.current) return;
+    if (!result.ok) { setError(result.error || t("settings.market.actionFailed")); return; }
+    // O inventário só muda de verdade quando a última instalação termina.
+    if (Object.keys(useSkillInstalls.getState().running).length === 0) await refresh();
+    if (mounted.current) setNotice(t("settings.market.installedNotice", { name: item.name }));
+  }
+
+  async function remove(item: MarketplaceItem) {
     if (mutationBusy.current) return;
     mutationBusy.current = true;
     setBusy(item.id);
@@ -90,13 +107,11 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
     setNotice("");
     try {
       const api = window.codeBrainApp?.skill;
-      const result = action === "install"
-        ? await api?.installFromRegistry({ id: item.id })
-        : await api?.uninstallSkill({ id: item.localId! });
+      const result = await api?.uninstallSkill({ id: item.localId! });
       if (!result?.ok) throw new Error(result?.error || t("settings.market.actionFailed"));
       if (!mounted.current) return;
       await refresh();
-      if (mounted.current) setNotice(t(action === "install" ? "settings.market.installedNotice" : "settings.market.removedNotice", { name: item.name }));
+      if (mounted.current) setNotice(t("settings.market.removedNotice", { name: item.name }));
     } catch (reason) {
       if (mounted.current) setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -172,7 +187,7 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
         {loading && <p role="status" className="cb-settings-note">{t("settings.market.loading")}</p>}
         <ul aria-busy={loading} className="marketplace-app-list cb-market-list">
           {visible.map(item => (
-            <li key={item.id} className="marketplace-app-row">
+            <li key={item.id} className="marketplace-app-row cb-market-row">
               <span className="cb-ob-mark"><Package aria-hidden="true" /></span>
               <span className="marketplace-app-row-copy cb-market-copy">
                 <h3 className="marketplace-app-row-name">{item.name}</h3>
@@ -189,11 +204,11 @@ export function MarketplaceSection({ onSummaryChange }: { onSummaryChange?: (sum
               </span>
               <span className="marketplace-app-row-status">
                 {tab === "discover" ? (
-                  <Button variant={item.installed ? "ghost" : "outline"} size="sm" disabled={loading || busy !== null || item.installed} onClick={() => void mutate(item, "install")} aria-label={t("settings.market.installLabel", { name: item.name })}>
-                    {busy === item.id ? t("settings.cli.installing") : item.installed ? t("settings.detected.installed") : <><Download aria-hidden="true" /> {t("settings.cli.install")}</>}
+                  <Button variant={item.installed || done[item.id] ? "ghost" : "outline"} size="sm" disabled={Boolean(running[item.id] || done[item.id] || item.installed)} onClick={() => void install(item)} aria-label={t("settings.market.installLabel", { name: item.name })}>
+                    {running[item.id] ? t("settings.cli.installing") : item.installed || done[item.id] ? t("settings.detected.installed") : <><Download aria-hidden="true" /> {t("settings.cli.install")}</>}
                   </Button>
                 ) : item.scope === "codebrain" && item.localId ? (
-                  <Button variant="ghost" size="sm" disabled={loading || busy !== null} onClick={() => void mutate(item, "remove")} aria-label={t("settings.market.removeLabel", { name: item.name })}>
+                  <Button variant="ghost" size="sm" disabled={loading || busy !== null} onClick={() => void remove(item)} aria-label={t("settings.market.removeLabel", { name: item.name })}>
                     {busy === item.id ? t("settings.market.removing") : t("settings.market.remove")}
                   </Button>
                 ) : null}

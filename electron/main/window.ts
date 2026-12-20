@@ -2,6 +2,7 @@ import { BrowserWindow, app, screen } from "electron";
 import * as path from "node:path";
 import { is } from "./platform";
 import { isUpdateInstallRequested } from "./auto-updater";
+import { keepAppZoom } from "./window-zoom";
 
 /** Keep frameless windows inside the desktop work area (above the taskbar). */
 function constrainToWorkArea(win: BrowserWindow): void {
@@ -103,11 +104,7 @@ export function createWindow(): BrowserWindow {
   const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
   if (nativeWindowsFrame) win.setMenuBarVisibility(false);
   else if (!devOffscreen) keepWindowInWorkArea(win);
-
-  // Reset zoom level on load — zoom factor is controlled by renderer via IPC (app:set-zoom)
-  win.webContents.once("did-finish-load", () => {
-    win.webContents.setZoomLevel(0);
-  });
+  keepAppZoom(win);
 
   win.once("ready-to-show", () => {
     if (devOffscreen) {
@@ -224,6 +221,7 @@ export function createDetachedPaneWindow(paneId: string, workspacePath: string):
   const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
   if (nativeWindowsFrame) win.setMenuBarVisibility(false);
   else if (!devOffscreen) keepWindowInWorkArea(win);
+  keepAppZoom(win);
 
   win.once("ready-to-show", () => {
     if (devOffscreen) { win.setSkipTaskbar(true); win.setPosition(-32000, -32000); win.showInactive(); }
@@ -258,6 +256,7 @@ export function createChatWindow(paneId: string): BrowserWindow {
   const devOffscreen = is.dev && process.env["CODEBRAIN_DEV_OFFSCREEN"] === "1";
   if (nativeWindowsFrame) win.setMenuBarVisibility(false);
   else if (!devOffscreen) keepWindowInWorkArea(win);
+  keepAppZoom(win);
   win.once("ready-to-show", () => {
     if (devOffscreen) { win.setSkipTaskbar(true); win.setPosition(-32000, -32000); win.showInactive(); }
     else win.show();

@@ -149,7 +149,7 @@ function ShellLayout({ appVersion }: Props) {
 
   return (
     <div className="app-window cb-app-window">
-      <WorkspacePageRail appVersion={appVersion} />
+      <WorkspacePageRail appVersion={appVersion} showExpand={sidebarClosed && !settingsPage && (onPage || newAgentOpen || !chatPane)} />
       <WorkspaceFrame
         sidebar={<WorkspaceSidebar appVersion={appVersion} compact={compact} />}
         compact={compact}

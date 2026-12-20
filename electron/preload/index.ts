@@ -268,8 +268,8 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
   mcpSettings: { run: (request: import("../../src/types/mcp-settings").McpRequest) => ipcRenderer.invoke("mcp-settings:run", request) },
   gitBranches: { run: (request: import("../../src/types/git-branches").BranchRequest) => ipcRenderer.invoke("git-branches:run", request) },
   localImports: {
-    scan: () => ipcRenderer.invoke("local-imports:scan"),
-    apply: (ids: string[]) => ipcRenderer.invoke("local-imports:apply", ids),
+    scan: (folder?: string | null) => ipcRenderer.invoke("local-imports:scan", folder),
+    apply: (ids: string[], folder?: string | null) => ipcRenderer.invoke("local-imports:apply", ids, folder),
   },
   teams: {
     get: () => ipcRenderer.invoke("teams:get"),

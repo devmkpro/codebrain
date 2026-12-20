@@ -25,9 +25,19 @@
   align-items: center;
 }
 
+/* Um só X, do mesmo tamanho e na mesma coluna, no título e em cada linha. */
 .awaiting-replies-dismiss {
-  margin-inline-end: var(--openbot-space-2);
-  color: var(--openbot-text-muted);
+  flex: 0 0 auto;
+  border-radius: var(--openbot-radius-md);
+  color: var(--openbot-text-dim);
+}
+
+.awaiting-replies-bar > .awaiting-replies-dismiss {
+  margin-inline-end: var(--stack-row-inset, var(--openbot-space-3));
+}
+
+.awaiting-replies :is(.awaiting-replies-bar, .awaiting-replies-item):is(:hover, :focus-within) > .awaiting-replies-dismiss {
+  color: var(--openbot-text-primary);
 }
 
 .awaiting-replies-item {

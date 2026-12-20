@@ -12,7 +12,7 @@ import {
   FolderOpen,
   FolderPlus,
   Gift,
-  Rows3,
+  PanelLeft, Rows3,
   Server,
   Settings,
   Sparkles,
@@ -173,7 +173,7 @@ function RailProgress({ current }: { current: boolean }) {
   );
 }
 
-function WorkspacePageRailView({ appVersion }: { appVersion?: string | null }) {
+function WorkspacePageRailView({ appVersion, showExpand = false }: { appVersion?: string | null; /** Barra recolhida e sem o botão do cabeçalho da conversa à vista. */ showExpand?: boolean }) {
   const t = useT();
   const { route, query } = useRouter();
   const onHome = useNavStore((state: any) => state.onHome) as boolean;
@@ -211,6 +211,11 @@ function WorkspacePageRailView({ appVersion }: { appVersion?: string | null }) {
         <CodebrainMark size={20} title="Codebrain" />
       </button>
       <div className="window-rail-group">
+        {showExpand && (
+          <RailButton label={t("chat.header.showSidebar")} onClick={() => useShellStore.getState().setRailCollapsed(false)}>
+            <PanelLeft aria-hidden />
+          </RailButton>
+        )}
         <RailButton label={t("shell.rail.agents")} current={agentsCurrent && sidePanel !== "ssh" && sidePanel !== "files"} onClick={() => showAgents()}>
           <Bot aria-hidden />
         </RailButton>

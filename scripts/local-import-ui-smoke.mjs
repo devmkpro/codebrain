@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import React from "react";
 
-const dom = new JSDOM("<!DOCTYPE html>", { url: "https://localhost" });
+const dom = new JSDOM("<!DOCTYPE html>", { url: "https://localhost", pretendToBeVisual: true });
 for (const key of [
   "window",
   "document",
@@ -72,17 +72,18 @@ assert.equal(getLocation().query.s, "localImports");
 render(React.createElement(LocalImportSettings));
 assert(!document.body.textContent.includes("private detail"));
 assert(screen.getAllByRole("checkbox").every((item) => !item.checked));
+const tab = (kind) => fireEvent.click(screen.getByRole("tab", { name: new RegExp("^" + t("imports.kind." + kind)) }));
+assert.equal(screen.queryByRole("checkbox", { name: /sync/ }), null);
+fireEvent.click(screen.getByRole("button", { name: t("imports.showOthers", { count: 3 }) }));
 for (const name of [/sync/, /messages/, /audit/])
   assert(screen.getByRole("checkbox", { name }).disabled);
-const group = t("imports.group", {
-  heading: t("imports.source.codex") + " · " + t("imports.kind.agent"),
-});
-fireEvent.click(screen.getByRole("checkbox", { name: group }));
-const reviewer = screen.getByRole("checkbox", { name: /Reviewer/ });
+tab("agent");
+assert.equal(screen.getAllByRole("checkbox", { name: /Reviewer/i }).length, 1);
+fireEvent.click(screen.getByRole("checkbox", { name: t("imports.selectAll", { count: 2 }) }));
+const origins = screen.getByRole("group", { name: t("imports.chooseSource", { name: "Reviewer" }) });
+fireEvent.click(origins.querySelector('[aria-label="Codex"]'));
 const submit = () => screen.getByRole("button", { name: t("imports.apply", { count: 3 }) });
-fireEvent.click(reviewer);
-assert(submit().disabled);
-fireEvent.click(reviewer);
+tab("mcp");
 fireEvent.click(screen.getByRole("checkbox", { name: /orders/ }));
 assert(submit().disabled);
 fireEvent.click(screen.getByRole("checkbox", { name: t("imports.confirmServers") }));

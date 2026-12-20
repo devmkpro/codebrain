@@ -12,6 +12,8 @@ import {
   parseFrontmatter,
   resolveSkillWhitelist,
   scanCatalog,
+  scanCatalogInSlices,
+  invalidateCatalogCache,
   setCatalogMeta,
 } from "./catalog";
 import { installRoleSkillsInto } from "./role-skills";
@@ -79,12 +81,15 @@ describe("catálogo em disco", () => {
     expect(item?.installedIn.map((install) => install.cli).sort()).toEqual(["claude", "codex"]);
   });
 
-  it("reaproveita a pasta da home entre projetos e vê skill nova pelo mtime", () => {
+  it("reaproveita a pasta da home entre projetos e vê skill nova pelo mtime", async () => {
     const skills = path.join(home, ".claude", "skills");
     writeSkill(skills, "a", "alfa");
     const other = path.join(home, "outro");
     fs.mkdirSync(other);
     expect(scanCatalog(workspace).some((item) => item.name === "alfa")).toBe(true);
+    const now = scanCatalog(workspace);
+    invalidateCatalogCache();
+    expect(await scanCatalogInSlices(workspace)).toEqual(now);
     expect(scanCatalog(other).some((item) => item.name === "alfa")).toBe(true);
     writeSkill(skills, "b", "beta");
     fs.utimesSync(skills, new Date(), new Date(Date.now() + 5_000));

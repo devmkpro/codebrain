@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const temp = mkdtempSync(join(realpathSync(tmpdir()), "cb-import-"));
-const rootsFor = home => ({ home, claude: join(home, ".claude"), codex: join(home, ".codex"), sharedSkills: join(home, ".agents", "skills"), codebrain: join(home, ".codebrain") });
+const rootsFor = home => ({ home, claude: join(home, ".claude"), codex: join(home, ".codex"), codebrain: join(home, ".codebrain"), sources: [
+  { id: "claude", label: "Claude Code", skills: [join(home, ".claude", "skills")], agents: [join(home, ".claude", "agents")] },
+  { id: "codex", label: "Codex", skills: [join(home, ".codex", "skills"), join(home, ".agents", "skills")], agents: [join(home, ".codex", "agents")] }
+] });
 const roots = rootsFor(temp);
 const write = (file, content) => {
   mkdirSync(dirname(file), { recursive: true });
@@ -27,7 +30,7 @@ try {
   write(join(input, "references", "start.md"), "API_KEY=fixture-private");
   write(join(input, "references", "auth.json"), '{"password":"do-not-import"}');
   write(join(input, ".env"), "LEAK=secret");
-  write(join(roots.sharedSkills, "alpha", "SKILL.md"), md);
+  write(join(temp, ".agents", "skills", "alpha", "SKILL.md"), md);
   write(join(roots.codex, "skills", "alpha", "SKILL.md"), md);
   write(join(roots.codex, "skills", "unsafe", "SKILL.md"), "---\nname: ../outside\n---\nNever import");
   write(join(roots.codex, "agents", "review.toml"), 'name="review"\ndescription="QA"\ndeveloper_instructions="Review changes"\n[env]\nAPI_KEY="fixture-private"');

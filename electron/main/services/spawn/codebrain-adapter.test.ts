@@ -128,7 +128,7 @@ describe("Codebrain host discovery and portability", () => {
     expect(result.mode).toBe("skill-persona");
     expect(fs.readFileSync(path.join(result.copied[0], "references/rules.md"), "utf8")).toBe("Review rules");
     expect(fs.readFileSync(path.join(result.copied[0], "SKILL.md"), "utf8")).toContain("Review persona");
-    expect(copyCatalogTo("reviewer", "opencode", workspace, "agent").mode).toBe("codebrain-files");
+    expect(copyCatalogTo("reviewer", "opencode", workspace, "agent").mode).toBe("skill-persona");
     expect(copyCatalogTo("reviewer", "codebrain", workspace, "agent").mode).toBe("codebrain-files");
     expect(getAgentInstructions("reviewer", workspace)).toBe("Review persona");
   });

@@ -150,6 +150,37 @@ describe("marketplace do skills.sh", () => {
     expect(index.index.skills[0]).toMatchObject({ installed: true, installedIn: expect.arrayContaining(["claude", "agents"]) });
   });
 
+  it("aceita várias instalações juntas e roda um CLI por vez, mesmo quando um falha", async () => {
+    let active = 0;
+    let peak = 0;
+    run.mockImplementation(async (args: string[]) => {
+      peak = Math.max(peak, ++active);
+      await new Promise(resolve => setTimeout(resolve, 10));
+      active--;
+      if (args.includes("pdf")) throw new Error("quebrou");
+      return { code: 1, stdout: "", stderr: "x" };
+    });
+    const market = createMarketplace(options);
+    const [pdf, find] = await Promise.allSettled([market.install("skills.sh:anthropics/skills/pdf"), market.install("skills.sh:vercel-labs/skills/find-skills")]);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(peak).toBe(1);
+    expect(pdf.status).toBe("rejected");
+    expect(find).toMatchObject({ status: "fulfilled", value: { ok: true } });
+  });
+
+  it("junta num comando só as skills do mesmo repositório que esperam a vez", async () => {
+    const md = (name: string) => ({ hash: name, files: [{ path: "SKILL.md", contents: `---\nname: ${name}\n---\n` }] });
+    packages.set("anthropics/skills/docx", md("docx")).set("anthropics/skills/xlsx", md("xlsx"));
+    run.mockImplementation(async (args: string[]) => ({ code: args.includes("docx") ? 1 : 0, stdout: args.includes("docx") ? JSON.stringify([{ name: "docx", status: "failed", error: "quebrou" }]) : "[]", stderr: "" }));
+    const market = createMarketplace(options);
+    const first = market.install("skills.sh:vercel-labs/skills/find-skills");
+    const [, docx, xlsx] = await Promise.all([first, market.install("skills.sh:anthropics/skills/docx"), market.install("skills.sh:anthropics/skills/xlsx")]);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[1][0].join(" ")).toContain("anthropics/skills --skill docx xlsx --global");
+    expect(docx.warnings.join()).toContain("quebrou");
+    expect(xlsx.warnings).toEqual([]);
+  });
+
   it("sem npx, cai no download do skills.sh e avisa em português", async () => {
     run.mockResolvedValue({ code: null, stdout: "", stderr: "", error: Object.assign(new Error("spawn npx ENOENT"), { code: "ENOENT" }) });
     const result = await createMarketplace(options).install("skills.sh:vercel-labs/skills/find-skills", ["claude"]);

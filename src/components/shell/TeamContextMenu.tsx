@@ -5,7 +5,51 @@ import { useT } from "../../i18n";
 import { useAgentsStore } from "../../stores/agents-store";
 import { useTeamsStore } from "../../stores/teams-store";
 import type { TeamLayout, TeamSection } from "../../types/teams";
+import { folderDestinations, type Destination } from "./folder-destinations";
 import { TeamTransfer } from "./TeamTransfer";
+
+/** Mantém o menu inteiro na janela, também quando ele cresce depois de aberto. */
+export function useMenuPosition(ref: React.RefObject<HTMLElement | null>, x: number, y: number): React.CSSProperties {
+  const [size, setSize] = React.useState({ width: 250, height: 0 });
+  React.useLayoutEffect(() => {
+    const menu = ref.current;
+    if (menu && (menu.offsetHeight !== size.height || menu.offsetWidth !== size.width)) setSize({ width: menu.offsetWidth, height: menu.offsetHeight });
+  });
+  return {
+    left: Math.max(8, Math.min(x, window.innerWidth - size.width - 8)),
+    top: Math.max(8, Math.min(y, window.innerHeight - size.height - 8)),
+    maxHeight: "calc(100vh - 16px)",
+    overflowY: "auto",
+  };
+}
+
+/** Cria uma pasta e, se pedido, já põe o agente nela. */
+export function NewFolderDialog({ parentId, agentId, onClose }: { parentId: string | null; agentId?: string; onClose: () => void }) {
+  const t = useT();
+  const [name, setName] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const create = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true); setError("");
+    const { layout, mutate } = useTeamsStore.getState();
+    const known = new Set(layout?.sections.map((item) => item.id));
+    const created = await mutate({ type: "create", name: name.trim(), parentId });
+    const folder = created.layout?.sections.find((item) => !known.has(item.id));
+    const done = created.ok && (!agentId || (folder && (await mutate({ type: "assign", agentId, sectionId: folder.id, beforeAgentId: null })).ok));
+    setBusy(false);
+    if (done) onClose(); else setError(t("sidebar.team.failed"));
+  };
+  return createPortal(<div className="cb-team-dialog-overlay"><div role="dialog" aria-modal="true" aria-labelledby="new-folder-title" className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
+    <h2 id="new-folder-title">{t("sidebar.team.new")}</h2>
+    <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
+      <label>{t("sidebar.team.name")}<input autoFocus value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /></label>
+      <button type="submit" disabled={busy || !name.trim()}>{t("sidebar.team.create")}</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    <button type="button" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
+  </div></div>, document.body);
+}
 
 function descendants(layout: TeamLayout, id: string): TeamSection[] {
   const root = layout.sections.find((section) => section.id === id);
@@ -13,38 +57,6 @@ function descendants(layout: TeamLayout, id: string): TeamSection[] {
   const result = [root];
   for (let i = 0; i < result.length; i++) result.push(...layout.sections.filter((section) => section.parentId === result[i].id));
   return result;
-}
-
-type Destination = { id: string | null; label: string };
-
-function folderDestinations(layout: TeamLayout, movingId?: string): Destination[] {
-  const children = new Map<string | null, TeamSection[]>();
-  for (const item of layout.sections) {
-    const siblings = children.get(item.parentId) ?? [];
-    siblings.push(item);
-    children.set(item.parentId, siblings);
-  }
-  const height = (id: string): number => {
-    let levels = 1;
-    for (const child of children.get(id) ?? []) levels = Math.max(levels, 1 + height(child.id));
-    return levels;
-  };
-  const maxParentDepth = 3 - (movingId ? height(movingId) : 1);
-  const destinations: Destination[] = [];
-  const visit = (id: string | null, path: string[]) => {
-    destinations.push({ id, label: path.join(" › ") });
-    if (path.length >= maxParentDepth) return;
-    for (const child of children.get(id) ?? []) {
-      if (child.id !== movingId) visit(child.id, [...path, child.name]);
-    }
-  };
-  visit(null, []);
-  return destinations;
-}
-
-export function canMoveTeam(layout: TeamLayout, id: string, parentId: string | null): boolean {
-  const current = layout.sections.find((item) => item.id === id);
-  return !!current && current.parentId !== parentId && folderDestinations(layout, id).some((item) => item.id === parentId);
 }
 
 function FolderDestination({ options, value, onChange, current, busy }: {
@@ -64,7 +76,7 @@ function FolderDestination({ options, value, onChange, current, busy }: {
   </label>;
 }
 
-export function TeamContextMenu({ section, x, y, onClose }: { section: TeamSection; x: number; y: number; onClose: () => void }) {
+export function TeamContextMenu({ section, x, y, onClose, onNewFolder }: { section: TeamSection; x: number; y: number; onClose: () => void; onNewFolder: (parentId: string) => void }) {
   const t = useT();
   const [dialog, setDialog] = React.useState<null | "rename" | "move" | "delete" | "copy" | "import" | "export">(null);
   const [destination, setDestination] = React.useState(section.parentId);
@@ -72,6 +84,7 @@ export function TeamContextMenu({ section, x, y, onClose }: { section: TeamSecti
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const ref = React.useRef<HTMLDivElement>(null);
+  const position = useMenuPosition(ref, x, y);
   const layout = useTeamsStore((state) => state.layout);
   const destinations = dialog === "move" && layout ? folderDestinations(layout, section.id) : [];
   const current = layout?.sections.find((item) => item.id === section.id);
@@ -136,7 +149,8 @@ export function TeamContextMenu({ section, x, y, onClose }: { section: TeamSecti
     if (!(await mutate({ type: "remove", id: section.id })).ok) throw new Error();
   });
   return createPortal(<div className={dialog ? "cb-team-dialog-overlay" : ""}>
-    {!dialog ? <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 300)), maxHeight: "100vh", overflowY: "auto" }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+    {!dialog ? <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={position} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
+      {layout && folderDestinations(layout).some((item) => item.id === section.id) && <button role="menuitem" type="button" disabled={busy} onClick={() => { onClose(); onNewFolder(section.id); }}>{t("sidebar.team.newInside")}</button>}
       <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("rename")}>{t("sidebar.team.rename")}</button>
       <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("move")}>{t("sidebar.team.moveTo")}</button>
       <button role="menuitem" type="button" disabled={busy} onClick={() => void duplicate()}>{t("sidebar.team.duplicate")}</button>
