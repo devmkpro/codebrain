@@ -2,6 +2,24 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.10] — 2026-12-20
+
+### Features
+
+- Na primeira abertura, o Codebrain mostra as skills e os agentes dos harness instalados no computador, e você escolhe o que importar, com ou sem projeto aberto.
+- As skills do Codebrain ficam disponíveis em todos os harness instalados, cada um na pasta que ele lê. As skills que você já tinha não são alteradas.
+- Configurações > Importação local foi reorganizada: abas por tipo, filtro por origem, busca e seleção em lote. Também procura dentro de um projeto, e o agente importado aparece na barra lateral.
+- Dá para pedir várias instalações seguidas no Marketplace, sem esperar a anterior terminar.
+- Na barra lateral, pastas e agentes podem ser arrastados para dentro de outras pastas ou movidos pelo menu.
+
+### Fixes
+
+- As páginas Skills e Marketplace não travam mais ao abrir e ao buscar.
+- As skills do Kimi Code eram gravadas em uma pasta que ele não lê.
+- O botão de expandir a barra lateral aparece também na página Novo agente.
+- O zoom não muda mais ao minimizar a janela e voltar.
+- Os botões de fechar em Aguardando respostas ficaram alinhados.
+
 ## [3.3.9] — 2026-12-19
 
 ### Features
