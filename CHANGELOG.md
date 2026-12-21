@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.12] — 2026-12-21
+
+### Fixes
+
+- No diálogo da meta, a lista de tempo abria atrás da janela e não dava para escolher. O mesmo valia para as listas do provedor personalizado.
+- Uma lista de opções sem espaço embaixo abre para cima, e a tecla Esc fecha só a lista, sem fechar o diálogo.
+
 ## [3.3.11] — 2026-12-21
 
 ### Features

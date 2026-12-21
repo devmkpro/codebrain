@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.12",
+    "date": "21/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "No diálogo da meta, a lista de tempo abria atrás da janela e não dava para escolher. O mesmo valia para as listas do provedor personalizado."
+      },
+      {
+        "kind": "fix",
+        "text": "Uma lista de opções sem espaço embaixo abre para cima, e a tecla Esc fecha só a lista, sem fechar o diálogo."
+      }
+    ]
+  },
+  {
     "version": "3.3.11",
     "date": "21/12/2026",
     "highlights": [
