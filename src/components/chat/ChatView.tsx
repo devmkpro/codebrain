@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Square,
+  Target,
   Terminal,
   X,
 } from "lucide-react";
@@ -57,6 +58,9 @@ import { modelShortName, paneDisplayName, pathBasename, roleLabel } from "../pan
 import { navigateToPane, openPaneRoute } from "../shell/shell-navigation";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
 import { VoiceSettings } from "./VoiceSettings";
+import { GoalBar } from "../goals/GoalBar";
+import { GoalDialog } from "../goals/GoalDialog";
+import { useGoal, useGoalsStore } from "../../stores/goals-store";
 import { useAgentsUi } from "../agents/use-agents";
 import { ConversationPicker } from "../agents/Conversations";
 import { openAgent, saveQuickAgent } from "../agents/agent-launch";
@@ -999,7 +1003,10 @@ function ConversationComposer({
   files,
   setFiles,
   addFiles,
+  onGoal,
 }: {
+  /** Abre a meta; sem a ponte (navegador comum), a opção não aparece. */
+  onGoal?: () => void;
   reply: ChatMessage | null;
   onCancelReply: () => void;
   agents: readonly PickerAgent[];
@@ -1334,6 +1341,9 @@ function ConversationComposer({
           <button type="button" className="composer-button" aria-label={imagesAllowed ? t("composer.add.attachImage") : t("composer.add.attach")} title={imagesAllowed ? t("composer.add.attachImage") : t("composer.add.attach")} disabled={exited} onClick={() => picker.current?.click()}>
             <Paperclip aria-hidden />
           </button>
+          {onGoal && <button type="button" className="composer-button" aria-label={t("goal.action.open")} title={t("goal.action.open")} disabled={pane.opening} onClick={onGoal}>
+            <Target aria-hidden />
+          </button>}
           <ActionMenu
             label={t("composer.add.label")}
             placement="top"
@@ -1643,6 +1653,12 @@ function ChatViewImpl({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; s
     setSearch(0);
   }, [pane.id]);
 
+  const goal = useGoal(pane.id);
+  const goalsAvailable = Boolean(window.codeBrainApp?.goals) && pane.agent !== "shell";
+  const [goalOpen, setGoalOpen] = React.useState(false);
+  React.useEffect(() => { void useGoalsStore.getState().load(); }, []);
+  React.useEffect(() => { setGoalOpen(false); }, [pane.id]);
+
   const savedAgents = useAgentsStore((store) => store.agents);
   const nameFor = React.useCallback(
     (paneId?: string, fallback?: string) => {
@@ -1763,13 +1779,27 @@ function ChatViewImpl({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; s
         files={attachmentDraft.paneId === pane.id ? attachmentDraft.files : []}
         setFiles={setFiles}
         addFiles={addFiles}
+        onGoal={goalsAvailable ? () => setGoalOpen(true) : undefined}
         stack={
           <>
+            {goal && <GoalBar goal={goal} onEdit={() => setGoalOpen(true)} />}
             <AwaitingReplies key={pane.id} paneId={pane.id} items={state?.awaiting ?? []} nameFor={nameFor} />
             {notices}
           </>
         }
       />
+      {goalsAvailable && <GoalDialog
+        open={goalOpen}
+        paneId={pane.id}
+        agentName={name}
+        goal={goal}
+        initialText={draft.trim()}
+        onClose={(saved) => {
+          setGoalOpen(false);
+          // O rascunho virou a meta: não fica esperando no campo para ser mandado de novo.
+          if (saved && saved === draftRef.current.trim()) setDraft("");
+        }}
+      />}
       {roomy && <ChatSidekick pane={pane} state={state} panes={panes} messages={history.messages} open={!sidekickHidden} onOpen={setSidekickOpen} />}
       {sidePanel === "launcher" && <SidePanelLauncher pane={pane} panes={panes} sshPanes={sshPanes} />}
       {sidePanel === "agent" &&

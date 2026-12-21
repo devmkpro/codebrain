@@ -3266,7 +3266,7 @@ function createCodebrainMCPServer(bridge) {
   // ── Goal / Stop Condition (essential — autonomous work) ──────────────────
   server.tool(
     "goal_set",
-    "Set a goal for a pane. An independent judge evaluates if the goal is truly satisfied before allowing the agent to stop.",
+    "Set a persistent goal for a pane, only when the user asked for one. Codebrain reminds the pane whenever it stops, until goal_judge proves the goal is done. Does not replace a goal the user already set.",
     { paneId: z.string(), goal: z.string().describe("The goal to achieve") },
     async (args) => {
       try {
@@ -3294,7 +3294,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "goal_clear",
-    "Clear the goal for a pane (manual override).",
+    "Clear an in-memory goal. A goal kept by the app can only be paused or removed by the user.",
     { paneId: z.string() },
     async (args) => {
       try {
@@ -3308,7 +3308,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "goal_judge",
-    "Record a judge's verdict on goal satisfaction. The judge should be an independent model that reads the transcript.",
+    "Report the review of a pane goal. satisfied:true needs, in reason, each requirement and the evidence that it works, and is accepted only after a second check. satisfied:false records what is missing. impossible:true says only the user can unblock it; the goal stays active.",
     {
       paneId: z.string(),
       satisfied: z.boolean(),

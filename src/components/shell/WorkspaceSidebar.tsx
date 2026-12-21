@@ -36,6 +36,8 @@ import { groupPanesForRail, modelShortName, paneDisplayName, roleLabel } from ".
 import { usePaneRuntime } from "../panes/pane-runtime";
 import { ConfirmDialog } from "../ui/ob/ConfirmDialog";
 import { ensureWorkspaceUnlinked } from "../../lib/workspace-unlink";
+import { GoalMark } from "../goals/GoalMark";
+import { useGoalsStore } from "../../stores/goals-store";
 import type { PaneActivity } from "./pane-status";
 import { navigateToPane } from "./shell-navigation";
 import { closeExclusivePanels } from "./use-shell-panels";
@@ -271,6 +273,7 @@ function SidebarAgentRow({
                   <span>{role}</span>
                 </span>
               )}
+              <GoalMark paneIds={[pane.id]} />
               <AgentHeatTag heat={rowHeat} />
             </span>
             {time && <span className="agent-row-time">{time}</span>}
@@ -333,6 +336,7 @@ function OfflineAgentRow({ agent, dragging, onDragStart, onDragEnd, onContext, o
               <span className="agent-row-name">
                 <strong dir="auto">{agent.name}</strong>
               </span>
+              <GoalMark paneIds={(agent.conversations ?? []).map((conversation) => conversation.paneId)} />
               <AgentHeatTagFor agentId={agent.id} />
             </span>
           </span>
@@ -625,6 +629,7 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
   const activeTabIndex = useNavStore((state: any) => state.activeTabIndex) as number;
   const onHome = useNavStore((state: any) => state.onHome) as boolean;
   const closePane = useClosePane();
+  React.useEffect(() => { void useGoalsStore.getState().load(); }, []);
   const [draggingPaneId, setDraggingPaneId] = React.useState<string | null>(null);
   const [drag, setDrag] = React.useState<SidebarDrag | null>(null);
   const [newFolder, setNewFolder] = React.useState<{ parentId: string | null; agentId?: string } | null>(null);

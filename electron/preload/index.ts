@@ -368,6 +368,18 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
       return () => ipcRenderer.off("chat:loginRequired", handler);
     },
   },
+  goals: {
+    list: () => ipcRenderer.invoke("goals:list"),
+    set: (input: { paneId: string; text: string; intervalMinutes: number }) => ipcRenderer.invoke("goals:set", input),
+    pause: (args: { paneId: string }) => ipcRenderer.invoke("goals:pause", args),
+    resume: (args: { paneId: string }) => ipcRenderer.invoke("goals:resume", args),
+    clear: (args: { paneId: string }) => ipcRenderer.invoke("goals:clear", args),
+    onChanged: (callback: (goals: unknown[]) => void) => {
+      const handler = (_evt: unknown, goals: unknown[]) => callback(goals);
+      ipcRenderer.on("goals:changed", handler);
+      return () => ipcRenderer.off("goals:changed", handler);
+    },
+  },
   conversation: {
     list: (args: { paneId: string; workspace?: string; limit?: number }) => ipcRenderer.invoke("conversation:list", args),
     send: (args: { toPane: string; content: string; workspace?: string; parentId?: string }) => ipcRenderer.invoke("conversation:send", args),

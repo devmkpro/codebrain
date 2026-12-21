@@ -65,7 +65,16 @@ export class AgentWaker {
   }
 }
 
-export function createAgentWaker(ctx: AppContext, agents: AgentSource, send: Send): AgentWaker {
+const wakers = new WeakMap<AppContext, AgentWaker>();
+
+/** Um só por app: dois pedidos para o mesmo agente não abrem duas sessões. */
+export function getAgentWaker(ctx: AppContext, agents: AgentSource, send: Send): AgentWaker {
+  let waker = wakers.get(ctx);
+  if (!waker) wakers.set(ctx, waker = createAgentWaker(ctx, agents, send));
+  return waker;
+}
+
+function createAgentWaker(ctx: AppContext, agents: AgentSource, send: Send): AgentWaker {
   const waker = new AgentWaker(agents, (paneId) => ctx.ptyManager.hasPane(paneId), send);
   ipcMain.on("agents:woken", (event, args: { requestId?: unknown; ok?: unknown; paneId?: unknown; error?: unknown }) => {
     if (event.sender !== ctx.mainWindow?.webContents) return;

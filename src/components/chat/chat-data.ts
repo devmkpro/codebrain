@@ -73,10 +73,11 @@ export function fromLegacyMessage(paneId: string, message: any, cliLabel = "Agen
 
 /** Texto de uma mensagem de sistema: o evento traduzido vence o texto de reserva. */
 export function systemText(message: ChatMessage, nameFor: (paneId?: string, fallback?: string) => string, cliName: (agent?: string) => string): string {
-  const event = (message as any).event as { kind?: string; agent?: string; byPaneId?: string; byName?: string } | undefined;
+  const event = (message as any).event as { kind?: string; agent?: string; byPaneId?: string; byName?: string; reminder?: number } | undefined;
   if (event?.kind === "cli-started") return t("chat.system.cliStarted", { name: cliName(event.agent) });
   if (event?.kind === "cli-exited") return t("chat.system.cliExited", { name: cliName(event.agent) });
   if (event?.kind === "topic-started") return t("chat.system.topicStarted", { name: nameFor(event.byPaneId, event.byName) });
+  if (event?.kind === "goal") return event.reminder ? t("goal.system.reminder", { count: event.reminder }) : t("goal.system.start");
   return message.text;
 }
 

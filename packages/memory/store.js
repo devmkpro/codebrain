@@ -708,6 +708,7 @@ function createMemoryStore(dbPath) {
     getAgentMessages: db.prepare(`
       SELECT * FROM agent_messages
       WHERE to_pane = @to_pane
+        AND from_pane <> 'codebrain:goal'
         AND (@workspace IS NULL OR workspace = @workspace)
         AND (@unread_only = 0 OR read = 0)
       ORDER BY created_at DESC LIMIT @limit

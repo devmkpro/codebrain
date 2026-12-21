@@ -507,6 +507,7 @@ export interface CodebrainApp {
     remove: (path: string) => Promise<{ ok: boolean; error?: string }>;
   };
   agents: AgentsBridge;
+  goals?: import("./goals").GoalsBridge;
   mcpSettings?: import("./mcp-settings").McpSettingsBridge;
   gitBranches?: import("./git-branches").GitBranchesBridge;
   localImports?: import("./local-imports").LocalImportsBridge;

@@ -33,6 +33,7 @@ import type {
 import { chatCapabilities, interruptKeys } from "./capabilities";
 import { appendScreenTail, cursorOptionIndex, describeCliPrompt, describeLoginScreen, detectCliPrompt, detectLoginScreen, isPressEnterPrompt, stripCliNoise, themeMenu } from "./cli-screens";
 import { parseTranscript, TranscriptReader } from "./transcript";
+import { GOAL_MESSAGE_TYPE, GOAL_SENDER, goalReminderNumber } from "../goals/goal-prompt";
 import { quoteOf, readUserMessage, withConversationHandoff, withQuote } from "./message-format";
 import type { AgentDeliveryMode } from "./structured-pane";
 import type { TransportEvent } from "./transports/types";
@@ -150,6 +151,21 @@ export interface AgentActivity {
   secondsSinceActivity?: number;
 }
 
+/** O que a meta precisa saber de uma conversa para decidir se lembra o agente. */
+export interface GoalSnapshot {
+  status: ChatAgentStatus;
+  structured: boolean;
+  /** Login, aprovação, escolha na tela ou protocolo fechado: só a pessoa resolve. */
+  held: boolean;
+  queued: number;
+  /** O agente perguntou algo à pessoa e ela não respondeu. */
+  askedUser: boolean;
+  lastUserAt?: number;
+  lastTurn?: { status: string; steps: number; at: number };
+  /** Agentes que receberam pedido desta conversa e ainda não responderam. */
+  team: Array<{ paneId: string; name: string; status: string; idleSeconds?: number }>;
+}
+
 const PEER_TYPES = new Set(["update", "question", "task", "result"]);
 const AGENT_MESSAGE_HEADER = /(^|\n)\[MESSAGE from /;
 const AGENT_DELIVERY = /^\[MESSAGE from (.+?) \(([^()\r\n]+)\) \| (UPDATE|QUESTION|TASK|RESULT)\] ([\s\S]*?)\n\nSender now: [^\n]*\n(?:Team now:\n(?:- [^\n]*\n)*)?(?:Reply with pane_send_message\(\{ to: "[^"\r\n]+" \}\) only when an answer or a result is needed\. Keep working on your own task otherwise\.|Codebrain reply: [^\n]+)$/;
@@ -185,6 +201,7 @@ interface PaneRuntime {
   approvals: ChatApprovalRequest[];
   turnParentId?: string;
   delegatedTask?: MailboxRow;
+  lastTurn?: GoalSnapshot["lastTurn"];
   loginSessionId?: string;
   /** Enters automáticos já mandados na tela de tema (no máximo THEME_MAX_ENTERS). */
   themeEnters: number;
@@ -243,6 +260,11 @@ export class ChatService {
   private readonly transcripts = new TranscriptReader();
   private readonly parsed = new Map<string, { entries: unknown[]; agent: string; messages: ChatMessage[] }>();
 
+  /** A pessoa apertou Parar nesta conversa. */
+  onUserInterrupt?: (paneId: string) => void;
+  /** Alguma conversa mudou de estado. */
+  onStateChange?: () => void;
+
   constructor(private readonly deps: ChatDeps) {}
 
   private now(): number {
@@ -296,6 +318,12 @@ export class ChatService {
     for (const message of [...previous, ...(native ?? [])]) {
       if (message.role !== "user") { messages.push(message); continue; }
       // A mensagem humana registrada no mailbox tem prioridade, mesmo se citar o protocolo.
+      const goalNumber = goalReminderNumber(message.text);
+      if (goalNumber !== null) {
+        // O CLI grava o lembrete como se fosse da pessoa; o mailbox já o mostra.
+        if (!rows.some((row) => row.from_pane === GOAL_SENDER && sameText(row.content, message.text))) messages.push({ ...message, role: "system", event: { kind: "goal", reminder: goalNumber } });
+        continue;
+      }
       const human = rows.some((row) => row.from_pane === OPERATOR && row.to_pane === paneId && sameText(readUserMessage({ ...message, text: row.content }).text, message.text));
       if (human) { messages.push(message); continue; }
       const text = deliveryText(message.text);
@@ -342,7 +370,9 @@ export class ChatService {
       } else if (row.to_pane === paneId && row.from_pane.startsWith("codebrain:")) {
         // Só o início e o fim do CLI aparecem, traduzíveis; o resto é evento interno.
         const agent = this.deps.pane(paneId)?.agent ?? "";
-        if (row.type === "session_started") {
+        if (row.type === GOAL_MESSAGE_TYPE) {
+          messages.push({ id: row.id, paneId, role: "system", text: row.content, createdAt, source: "mailbox", event: { kind: "goal", reminder: goalReminderNumber(row.content) ?? 0 } });
+        } else if (row.type === "session_started") {
           messages.push({ id: row.id, paneId, role: "system", text: `${cliName(agent)} iniciado`, createdAt, source: "mailbox", event: { kind: "cli-started", agent } });
         } else if (row.type === "session_ended") {
           const exitCode = Number(/(-?\d+)\s*$/.exec(row.content)?.[1]);
@@ -560,12 +590,67 @@ export class ChatService {
     });
   }
 
+  goalSnapshot(paneId: string, workers: readonly string[] = []): GoalSnapshot | undefined {
+    if (!this.deps.isAlive(paneId)) return undefined;
+    const runtime = this.runtime(paneId);
+    const state = this.state(paneId);
+    if (runtime.status === "exited") return undefined;
+    const pending = new Set([...state.awaiting.filter((item) => item.status !== "answered").map((item) => item.toPaneId), ...workers]);
+    pending.delete(paneId);
+    const team = [...pending].flatMap((id) => {
+      if (!this.deps.isAlive(id)) return [];
+      const other = this.runtime(id);
+      const held = other.login || other.cliPrompt || other.approvals.length;
+      return [{
+        paneId: id, name: this.name(id) ?? id, status: held ? "waiting" : other.status,
+        ...(other.lastActivityAt ? { idleSeconds: Math.max(0, Math.round((this.now() - other.lastActivityAt) / 1000)) } : {}),
+      }];
+    });
+    const held = Boolean(runtime.login || runtime.cliPrompt || runtime.approvals.length || runtime.protocolFailure);
+    const lastUser = this.mailbox(paneId).filter((row) => row.from_pane === OPERATOR && row.to_pane === paneId).at(-1);
+    return {
+      status: runtime.status, structured: Boolean(this.deps.structured?.(paneId)), held, queued: runtime.queue.length,
+      askedUser: state.status === "waiting" && !held, team,
+      ...(lastUser ? { lastUserAt: mailboxTime(lastUser.created_at) } : {}),
+      ...(runtime.lastTurn ? { lastTurn: { ...runtime.lastTurn } } : {}),
+    };
+  }
+
+  /** Lembrete automático da meta: abre um turno só quando o agente está mesmo parado. */
+  remind(paneId: string, text: string): { ok: boolean; error?: string } {
+    if (!this.deps.isAlive(paneId)) return { ok: false, error: "Este agente está encerrado." };
+    const runtime = this.runtime(paneId);
+    if ((runtime.status !== "idle" && runtime.status !== "starting") || runtime.protocolFailure || runtime.login || runtime.cliPrompt ||
+      runtime.approvals.length || runtime.queue.length || runtime.directingMessage || runtime.heldFromAgents?.length) return { ok: false, error: "O agente está ocupado." };
+    const pane = this.deps.pane(paneId);
+    const workspace = pane?.workspacePath ?? pane?.cwd;
+    try {
+      const saved = this.deps.saveMessage?.({ fromPane: GOAL_SENDER, toPane: paneId, content: text, type: GOAL_MESSAGE_TYPE, workspace });
+      if (saved && !saved.ok) return { ok: false, error: saved.error };
+      runtime.delegatedTask = undefined;
+      if (this.deps.structured?.(paneId)) runtime.turnParentId = saved?.id;
+      else this.deps.beginTurn?.({ paneId, parentId: saved?.id, workspace });
+      this.deps.submit(paneId, withConversationHandoff(text, runtime.continuation));
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    runtime.continuation = undefined;
+    runtime.lastDeliveryAt = this.now();
+    runtime.lastActivityAt = runtime.lastDeliveryAt;
+    runtime.status = "working";
+    runtime.outputSinceIdle = 0;
+    this.publish(paneId);
+    this.deps.emitUpdated(paneId);
+    return { ok: true };
+  }
+
   states(): ChatAgentState[] {
     return this.deps.livePaneIds().map((paneId) => this.state(paneId));
   }
 
   private publish(paneId: string): void {
     try { this.deps.emitState(this.state(paneId)); } catch { /* janela fechada */ }
+    this.onStateChange?.();
   }
 
   private quoteFor(paneId: string, replyTo?: string): ChatQuote | undefined {
@@ -766,6 +851,7 @@ export class ChatService {
     if (!this.deps.isAlive(paneId)) return { ok: false, error: "Este agente está encerrado." };
     try {
       this.deps.writeKeys(paneId, keys);
+      this.onUserInterrupt?.(paneId);
       return { ok: true };
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };
@@ -945,6 +1031,7 @@ export class ChatService {
       case "turn-completed": {
         const pane = this.deps.pane(paneId);
         const task = runtime.delegatedTask;
+        runtime.lastTurn = { status: event.status, steps: runtime.liveSteps.size, at: now };
         runtime.delegatedTask = undefined;
         if (task && event.status === "completed" && !runtime.turnParentId) {
           const last = [...runtime.live.values()].reverse().find(item => !item.thinking && item.text.trim());

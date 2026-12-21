@@ -49,7 +49,7 @@ export interface ChatMessage {
   /** C1.6: texto ainda chegando do transporte estruturado (some quando o turno termina). */
   streaming?: boolean;
   /** Em role "system": evento do Codebrain para a UI traduzir; `text` é o texto pt-BR de reserva. */
-  event?: { kind: "cli-started" | "cli-exited" | "topic-started"; agent?: string; exitCode?: number; byPaneId?: string; byName?: string };
+  event?: { kind: "cli-started" | "cli-exited" | "topic-started" | "goal"; reminder?: number; agent?: string; exitCode?: number; byPaneId?: string; byName?: string };
 }
 
 export type ChatAgentStatus = "starting" | "idle" | "working" | "waiting" | "exited";

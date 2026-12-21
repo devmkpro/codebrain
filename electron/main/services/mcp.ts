@@ -3,7 +3,10 @@ import { createGlobalSecret } from "./protected-env-create";
 import { configureAgentAccess } from "./mcp-agent-access";
 import { configurationCatalog } from "./mcp-configuration-catalog";
 import { getAgentsService } from "../ipc/register-agents";
-import { createAgentWaker, stoppedAgents } from "./agents/agent-wake";
+import { getGoalService } from "../ipc/register-goals";
+import type { GoalReport } from "./goals/goal-service";
+import type { GoalInput } from "../../../src/types/goals";
+import { getAgentWaker, stoppedAgents } from "./agents/agent-wake";
 import { scanAgentSkills } from "./agents/agent-skills";
 import { defaultDataDir } from "./agents/agents-store";
 import os from "node:os";
@@ -45,7 +48,7 @@ function buildMcpBridge(ctx: AppContext) {
   // Create CDP client for native Chrome browser control
   const cdpClient = new CDPClient({ log: console.log, debug: false });
   const commands = commandRuntime(ctx);
-  const waker = createAgentWaker(ctx, getAgentsService(ctx), (channel, payload) => safeSend(ctx, channel, payload));
+  const waker = getAgentWaker(ctx, getAgentsService(ctx), (channel, payload) => safeSend(ctx, channel, payload));
 
   return {
     cdpClient,
@@ -53,6 +56,12 @@ function buildMcpBridge(ctx: AppContext) {
     // Agente parado: aparece para os outros e abre quando um deles escreve.
     stoppedAgents: () => stoppedAgents(getAgentsService(ctx).list(), (paneId) => ctx.ptyManager.hasPane(paneId)),
     wakeAgent: (paneId: string) => waker.wake(paneId),
+    // Meta da conversa: guardada pelo app, com lembretes. A pessoa encerra; o agente só prova que atingiu.
+    goals: {
+      get: (paneId: string) => getGoalService(ctx).get(paneId),
+      set: (input: GoalInput) => getGoalService(ctx).set(input),
+      report: (paneId: string, report: GoalReport) => getGoalService(ctx).report(paneId, report),
+    },
     savedAgentsList: () => getAgentsService(ctx).list(),
     savedAgentSkillsList: () => scanAgentSkills(os.homedir(), defaultDataDir()),
     savedAgentCreate: (input: AgentCreateInput) => getAgentsService(ctx).create(input),
