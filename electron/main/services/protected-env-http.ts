@@ -2,6 +2,7 @@ import { lookup } from "node:dns";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { AccessVaultError } from "./access-vault";
+import { filterJson, jsonFilterError, jsonOutline, type JsonFilter } from "./json-filter";
 
 const AUTH_HEADERS = ["bearer", "x-api-key", "api-key", "private-token"] as const;
 type AuthHeader = typeof AUTH_HEADERS[number];
@@ -11,6 +12,8 @@ export interface ProtectedHttpInput {
   auth?: AuthHeader;
   /** Cabeçalho próprio da API (ex.: X-Enterprise-Token); recebe o valor puro. */
   header?: string;
+  /** Recorta o JSON antes do limite do que chega ao agente. */
+  filter?: JsonFilter;
 }
 
 const HEADER_NAME = /^[A-Za-z][A-Za-z0-9-]{1,63}$/;
@@ -23,8 +26,11 @@ export function customHeaderName(value: unknown): string | null {
   return RESERVED_HEADERS.has(name) || name.startsWith("sec-") || name.startsWith("proxy-") ? null : name;
 }
 
-const MAX_RESPONSE_BYTES = 128 * 1024;
-const MAX_REQUEST_MS = 15_000;
+/** Quanto a API pode mandar. */
+const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+/** Quanto chega ao agente, já filtrado. */
+const MAX_RESULT_BYTES = 128 * 1024;
+const MAX_REQUEST_MS = 30_000;
 const blocked = new BlockList();
 for (const [prefix, bits] of [
   ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
@@ -73,7 +79,7 @@ function getApiResponse(url: URL, header: string, credential: string): Promise<H
       response.on("data", (chunk: Buffer) => {
         size += chunk.length;
         if (size > MAX_RESPONSE_BYTES) {
-          reject(new AccessVaultError("API_RESPONSE_TOO_LARGE", "A resposta excedeu 128 KiB. Use filtros ou paginação."));
+          reject(new AccessVaultError("API_RESPONSE_TOO_LARGE", "A resposta da API passou de 8 MiB. Use os filtros ou a paginação da própria API."));
           response.destroy();
         } else chunks.push(chunk);
       });
@@ -108,6 +114,10 @@ function parseEndpoint(url: string): URL | null {
   catch { return null; }
 }
 
+function parseJson(text: string): { value: unknown } | null {
+  try { return { value: JSON.parse(text) }; } catch { return null; }
+}
+
 export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
   read(): Record<string, string>;
   approve(destination: string, header: string): Promise<boolean>;
@@ -126,6 +136,8 @@ export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
       endpoint.hash || !/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/i.test(endpoint.hostname)) {
     throw new AccessVaultError("API_INVALID_REQUEST", "Use o nome da variável e uma URL HTTPS pública sem credenciais, porta personalizada ou fragmento.");
   }
+  const filterError = input.filter === undefined ? null : jsonFilterError(input.filter);
+  if (filterError) throw new AccessVaultError("API_INVALID_FILTER", filterError);
   const token = protectedValue(ports.read(), name);
   if (hideCredential(endpoint.href, token) !== endpoint.href) {
     throw new AccessVaultError("API_INVALID_REQUEST", "Use a credencial apenas no cabeçalho gerenciado pelo Codebrain.");
@@ -138,7 +150,20 @@ export async function useProtectedHttp(input: ProtectedHttpInput, ports: {
   ports.authorized?.();
   const response = await (ports.get ?? getApiResponse)(endpoint, header, !custom && auth === "bearer" ? `Bearer ${token}` : token);
   if (response.body === undefined) return { status: response.status };
-  let text = response.body;
-  try { text = JSON.stringify(JSON.parse(text)); } catch { /* Keep text/plain responses. */ }
-  return { status: response.status, body: await ports.mask(hideCredential(text, token)) };
+  const fetchedAt = new Date().toISOString();
+  // A credencial sai antes do filtro: nenhuma condição consegue testá-la.
+  const original = parseJson(response.body);
+  const safe = hideCredential(original ? JSON.stringify(original.value) : response.body, token);
+  const json = original && parseJson(safe);
+  if (input.filter && !json) throw new AccessVaultError("API_NOT_JSON", "O filtro só funciona com respostas JSON.");
+  const result = input.filter ? { value: filterJson(json!.value, input.filter) } : json;
+  const text = input.filter ? JSON.stringify(result!.value) : safe;
+  const bytes = Buffer.byteLength(text);
+  if (bytes <= MAX_RESULT_BYTES) return { status: response.status, fetchedAt, body: await ports.mask(text) };
+  if (!result) throw new AccessVaultError("API_RESPONSE_TOO_LARGE", "O texto passou de 128 KiB. Use os filtros ou a paginação da própria API.");
+  return {
+    status: response.status, fetchedAt, tooLarge: true, bytes,
+    message: "The result is over 128 KiB, so only its structure is shown. Call again with filter: path picks the list (* walks a list or map), where selects items, fields keeps only what you need, limit/offset paginate.",
+    outline: await ports.mask(JSON.stringify(jsonOutline(result.value))),
+  };
 }

@@ -536,7 +536,9 @@ verify_report        evidências e veredito por rota
 
 **359 registered MCP tools**
 
-Use `access_secret_http_get` to read public HTTPS APIs with a protected Codebrain variable. Pass its name, the endpoint, and the authentication header type. Codebrain asks the user to approve the request and returns the HTTP status and masked response. It does not follow redirects.
+Use `access_secret_http_get` to read public HTTPS APIs with a protected Codebrain variable. Pass its name, the endpoint, and the authentication header type. Codebrain asks the user to approve the request and returns the HTTP status, the time of the request and the masked response. It does not follow redirects.
+
+The tool reads responses up to 8 MiB and returns up to 128 KiB. For a large JSON response, pass `filter` to select the data before the limit applies: `path` finds the items (`*` walks a list or a map), `where` selects items, `fields` keeps only the listed values, and `limit`/`offset` paginate. Without a filter, a larger JSON response returns an outline with its field names and types.
 
 For saved agents, remember a protected variable approval for its API origin or allow the agent to use all variables at their authorized origins. New variable and origin combinations still require approval. Revoke saved API permissions in Settings → Environment Variables.
 

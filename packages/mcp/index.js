@@ -5352,12 +5352,23 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_http_get",
-    "Approved public HTTPS GET by vault name. Returns status and masked body.",
+    "Approved public HTTPS GET by vault name. Returns status, time and masked body. Over 128 KiB after filter: JSON outline.",
     {
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
-      url: z.string().min(1).max(1400).describe("Exact HTTPS endpoint including any non-secret query parameters."),
-      auth: z.enum(["bearer", "x-api-key", "api-key", "private-token"]).optional().describe("Authentication header. Default: Authorization: Bearer."),
-      header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{1,63}$/).optional().describe("Header for the raw value, e.g. X-Enterprise-Token. Use instead of auth."),
+      url: z.string().min(1).max(1400).describe("Exact HTTPS URL, no secrets in it."),
+      auth: z.enum(["bearer", "x-api-key", "api-key", "private-token"]).optional().describe("Default: bearer."),
+      header: z.string().regex(/^[A-Za-z][A-Za-z0-9-]{1,63}$/).optional().describe("Raw value header, e.g. X-Enterprise-Token. Replaces auth."),
+      filter: z.object({
+        path: z.string().optional(),
+        where: z.array(z.object({
+          field: z.string(),
+          op: z.enum(["eq", "ne", "contains", "gt", "gte", "lt", "lte", "exists"]).optional(),
+          value: z.any(),
+        })).optional(),
+        fields: z.array(z.string()).optional(),
+        limit: z.number().optional(),
+        offset: z.number().optional(),
+      }).optional().describe("Cuts JSON before the limit. Dotted paths; * walks a list or map (data.assets.*); $key is its key."),
     },
     async (args) => accessResponse(await accessCall("accessSecretHttpGet", args)),
   );

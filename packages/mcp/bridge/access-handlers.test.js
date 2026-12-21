@@ -86,7 +86,7 @@ describe("ferramentas SSH distribuídas com a skill", () => {
     try {
       const tool = server._registeredTools.access_secret_http_get;
       expect(tool.enabled).toBe(true);
-      const args = { name: "OPTICK_TRADE", url: "https://optick-trade.com/v1/zones", auth: "bearer" };
+      const args = { name: "OPTICK_TRADE", url: "https://optick-trade.com/v1/zones", auth: "bearer", filter: { path: "zones.*", where: [{ field: "open", value: true }], fields: ["id"] } };
       const result = await tool.handler(tool.inputSchema.parse({ ...args, token: "ignored", method: "POST" }), {});
       expect(handler).toHaveBeenCalledWith(args);
       expect(JSON.parse(result.content[0].text)).toEqual({ ok: true, status: 200, body: '{"zones":[]}' });

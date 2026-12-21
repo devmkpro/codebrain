@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { isPublicApiAddress, useProtectedHttp } from "./protected-env-http";
 
@@ -18,6 +18,8 @@ function ports() {
 }
 
 describe("protected API reads", () => {
+  beforeEach(() => { https.request.mockReset(); });
+
   it("approves the exact URL, injects the credential at the transport and masks reflected secrets", async () => {
     const deps = ports();
     const result = await useProtectedHttp(input, deps);
@@ -73,6 +75,59 @@ describe("protected API reads", () => {
     expect(["127.0.0.1", "169.254.169.254", "10.0.0.1", "100.64.0.1", "192.168.0.1", "::ffff:127.0.0.1"]
       .every(address => !isPublicApiAddress(address))).toBe(true);
     expect(isPublicApiAddress("1.1.1.1")).toBe(true);
+  });
+
+  const catalog = JSON.stringify({ result: { blitz: { actives: Object.fromEntries(Array.from({ length: 2_000 }, (_, i) => [String(i), {
+    name: `front.PAIR${i}${i % 2 ? "-OTC" : ""}`, enabled: i !== 3, reflected: secret, filler: "x".repeat(200),
+    option: { profit: { commission: i % 20 }, expiration_times: i % 4 === 1 ? [30, 60] : [60] },
+  }])) } } });
+  const large = () => { const deps = ports(); deps.get.mockResolvedValue({ status: 200, body: catalog }); return deps; };
+
+  it("filters a large response before the size limit", async () => {
+    const result = await useProtectedHttp({ ...input, filter: {
+      path: "result.blitz.actives.*", limit: 2,
+      where: [{ field: "name", op: "contains", value: "otc" }, { field: "enabled", value: true }, { field: "option.expiration_times", op: "contains", value: 30 }],
+      fields: ["name", "option.profit.commission", "missing"],
+    } }, large());
+    expect(Date.parse(result.fetchedAt!)).not.toBeNaN();
+    expect(JSON.parse(result.body!)).toEqual({ found: 2_000, matched: 500, items: [
+      { $key: "1", name: "front.PAIR1-OTC", "option.profit.commission": 1, missing: null },
+      { $key: "5", name: "front.PAIR5-OTC", "option.profit.commission": 5, missing: null },
+    ] });
+  });
+
+  it("returns only the outline of a response that does not fit", async () => {
+    const result = await useProtectedHttp(input, large());
+    expect(result).toMatchObject({ status: 200, tooLarge: true });
+    expect(result.body).toBeUndefined();
+    const actives = JSON.parse(result.outline!).result.blitz.actives;
+    expect(actives.$keys).toBe(2_000);
+    expect(actives["*"].option.expiration_times).toEqual({ $list: 1, "*": "number" });
+    expect(JSON.stringify(result)).not.toContain(secret);
+    expect(await useProtectedHttp({ ...input, filter: { path: "result.blitz.actives.*" } }, large())).toMatchObject({ tooLarge: true });
+  });
+
+  it("does not let a filter probe the credential, and refuses invalid filters before asking the user", async () => {
+    const probe = await useProtectedHttp({ ...input, filter: { path: "result.blitz.actives.*", where: [{ field: "reflected", op: "contains", value: secret.slice(0, 5) }] } }, large());
+    expect(JSON.parse(probe.body!).matched).toBe(0);
+    for (const filter of [{ path: "a..b" }, { fields: [] }, { where: [{ field: "a", op: "regex", value: "x" }] }, { where: [{ field: "a" }] }, { limit: 0 }, []]) {
+      const deps = ports();
+      await expect(useProtectedHttp({ ...input, filter: filter as never }, deps)).rejects.toMatchObject({ code: "API_INVALID_FILTER" });
+      expect(deps.approve).not.toHaveBeenCalled();
+    }
+    const text = ports();
+    text.get.mockResolvedValue({ status: 200, body: "plain" });
+    await expect(useProtectedHttp({ ...input, filter: { path: "a" } }, text)).rejects.toMatchObject({ code: "API_NOT_JSON" });
+  });
+
+  it("stops the download above 8 MiB", async () => {
+    https.request.mockImplementationOnce((_url, _options, onResponse) => {
+      const req = Object.assign(new EventEmitter(), { destroy: () => {} });
+      const response = Object.assign(new EventEmitter(), { statusCode: 200, headers: { "content-type": "application/json" }, destroy: () => req.emit("close") });
+      return Object.assign(req, { end: () => { onResponse(response); for (let i = 0; i < 9; i += 1) response.emit("data", Buffer.alloc(1024 * 1024)); } });
+    });
+    const { read, approve, mask } = ports();
+    await expect(useProtectedHttp(input, { read, approve, mask })).rejects.toMatchObject({ code: "API_RESPONSE_TOO_LARGE" });
   });
 
   it("never follows redirects or returns their headers", async () => {
