@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.13",
+    "date": "21/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Consultas de API com variável protegida leem respostas de até 8 MiB. O agente pode filtrar o JSON por caminho, condição e campos antes do limite de 128 KiB do que ele recebe."
+      },
+      {
+        "kind": "feat",
+        "text": "Quando a resposta não cabe, o agente recebe a estrutura do JSON para montar o filtro, em vez de um erro. Cada consulta informa o horário em que foi feita."
+      }
+    ]
+  },
+  {
     "version": "3.3.12",
     "date": "21/12/2026",
     "highlights": [

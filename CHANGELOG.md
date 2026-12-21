@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.13] — 2026-12-21
+
+### Features
+
+- Consultas de API com variável protegida leem respostas de até 8 MiB. O agente pode filtrar o JSON por caminho, condição e campos antes do limite de 128 KiB do que ele recebe.
+- Quando a resposta não cabe, o agente recebe a estrutura do JSON para montar o filtro, em vez de um erro. Cada consulta informa o horário em que foi feita.
+
 ## [3.3.12] — 2026-12-21
 
 ### Fixes
