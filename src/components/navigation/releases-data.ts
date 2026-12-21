@@ -14,6 +14,28 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.11",
+    "date": "21/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Meta: defina o que o agente precisa entregar, pelo botão de alvo ao lado do campo de mensagem. Se ele parar antes de terminar, o Codebrain manda a meta de volta e pede uma revisão do que falta."
+      },
+      {
+        "kind": "feat",
+        "text": "Você escolhe quanto tempo o agente pode ficar parado antes do lembrete, de 2 minutos a 2 horas, e pode pausar, editar, retomar ou encerrar a meta quando quiser."
+      },
+      {
+        "kind": "feat",
+        "text": "Só o agente que prova que atingiu a meta, em duas conferências, encerra os lembretes. Se ele depender de você, a barra da meta mostra o que falta."
+      },
+      {
+        "kind": "feat",
+        "text": "A meta continua valendo depois de reiniciar o Codebrain, abre o agente se ele estiver parado e espera quando a equipe dele ainda está trabalhando."
+      }
+    ]
+  },
+  {
     "version": "3.3.10",
     "date": "20/12/2026",
     "highlights": [
