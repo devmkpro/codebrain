@@ -63,6 +63,10 @@ export function Select<T>({
 }: SelectProps<T>): React.ReactElement {
   const [open, setOpen] = React.useState(false);
   const [rect, setRect] = React.useState<DOMRect | null>(null);
+  /** Dentro de um diálogo, a lista precisa ficar acima da camada dele. */
+  const [layer, setLayer] = React.useState<number | undefined>(undefined);
+  const [above, setAbove] = React.useState(false);
+  const anchorRef = React.useRef<HTMLDivElement | null>(null);
   const selectedIndex = options.findIndex((option) => option.value === value);
   const [highlighted, setHighlighted] = React.useState(selectedIndex < 0 ? 0 : selectedIndex);
   const triggerRef = React.useRef<HTMLButtonElement | null>(null);
@@ -79,6 +83,10 @@ export function Select<T>({
     if (disabled) return;
     const element = triggerRef.current;
     if (!element) return;
+    const overlay = element.closest(".ui-dialog-overlay");
+    const overlayLayer = overlay ? Number.parseInt(getComputedStyle(overlay).zIndex, 10) : Number.NaN;
+    setLayer(Number.isFinite(overlayLayer) ? overlayLayer + 1 : undefined);
+    setAbove(false);
     setRect(element.getBoundingClientRect());
     setHighlighted(selectedIndex < 0 ? 0 : selectedIndex);
     setOpen(true);
@@ -95,6 +103,14 @@ export function Select<T>({
     document.addEventListener("mousedown", onPointerDown);
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [close, open]);
+
+  React.useLayoutEffect(() => {
+    if (!open || !rect) return;
+    // Sem espaço embaixo, abre para cima quando lá cabe mais.
+    const height = anchorRef.current?.offsetHeight ?? 0;
+    const below = window.innerHeight - rect.bottom - 4;
+    setAbove(height > below && rect.top > below);
+  }, [open, rect]);
 
   React.useEffect(() => {
     if (open) listRef.current?.focus({ preventScroll: true });
@@ -155,9 +171,15 @@ export function Select<T>({
       {open && rect && typeof document !== "undefined"
         ? createPortal(
             <div
+              ref={anchorRef}
               className="ob-floating-anchor"
               data-interactive=""
-              style={{ left: `${rect.left}px`, top: `${rect.bottom + 4}px`, minWidth: `${rect.width}px` }}
+              style={{
+                left: `${rect.left}px`,
+                ...(above ? { bottom: `${window.innerHeight - rect.top + 4}px` } : { top: `${rect.bottom + 4}px` }),
+                minWidth: `${rect.width}px`,
+                zIndex: layer,
+              }}
             >
               <div className={cx("ui-select-content", contentClassName)} data-slot="select-content">
                 <ul
@@ -180,6 +202,8 @@ export function Select<T>({
                       choose(highlighted);
                     } else if (event.key === "Escape" || event.key === "Tab") {
                       event.preventDefault();
+                      // Esc fecha só a lista, não o diálogo em volta.
+                      event.stopPropagation();
                       close(true);
                     }
                   }}

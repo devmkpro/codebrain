@@ -55,6 +55,24 @@ describe("diálogo da meta", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalledWith("Fazer o SaaS"));
   });
 
+  it("escolhe o tempo: a lista abre acima do diálogo e Esc fecha só a lista", async () => {
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = ".ui-dialog-overlay { z-index: 100; }";
+    const onClose = vi.fn();
+    render(<GoalDialog open paneId="p1" agentName="O" initialText="Meta" onClose={onClose} />);
+    const trigger = screen.getByRole("button", { name: "Lembrar depois de parado por" });
+    fireEvent.click(trigger);
+    expect(Number((screen.getByRole("listbox").closest(".ob-floating-anchor") as HTMLElement).style.zIndex)).toBeGreaterThan(100);
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole("option", { name: "30 min" }));
+    await act(async () => { fireEvent.click(screen.getByText("Começar")); });
+    expect(bridge.set).toHaveBeenCalledWith({ paneId: "p1", text: "Meta", intervalMinutes: 30 });
+    style.remove();
+  });
+
   it("mantém o que foi escrito quando chega um lembrete e quando falha", async () => {
     bridge.set.mockResolvedValue({ ok: false, error: "falhou" });
     const onClose = vi.fn();

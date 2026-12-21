@@ -139,6 +139,12 @@
       "strict": false
     },
     {
+      "area": "components/goals",
+      "files": 3,
+      "findings": 0,
+      "strict": false
+    },
+    {
       "area": "components/layout",
       "files": 3,
       "findings": 0,
