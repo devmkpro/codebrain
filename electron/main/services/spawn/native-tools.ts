@@ -13,6 +13,7 @@ export const NATIVE_TOOLS_BY_ROLE: Readonly<Record<string, readonly string[]>> =
 });
 
 const TOOLS_FLAG = "--tools";
+const TOOL_SEARCH = "ToolSearch";
 const CLAUDE_COMPATIBLE_AGENTS = new Set(["claude", "openclaude"]);
 
 export function nativeToolsForRole(role?: string): readonly string[] {
@@ -25,6 +26,8 @@ function hasFlag(args: readonly string[], flag: string): boolean {
 
 /**
  * Add the allowlist to CLIs that implement Claude's native tool contract.
+ * ToolSearch always stays in: without it Claude loads every MCP schema of the
+ * user's servers up front, which can pass the 1M token limit.
  * Codex and Gemini have different flag semantics, so they are intentionally
  * left untouched here; their shared MCP surface is reduced in packages/mcp.
  */
@@ -35,7 +38,7 @@ export function withNativeToolAllowlist(
   allowSkillTool = false
 ): string[] {
   if (!CLAUDE_COMPATIBLE_AGENTS.has(agent) || hasFlag(args, TOOLS_FLAG)) return [...args];
-  const tools = allowSkillTool ? [...nativeToolsForRole(role), "Skill"] : nativeToolsForRole(role);
+  const tools = [...nativeToolsForRole(role), ...(allowSkillTool ? ["Skill"] : []), TOOL_SEARCH];
   return [...args, TOOLS_FLAG, tools.join(",")];
 }
 

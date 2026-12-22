@@ -46,7 +46,7 @@ describe("native Claude-compatible tool allowlists", () => {
   it("gives workers the implementation tool set", () => {
     expect(withNativeToolAllowlist([], "claude", "worker")).toEqual([
       "--tools",
-      "Read,Edit,Write,Grep,Glob,Bash,TodoWrite",
+      "Read,Edit,Write,Grep,Glob,Bash,TodoWrite,ToolSearch",
     ]);
   });
 
@@ -57,7 +57,7 @@ describe("native Claude-compatible tool allowlists", () => {
     ]);
     expect(withNativeToolAllowlist([], "openclaude", "worker")).toEqual([
       "--tools",
-      "Read,Edit,Write,Grep,Glob,Bash,TodoWrite",
+      "Read,Edit,Write,Grep,Glob,Bash,TodoWrite,ToolSearch",
     ]);
     expect(withNativeToolAllowlist([], "codex", "worker")).toEqual([]);
     expect(withNativeToolAllowlist([], "gemini-cli", "worker")).toEqual([]);
