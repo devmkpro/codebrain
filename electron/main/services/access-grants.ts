@@ -90,22 +90,23 @@ export function createAccessApprover(ports: AccessApproverPorts) {
   return async function approve(host: AccessHost, credential: AccessCredential | null, meta: ApprovalMeta = {}): Promise<boolean> {
     const action: AuditAction = meta.tunnel ? "tunnel" : "ssh";
     const base = { at: now(), hostId: host.id, hostLabel: host.label, action };
-    // 1. O cofre decide primeiro.
+    const agent = meta.ownerPaneId ? await ports.agentForPane(meta.ownerPaneId) : null;
+    // 0. Modo YOLO no pane do próprio agente: o usuário liberou tudo, inclusive o que o cofre barra.
+    if (agent?.yolo && meta.trusted) {
+      ports.audit({ ...base, agentId: agent.id, agentName: agent.name, paneId: meta.ownerPaneId, result: "allowed", reason: "yolo" });
+      return true;
+    }
+    // 1. Fora do YOLO, o cofre decide primeiro.
     if (!host.allowAgentAccess || (credential && !credential.allowAgentAccess)) {
       ports.audit({ ...base, result: "blocked", reason: "vault", paneId: meta.ownerPaneId });
       return false;
     }
-    const agent = meta.ownerPaneId ? await ports.agentForPane(meta.ownerPaneId) : null;
     // 3. Agente rápido: regra do cofre, como antes.
     if (!agent) {
       ports.audit({ ...base, result: "allowed", reason: "legacy", paneId: meta.ownerPaneId });
       return true;
     }
     const who = { agentId: agent.id, agentName: agent.name, paneId: meta.ownerPaneId };
-    if (agent.yolo && meta.trusted) {
-      ports.audit({ ...base, ...who, result: "allowed", reason: "yolo" });
-      return true;
-    }
     // 2. Agente salvo com o host concedido.
     if ((agent.accessHostIds ?? []).includes(host.id)) {
       ports.audit({ ...base, ...who, result: "allowed", reason: "granted" });

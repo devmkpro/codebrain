@@ -1,6 +1,6 @@
 "use strict";
 
-/** Metadata-only access bridge. There is deliberately no secret read tool. */
+/** Metadata-only access bridge. accessSecretRead is the one exception: the app refuses it outside YOLO mode. */
 function createAccessHandlers(opts = {}) {
   const unavailable = () => ({ ok: false, code: "VAULT_UNAVAILABLE", error: "Abra a Central → Acessos no aplicativo para configurar o cofre seguro." });
   async function invoke(method, input, trustedPaneId) {
@@ -9,8 +9,9 @@ function createAccessHandlers(opts = {}) {
     catch { return { ok: false, code: "VAULT_OPERATION_FAILED", error: "Não foi possível concluir a operação segura de acesso." }; }
   }
   return {
-    accessHostList: (input) => invoke("accessHostList", input),
-    accessHostSave: (input) => invoke("accessHostSave", input),
+    accessHostList: (input, trustedPaneId) => invoke("accessHostList", input, trustedPaneId),
+    accessHostSave: (input, trustedPaneId) => invoke("accessHostSave", input, trustedPaneId),
+    accessSecretRead: (input, trustedPaneId) => invoke("accessSecretRead", input, trustedPaneId),
     accessSecretList: (input) => invoke("accessSecretList", input),
     accessSecretCreate: (input) => invoke("accessSecretCreate", input),
     accessSecretCopyLocal: (input, trustedPaneId) => invoke("accessSecretCopyLocal", input, trustedPaneId),
@@ -23,7 +24,7 @@ function createAccessHandlers(opts = {}) {
     accessGitlabCiVar: (input, trustedPaneId) => invoke("accessGitlabCiVar", input, trustedPaneId),
     accessSshKeygen: (input, trustedPaneId) => invoke("accessSshKeygen", input, trustedPaneId),
     accessSshOpen: (input, trustedPaneId) => invoke("accessSshOpen", input, trustedPaneId),
-    accessSshDownload: (input) => invoke("accessSshDownload", input),
+    accessSshDownload: (input, trustedPaneId) => invoke("accessSshDownload", input, trustedPaneId),
     accessSshTunnelOpen: (input, trustedPaneId) => invoke("accessSshTunnelOpen", input, trustedPaneId),
     accessAwsSsoLogin: (input) => invoke("accessAwsSsoLogin", input),
   };

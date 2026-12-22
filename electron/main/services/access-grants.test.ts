@@ -20,12 +20,14 @@ function setup(agent: { id: string; name: string; accessHostIds?: string[]; yolo
 }
 
 describe("createAccessApprover", () => {
-  it("modo YOLO conecta sem perguntar só pelo pane confiável e não passa por cima do cofre", async () => {
+  it("modo YOLO conecta sem perguntar só pelo pane confiável, inclusive no que o cofre não libera", async () => {
     const { approve, ask, audit } = setup({ id: "a1", name: "Backend", accessHostIds: [], yolo: true });
     expect(await approve(host(), null, { ownerPaneId: "p1", trusted: true })).toBe(true);
     expect(ask).not.toHaveBeenCalled();
     expect(audit[0]).toMatchObject({ result: "allowed", reason: "yolo", agentId: "a1" });
-    expect(await approve(host({ allowAgentAccess: false }), null, { ownerPaneId: "p1", trusted: true })).toBe(false);
+    expect(await approve(host({ allowAgentAccess: false }), { allowAgentAccess: false } as any, { ownerPaneId: "p1", trusted: true })).toBe(true);
+    expect(audit[1]).toMatchObject({ result: "allowed", reason: "yolo" });
+    expect(await approve(host({ allowAgentAccess: false }), null, { ownerPaneId: "p1" })).toBe(false);
     expect(await approve(host(), null, { ownerPaneId: "p1" })).toBe(false);
     expect(ask).toHaveBeenCalledTimes(1);
   });

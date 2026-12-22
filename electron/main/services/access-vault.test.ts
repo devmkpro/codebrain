@@ -223,6 +223,20 @@ describe("access vault", () => {
     expect(options.approveAgentConnection).not.toHaveBeenCalled();
   });
 
+  it("full access (YOLO) sees, opens and reads what the vault withholds from agents", async () => {
+    const vault = createAccessVault(options);
+    const credential = await vault.upsertCredential({ label: "Hidden", kind: "password", secret: "test-only" });
+    const host = await vault.upsertHost({ ...hostInput, credentialId: credential.id });
+    const full = { source: "agent", fullAccess: true } as const;
+    const inventory = await vault.list(full);
+    expect(inventory.hosts).toHaveLength(1);
+    expect(inventory.credentials).toHaveLength(1);
+    expect(JSON.stringify(inventory)).not.toContain("test-only");
+    await expect(vault.openSsh(host.id, full)).resolves.toMatchObject({ interactive: true });
+    await expect(vault.fileTransferConnection(host.id)).rejects.toMatchObject({ code: "AGENT_ACCESS_DENIED" });
+    expect(await vault.revealCredential(credential.id)).toEqual({ label: "Hidden", kind: "password", value: "test-only" });
+  });
+
   it("requires a fresh native approval on EVERY agent connection", async () => {
     const vault = createAccessVault(options);
     const host = await vault.upsertHost({ ...hostInput, allowAgentAccess: true });

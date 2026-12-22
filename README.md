@@ -548,7 +548,7 @@ Use `access_gitlab_ci_var` to manage the CI variables of a GitLab project with v
 
 Use `access_ssh_keygen` to generate a dedicated ed25519 key in a new vault variable. The agent receives only the public key and its SHA256 fingerprint. Both tools are in the `access_write` group: call `enable_tool_group("access_write")` first.
 
-Right-click a saved agent and choose **Turn on YOLO mode** to approve all permission requests of that agent automatically: chat commands and file changes, SSH machines, protected variable reads and copies, and GitLab CI variables. Codebrain asks for confirmation once, records each automatic approval in the access audit, and keeps machines that the vault does not release to agents blocked. Only the user can turn it on: `saved_agent_update` cannot.
+Right-click a saved agent and choose **Turn on YOLO mode** to approve all permission requests of that agent automatically: chat commands and file changes, SSH machines, protected variables, and GitLab CI variables. The agent can also use every machine and credential in the vault, including those not released to agents, and read secret values in plaintext with `access_secret_read` (`access_write` group). Values it reads go to the model provider and can stay in the conversation history. Codebrain asks for confirmation once and records each automatic approval and read in the access audit, without the value. It applies to chat conversations, not to terminal panes. Only the user can turn it on: `saved_agent_update` cannot.
 
 ---
 

@@ -50,7 +50,7 @@ export function registerAgentsHandlers(ctx: AppContext): void {
     const decision = await dialog.showMessageBox(window, {
       type: "warning", title: "Modo YOLO",
       message: `Ativar o modo YOLO para ${agent.name}?`,
-      detail: "O Codebrain vai aprovar sozinho todos os pedidos de permissão deste agente: comandos e arquivos no chat, máquinas SSH, consultas e cópias de variáveis protegidas e variáveis de CI do GitLab, inclusive exclusões. Tudo fica na auditoria. Os valores dos segredos continuam fora do alcance do agente.\n\nMáquinas que o cofre não libera para agentes continuam bloqueadas. Desative pelo mesmo menu.",
+      detail: "O Codebrain vai aprovar sozinho todos os pedidos de permissão deste agente: comandos e arquivos no chat, máquinas SSH, variáveis protegidas e variáveis de CI do GitLab, inclusive exclusões.\n\nEle também usa e lê todas as credenciais do cofre em texto puro: senhas, tokens e chaves, mesmo as não liberadas para agentes. O que ele ler vai para o provedor do modelo e pode ficar no histórico da conversa.\n\nCada uso fica na auditoria, sem o valor. Desative pelo mesmo menu.",
       buttons: ["Cancelar", "Ativar modo YOLO"], defaultId: 0, cancelId: 0, noLink: true,
     });
     if (decision.response !== 1 || window.isDestroyed()) return { ok: false, error: "Modo YOLO não ativado." };

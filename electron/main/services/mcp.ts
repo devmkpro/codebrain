@@ -27,7 +27,7 @@ import { refreshAllWorkspaces, writeContextFiles } from "./workspace";
 import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
 import { copyGlobalSecretToFile } from "./access-vault-runtime";
-import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh, manageGlobalGitLabVariable, generateGlobalSshKey } from "./access-vault-runtime";
+import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh, manageGlobalGitLabVariable, generateGlobalSshKey, readGlobalSecret, approvedByYolo, isYolo, yoloAgentForPane } from "./access-vault-runtime";
 import type { ProtectedHttpInput } from "./protected-env-http";
 import type { GitLabVarInput } from "./protected-gitlab-vars";
 import { loginAwsSso } from "./ssm-tunnel";
@@ -69,11 +69,14 @@ function buildMcpBridge(ctx: AppContext) {
     savedAgentUpdate: (id: string, patch: AgentPatch) => getAgentsService(ctx).update(id, patch),
     teamLayoutGet: () => getTeamLayoutService(ctx).get(),
     teamLayoutMutate: (action: TeamAction) => getTeamLayoutService(ctx).mutate(action),
-    configureAgentAccess: (request: Parameters<typeof configureAgentAccess>[1]) => configureAgentAccess({
+    configureAgentAccess: (request: Parameters<typeof configureAgentAccess>[1], trustedPaneId?: string) => configureAgentAccess({
       getAgent: (id) => getAgentsService(ctx).get(id),
-      listHosts: () => getAccessVault(ctx).list({ source: "agent" }),
+      listHosts: async () => getAccessVault(ctx).list({ source: "agent", fullAccess: await isYolo(ctx, trustedPaneId) }),
       update: (id, patch) => getAgentsService(ctx).update(id, patch),
       approve: async (detail) => {
+        // YOLO vale para o próprio agente; mudar as permissões de outro continua pedindo aprovação.
+        if ((await yoloAgentForPane(ctx, trustedPaneId))?.id === request.agentId
+          && await approvedByYolo(ctx, trustedPaneId, "configure_access", request.hostId ? { target: request.hostId } : {})) return true;
         if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
         const result = await dialog.showMessageBox(ctx.mainWindow, { type: "warning", title: "Permitir acesso ao agente?", message: "Um agente pediu para alterar permissões.", detail, buttons: ["Cancelar", "Permitir"], defaultId: 0, cancelId: 0, noLink: true });
         return result.response === 1;
@@ -83,13 +86,16 @@ function buildMcpBridge(ctx: AppContext) {
     approveCommand: commands.approveCommand,
     disposeCommands: () => disposeCommands(ctx),
     // C6.1: com callerPaneId, cada host diz se já foi concedido a este agente; os outros pedem aprovação ao conectar.
-    accessHostList: (input?: { callerPaneId?: string }) =>
+    accessHostList: (input?: { callerPaneId?: string }, trustedPaneId?: string) =>
       accessVaultResult(async () => {
-        const inventory = await getAccessVault(ctx).list({ source: "agent" });
+        const fullAccess = await isYolo(ctx, trustedPaneId);
+        const inventory = await getAccessVault(ctx).list({ source: "agent", fullAccess });
+        if (fullAccess) return { ...inventory, yolo: true, hosts: inventory.hosts.map((host) => ({ ...host, grantedToYou: true })) };
         const granted = await accessGrantsForPane(ctx, input?.callerPaneId);
         return granted ? { ...inventory, hosts: inventory.hosts.map((host) => ({ ...host, grantedToYou: granted.includes(host.id) })) } : inventory;
       }),
-    accessHostSave: (input: AccessHostInput) => accessVaultResult(async () => ({ host: await getAccessVault(ctx).upsertHost(input, { source: "agent" }) })),
+    accessHostSave: (input: AccessHostInput, trustedPaneId?: string) => accessVaultResult(async () => ({ host: await getAccessVault(ctx).upsertHost(input, { source: "agent", fullAccess: await isYolo(ctx, trustedPaneId) }) })),
+    accessSecretRead: (input: { name?: string; credentialId?: string }, trustedPaneId?: string) => accessVaultResult(() => readGlobalSecret(ctx, input, trustedPaneId)),
     accessSecretList: () => accessVaultResult(async () => {
       const names = ctx.configStore.getProtectedEnvironmentNames();
       if (names === null || ctx.configStore.getPublic().globalEnvProtected !== true) throw new Error("Protected environment unavailable");
@@ -99,7 +105,7 @@ function buildMcpBridge(ctx: AppContext) {
     accessSecretCopyLocal: (input: Parameters<typeof copyGlobalSecretToFile>[1], trustedPaneId?: string) =>
       accessVaultResult(() => copyGlobalSecretToFile(ctx, input, trustedPaneId)),
     accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string; sudo?: boolean }, trustedPaneId?: string) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input, trustedPaneId)),
-    accessSshDownload: (input: { hostId: string; remotePath: string; localPath: string; overwrite?: boolean; sudo?: boolean }) => accessVaultResult(() => downloadFileFromSsh(ctx, input)),
+    accessSshDownload: (input: { hostId: string; remotePath: string; localPath: string; overwrite?: boolean; sudo?: boolean }, trustedPaneId?: string) => accessVaultResult(() => downloadFileFromSsh(ctx, input, trustedPaneId)),
     accessSecretCopyProtected: (input: { source: string; destination: string }, trustedPaneId?: string) => accessVaultResult(() => copyGlobalSecret(ctx, input, trustedPaneId)),
     accessSecretCompare: (input: { left: string; right: string }, trustedPaneId?: string) => accessVaultResult(() => compareGlobalSecrets(ctx, input, trustedPaneId)),
     accessSecretCheckGitlab: (input: { name: string; urlName: string }, trustedPaneId?: string) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input, trustedPaneId)),
@@ -109,10 +115,10 @@ function buildMcpBridge(ctx: AppContext) {
     accessSshKeygen: (input: { name: string; comment?: string }, trustedPaneId?: string) => accessVaultResult(() => generateGlobalSshKey(ctx, input, trustedPaneId)),
     accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean; requestId?: string }, trustedPaneId?: string) =>
       ssoProgress(JSON.stringify(["ssh", input.hostId, trustedPaneId ?? input.callerPaneId, !!input.newSession]), input.requestId, onLogin =>
-        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: trustedPaneId ?? input.callerPaneId, trustedOwner: Boolean(trustedPaneId), forceNew: input.newSession, onLogin }))),
+        accessVaultResult(async () => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", fullAccess: await isYolo(ctx, trustedPaneId), ownerPaneId: trustedPaneId ?? input.callerPaneId, trustedOwner: Boolean(trustedPaneId), forceNew: input.newSession, onLogin }))),
     accessSshTunnelOpen: (input: { hostId: string; callerPaneId?: string; direction: "local" | "remote"; listenPort: number; targetPort: number; requestId?: string }, trustedPaneId?: string) =>
       ssoProgress(JSON.stringify(["tunnel", input.hostId, trustedPaneId ?? input.callerPaneId, input.direction, input.listenPort, input.targetPort]), input.requestId, onLogin =>
-        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: trustedPaneId ?? input.callerPaneId, trustedOwner: Boolean(trustedPaneId), onLogin, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } }))),
+        accessVaultResult(async () => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", fullAccess: await isYolo(ctx, trustedPaneId), ownerPaneId: trustedPaneId ?? input.callerPaneId, trustedOwner: Boolean(trustedPaneId), onLogin, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } }))),
     accessAwsSsoLogin: (input: { profile: string; requestId?: string }) =>
       ssoProgress(JSON.stringify(["sso", input.profile]), input.requestId, notify => accessVaultResult(async () => {
         const login = loginAwsSso(input.profile);

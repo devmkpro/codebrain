@@ -1,4 +1,4 @@
-/** Public metadata only. No read/reveal operation exists for credential values. */
+/** Public metadata only. Values leave the vault only through access_secret_read, for an agent in YOLO mode. */
 export type AccessCredentialKind = "api-key" | "password" | "ssh-key-path";
 export type AccessSource = "user" | "agent";
 

@@ -59,7 +59,8 @@ const AAD = Buffer.from("CodeBrain/access-vault/v1");
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 interface StoredCredential extends AccessCredential { secret: string }
 interface VaultDocument { version: 1; credentials: StoredCredential[]; hosts: AccessHost[] }
-type Origin = { source: AccessSource };
+/** fullAccess: só o processo principal define, para agente em modo YOLO. Ignora "liberado para agentes". */
+type Origin = { source: AccessSource; fullAccess?: boolean };
 
 function record(value: unknown): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail("INVALID_INPUT", "Dados de acesso inválidos.");
@@ -282,12 +283,12 @@ export function createAccessVault(options: AccessVaultOptions) {
   }
 
   async function list(options: Origin = { source: "user" }): Promise<AccessVaultInventory> {
-    const source = origin(options);
+    const all = origin(options) === "user" || options.fullAccess === true;
     return locked(async () => {
       const doc = await read();
-      const credentials = doc.credentials.filter(item => source === "user" || item.allowAgentAccess);
+      const credentials = doc.credentials.filter(item => all || item.allowAgentAccess);
       const permitted = new Set(credentials.map(item => item.id));
-      return { credentials: credentials.map(credentialMetadata), hosts: doc.hosts.filter(item => source === "user" || (item.allowAgentAccess && (!item.credentialId || permitted.has(item.credentialId)))).map(hostMetadata) };
+      return { credentials: credentials.map(credentialMetadata), hosts: doc.hosts.filter(item => all || (item.allowAgentAccess && (!item.credentialId || permitted.has(item.credentialId)))).map(hostMetadata) };
     });
   }
 
@@ -349,7 +350,7 @@ export function createAccessVault(options: AccessVaultOptions) {
       const credential = credentialId ? doc.credentials.find(item => item.id === credentialId) : null;
       if (credentialId && !credential) fail("NOT_FOUND", "Credencial não encontrada.");
       if (credential?.kind === "api-key") fail("INVALID_CREDENTIAL", "Uma API key não pode autenticar uma conexão SSH.");
-      if (source === "agent" && credential && !credential.allowAgentAccess) fail("AGENT_ACCESS_DENIED", "Esta credencial não foi autorizada para agentes.");
+      if (source === "agent" && !options.fullAccess && credential && !credential.allowAgentAccess) fail("AGENT_ACCESS_DENIED", "Esta credencial não foi autorizada para agentes.");
       const now = new Date().toISOString();
       const host: AccessHost = { id: existing?.id ?? randomUUID(), label, ...endpoint, credentialId,
         ...(useSshConfig ? { useSshConfig: true } : {}),
@@ -402,14 +403,15 @@ export function createAccessVault(options: AccessVaultOptions) {
     });
   }
 
-  async function connection(hostId: string, source: AccessSource) {
+  async function connection(hostId: string, source: AccessSource, fullAccess = false) {
     return locked(async () => {
       const doc = await read();
       const host = doc.hosts.find(item => item.id === hostId);
       if (!host) fail("NOT_FOUND", "Host não encontrado.");
       const credential = host.credentialId ? doc.credentials.find(item => item.id === host.credentialId)! : null;
-      if (source === "agent" && (!host.allowAgentAccess || (credential && !credential.allowAgentAccess))) fail("AGENT_ACCESS_DENIED", "O usuário precisa autorizar o host e a credencial na Central.");
-      if (source === "agent" && credential?.kind === "password") fail("INTERACTIVE_AUTH_REQUIRED", "Autenticação por senha exige um terminal aberto pelo usuário. A senha salva não é enviada a agentes.");
+      const restricted = source === "agent" && !fullAccess;
+      if (restricted && (!host.allowAgentAccess || (credential && !credential.allowAgentAccess))) fail("AGENT_ACCESS_DENIED", "O usuário precisa autorizar o host e a credencial na Central.");
+      if (restricted && credential?.kind === "password") fail("INTERACTIVE_AUTH_REQUIRED", "Autenticação por senha exige um terminal aberto pelo usuário. A senha salva não é enviada a agentes.");
       const interactive = credential?.kind === "password";
       // Isolated endpoints remain the default. A user-approved alias explicitly
       // opts into the local config's identity and jump route. Explicit host
@@ -442,6 +444,7 @@ export function createAccessVault(options: AccessVaultOptions) {
   async function openSsh(hostId: string, optionsOrigin: Origin & { ownerPaneId?: string; trustedOwner?: boolean; forward?: SshForward; forceNew?: boolean; onLogin?: () => void } = { source: "user" }) {
     id(hostId);
     const source = origin(optionsOrigin);
+    const fullAccess = optionsOrigin.fullAccess === true;
     const forward = optionsOrigin.forward;
     if (forward && (!['local', 'remote'].includes(forward.direction) ||
       !Number.isInteger(forward.listenPort) || forward.listenPort < 1 || forward.listenPort > 65535 ||
@@ -454,7 +457,7 @@ export function createAccessVault(options: AccessVaultOptions) {
     if (connectionPending) fail("SSH_BUSY", "Já existe uma solicitação SSH aguardando aprovação ou abertura.");
     connectionPending = true;
     try {
-      const initial = await connection(hostId, source);
+      const initial = await connection(hostId, source, fullAccess);
       if (source === "agent") {
         if (!options.approveAgentConnection) fail("APPROVAL_REQUIRED", "A conexão do agente exige aprovação do usuário no aplicativo.");
         let approved = false;
@@ -463,7 +466,7 @@ export function createAccessVault(options: AccessVaultOptions) {
         if (!approved) fail("APPROVAL_DENIED", "O usuário não autorizou esta conexão SSH.");
       }
       // Revalidate after the native dialog: edits/revocations during approval must win.
-      const current = await connection(hostId, source);
+      const current = await connection(hostId, source, fullAccess);
       if (initial.revision !== current.revision) fail("ACCESS_CHANGED", "O acesso foi alterado durante a confirmação. Solicite uma nova conexão.");
       if (forward && current.interactive) fail("INTERACTIVE_AUTH_REQUIRED", "O túnel exige autenticação SSH não interativa.");
       const forwardArgs = forward ? current.plan.args.map(arg => arg === "ClearAllForwardings=yes" ? "ClearAllForwardings=no" : arg) : current.plan.args;
@@ -477,7 +480,7 @@ export function createAccessVault(options: AccessVaultOptions) {
       if (plan.ssmTunnel && optionsOrigin.onLogin) {
         plan.onLogin = optionsOrigin.onLogin;
         plan.revalidate = async () => {
-          if ((await connection(hostId, source)).revision !== current.revision)
+          if ((await connection(hostId, source, fullAccess)).revision !== current.revision)
             fail("ACCESS_CHANGED", "O acesso foi alterado durante o login. Solicite uma nova conexão.");
         };
       }
@@ -493,17 +496,17 @@ export function createAccessVault(options: AccessVaultOptions) {
   }
 
   /** Main-process only: validated non-interactive SSH plan, no secret values returned. */
-  async function secretTransferConnection(hostId: string) {
+  async function secretTransferConnection(hostId: string, fullAccess = false) {
     id(hostId);
-    const current = await connection(hostId, "agent");
+    const current = await connection(hostId, "agent", fullAccess);
     if (current.interactive || current.plan.ssmTunnel) fail("UNSUPPORTED", "Use um host SSH direto com autenticação não interativa.");
     return { host: current.host, plan: current.plan, revision: current.revision };
   }
 
   /** Main-process only: plano SSH não interativo para copiar arquivos; aceita hosts com túnel SSM. */
-  async function fileTransferConnection(hostId: string) {
+  async function fileTransferConnection(hostId: string, fullAccess = false) {
     id(hostId);
-    const current = await connection(hostId, "agent");
+    const current = await connection(hostId, "agent", fullAccess);
     if (current.interactive) fail("UNSUPPORTED", "Hosts com senha precisam de um terminal aberto pelo usuário.");
     return { host: current.host, plan: current.plan, revision: current.revision };
   }
@@ -516,7 +519,17 @@ export function createAccessVault(options: AccessVaultOptions) {
     });
   }
 
-  return { status, list, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, secretTransferConnection, fileTransferConnection, secretsForMasking };
+  /** Valor de uma credencial em texto puro. Quem chama precisa ter confirmado o modo YOLO do agente. */
+  async function revealCredential(credentialId: string): Promise<{ label: string; kind: AccessCredential["kind"]; value: string }> {
+    id(credentialId);
+    return locked(async () => {
+      const credential = (await read()).credentials.find(item => item.id === credentialId);
+      if (!credential) return fail("NOT_FOUND", "Credencial não encontrada.");
+      return { label: credential.label, kind: credential.kind, value: credential.secret };
+    });
+  }
+
+  return { status, list, revealCredential, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, secretTransferConnection, fileTransferConnection, secretsForMasking };
 }
 
 export type AccessVault = ReturnType<typeof createAccessVault>;

@@ -5418,6 +5418,12 @@ function createCodebrainMCPServer(bridge) {
     async (args) => accessResponse(await accessCall("accessGitlabCiVar", args)),
   );
   server.tool(
+    "access_secret_read",
+    "Read one vault secret in plaintext: name (access_secret_list) or credentialId (access_host_list; ssh-key-path returns the key file path). Only in YOLO mode, which only the user turns on. Never repeat the value.",
+    { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/).optional(), credentialId: z.string().uuid().optional() },
+    async (args) => accessResponse(await accessCall("accessSecretRead", args)),
+  );
+  server.tool(
     "access_ssh_keygen",
     "Generate an ed25519 SSH key into a new vault name. Returns public key and SHA256 fingerprint only.",
     { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), comment: z.string().regex(/^[A-Za-z0-9@._+-]{0,100}$/).optional() },
@@ -5488,7 +5494,7 @@ function createCodebrainMCPServer(bridge) {
     // ficam em `coordination`, que um agente já ativa ao pegar tarefa real.
     "lesson_add",
   ]);
-  const accessWriteToolNames = new Set(["access_gitlab_ci_var", "access_ssh_keygen"]);
+  const accessWriteToolNames = new Set(["access_gitlab_ci_var", "access_ssh_keygen", "access_secret_read"]);
   const advancedRefs = new Set(Object.values(advancedToolGroups).flat());
   const groupForTool = (name) => {
     if (name.startsWith("pane_") || name.startsWith("finding_") || name === "team_activity") return "coordination";

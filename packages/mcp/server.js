@@ -14,7 +14,8 @@ const SESSION_CLEANUP_INTERVAL_MS = 30 * 1000;   // 30 seconds
 const PANE_BOUND_ACCESS = [
   "accessSecretCopyLocal", "accessSecretHttpGet", "accessSecretCopyEnv", "accessSecretCopyProtected",
   "accessSecretCompare", "accessSecretCheckGitlab", "accessSecretCheckGithub", "accessGitlabCiVar",
-  "accessSshKeygen", "accessSshOpen", "accessSshTunnelOpen",
+  "accessSshKeygen", "accessSshOpen", "accessSshTunnelOpen", "accessSshDownload",
+  "accessHostList", "accessHostSave", "accessSecretRead", "configureAgentAccess",
 ];
 
 /**

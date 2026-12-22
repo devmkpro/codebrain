@@ -81,8 +81,12 @@ export async function yoloAgentForPane(ctx: AppContext, paneId?: string): Promis
   return agent?.yolo === true ? { id: agent.id, name: agent.name } : null;
 }
 
+export async function isYolo(ctx: AppContext, paneId?: string): Promise<boolean> {
+  return (await yoloAgentForPane(ctx, paneId)) !== null;
+}
+
 /** Aprovação automática do modo YOLO: registra quem, o quê e onde, sem valores. */
-async function approvedByYolo(ctx: AppContext, paneId: string | undefined, operation: string, detail: { target?: string; sourceName?: string; tokenName?: string } = {}): Promise<boolean> {
+export async function approvedByYolo(ctx: AppContext, paneId: string | undefined, operation: string, detail: { target?: string; sourceName?: string; tokenName?: string } = {}): Promise<boolean> {
   const agent = await yoloAgentForPane(ctx, paneId);
   if (!agent) return false;
   getAccessAudit(ctx).append({
@@ -331,7 +335,7 @@ export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopy
   if (!yolo && (!ctx.mainWindow || ctx.mainWindow.isDestroyed())) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
   if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
   return copyProtectedEnv(request, {
-    connect: (id) => getAccessVault(ctx).secretTransferConnection(id),
+    connect: (id) => getAccessVault(ctx).secretTransferConnection(id, Boolean(yolo)),
     readSecret: (name) => ctx.configStore.getGlobalEnvironment()[name],
     approve: async ({ name, remotePath, target, hostLabel, hostId, sudo }) => {
       if (await approvedByYolo(ctx, paneId, "copy_env", { sourceName: name, target: `${target}:${remotePath}` })) return true;
@@ -450,11 +454,32 @@ export async function generateGlobalSshKey(ctx: AppContext, input: { name: strin
   return { name, publicKey: key.publicKey, fingerprint: key.fingerprint };
 }
 
+/** Lê um segredo em texto puro. Só para agente em modo YOLO, no pane dele; cada leitura vai para a auditoria, sem o valor. */
+export async function readGlobalSecret(ctx: AppContext, input: { name?: string; credentialId?: string }, trustedPaneId?: string) {
+  if (!await yoloAgentForPane(ctx, trustedPaneId)) throw new AccessVaultError("YOLO_REQUIRED", "Ler o valor de um segredo exige o modo YOLO, que só o usuário ativa no menu do agente.");
+  const name = input?.name;
+  const credentialId = input?.credentialId;
+  if (Boolean(name) === Boolean(credentialId)) throw new AccessVaultError("INVALID_INPUT", "Informe name ou credentialId, só um deles.");
+  let result: { name?: string; label?: string; kind?: string; value: string };
+  if (credentialId) {
+    result = await getAccessVault(ctx).revealCredential(credentialId);
+  } else {
+    if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
+    const environment = ctx.configStore.getGlobalEnvironment();
+    if (!Object.hasOwn(environment, name!)) throw new AccessVaultError("NOT_FOUND", "Variável protegida não encontrada.");
+    result = { name, value: environment[name!]! };
+  }
+  // Confere de novo na hora de entregar: desligar o YOLO no meio da leitura vale.
+  if (!await approvedByYolo(ctx, trustedPaneId, "read_value", { sourceName: name ?? result.label })) throw new AccessVaultError("YOLO_REQUIRED", "O modo YOLO foi desativado.");
+  return result;
+}
+
 /** Baixa qualquer arquivo de um host SSH do cofre (direto ou por túnel SSM) para o disco local. */
-export async function downloadFileFromSsh(ctx: AppContext, request: FileDownloadRequest) {
+export async function downloadFileFromSsh(ctx: AppContext, request: FileDownloadRequest, paneId?: string) {
+  const fullAccess = await approvedByYolo(ctx, paneId, "ssh_download", { target: request.hostId });
   const spawnDirect = systemSpawnSsh(systemSsh());
   return downloadSshFile(request, {
-    connect: (id) => getAccessVault(ctx).fileTransferConnection(id),
+    connect: (id) => getAccessVault(ctx).fileTransferConnection(id, fullAccess),
     spawnSsh: async (plan, command) => {
       if (!plan.ssmTunnel) return spawnDirect(plan, command);
       // Mesmo túnel persistente do terminal SSH; abre se ainda não estiver de pé.
