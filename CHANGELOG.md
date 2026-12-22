@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.17] — 2026-12-22
+
+### Bug Fixes
+
+- Agentes Claude carregam as ferramentas MCP só quando precisam. Antes, o prompt inicial trazia todas as ferramentas dos MCPs da conta e podia passar de 1 milhão de tokens e falhar com "Prompt is too long".
+
 ## [3.3.16] — 2026-12-22
 
 ### Features

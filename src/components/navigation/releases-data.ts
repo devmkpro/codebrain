@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.17",
+    "date": "22/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "Agentes Claude carregam as ferramentas MCP só quando precisam. Antes, o prompt inicial trazia todas as ferramentas dos MCPs da conta e podia passar de 1 milhão de tokens e falhar com \"Prompt is too long\"."
+      }
+    ]
+  },
+  {
     "version": "3.3.16",
     "date": "22/12/2026",
     "highlights": [
