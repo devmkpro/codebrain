@@ -127,6 +127,7 @@ export function normalizeStoredAgent(raw: Record<string, unknown>, now: number):
     // C6.1 (FAZ TUDO 2): hosts do cofre concedidos ao agente.
     accessHostIds: Array.isArray(raw.accessHostIds) ? [...new Set(raw.accessHostIds.filter((s): s is string => typeof s === "string" && ACCESS_HOST_ID.test(s)))].slice(0, 100) : [],
     notificationsMuted: raw.notificationsMuted === true,
+    yolo: raw.yolo === true,
     conversations: Array.isArray(raw.conversations) ? raw.conversations.filter(validConversation).map((item) => ({ ...item })) : [],
     removedConversations: Array.isArray(raw.removedConversations)
       ? raw.removedConversations.filter(validConversation).map((item) => ({ ...item, deletedAt: Number.isFinite(item.deletedAt) ? item.deletedAt : now }))
@@ -375,6 +376,22 @@ export class AgentsService {
     return { ok: true, agent: this.view(data.agents[index]) };
   }
 
+  /** Modo YOLO: só o usuário liga, por IPC próprio com confirmação; nunca por update. */
+  setYolo(id: string, enabled: boolean): AgentResult {
+    const data = this.load();
+    const index = data.agents.findIndex((agent) => agent.id === id);
+    if (index < 0) return { ok: false, error: "Este agente não existe mais." };
+    data.agents[index] = { ...data.agents[index], yolo: enabled === true, id, updatedAt: this.now() };
+    this.commit();
+    return { ok: true, agent: this.view(data.agents[index]) };
+  }
+
+  /** O agente salvo dono do pane está em modo YOLO. */
+  isYoloPane(paneId: string): boolean {
+    const agentId = this.agentForPane(paneId);
+    return agentId ? this.get(agentId)?.yolo === true : false;
+  }
+
   duplicate(id: string): AgentResult {
     const data = this.load();
     const source = data.agents.find((agent) => agent.id === id);
@@ -385,6 +402,7 @@ export class AgentsService {
     const copy: StoredAgent = {
       ...structuredClone(source),
       id: copyId,
+      yolo: false,
       conversations: [],
       removedConversations: [],
       name: `${source.name.slice(0, AGENT_LIMITS.name - suffix.length)}${suffix}`,

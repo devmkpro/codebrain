@@ -40,6 +40,22 @@ export function registerAgentsHandlers(ctx: AppContext): void {
   ipcMain.handle("agents:get", (_event, args) => guard(() => agents.get(id(args)), null));
   ipcMain.handle("agents:create", (_event, input: AgentCreateInput) => guard(() => agents.create(input), failed));
   ipcMain.handle("agents:update", (_event, args: { id: string; patch: AgentPatch }) => guard(() => agents.update(id(args), args?.patch ?? {}), failed));
+  ipcMain.handle("agents:setYolo", async (event, args: { id?: unknown; enabled?: unknown }) => {
+    const agentId = id(args);
+    const agent = agents.get(agentId);
+    if (!agent) return { ok: false, error: "Este agente não existe mais." };
+    if (args?.enabled !== true) return guard(() => agents.setYolo(agentId, false), failed);
+    const window = ctx.mainWindow;
+    if (!window || window.isDestroyed() || event.sender !== window.webContents) return { ok: false, error: "Ative o modo YOLO na janela principal." };
+    const decision = await dialog.showMessageBox(window, {
+      type: "warning", title: "Modo YOLO",
+      message: `Ativar o modo YOLO para ${agent.name}?`,
+      detail: "O Codebrain vai aprovar sozinho todos os pedidos de permissão deste agente: comandos e arquivos no chat, máquinas SSH, consultas e cópias de variáveis protegidas e variáveis de CI do GitLab, inclusive exclusões. Tudo fica na auditoria. Os valores dos segredos continuam fora do alcance do agente.\n\nMáquinas que o cofre não libera para agentes continuam bloqueadas. Desative pelo mesmo menu.",
+      buttons: ["Cancelar", "Ativar modo YOLO"], defaultId: 0, cancelId: 0, noLink: true,
+    });
+    if (decision.response !== 1 || window.isDestroyed()) return { ok: false, error: "Modo YOLO não ativado." };
+    return guard(() => agents.setYolo(agentId, true), failed);
+  });
   ipcMain.handle("agents:duplicate", (_event, args) => guard(() => agents.duplicate(id(args)), failed));
   ipcMain.handle("agents:remove", (_event, args) => guard(() => agents.remove(id(args)), failed));
   ipcMain.handle("agents:restore", (_event, args) => guard(() => agents.restore(id(args)), failed));

@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { randomUUID } from "node:crypto";
 import { app, safeStorage } from "electron";
-import { forgetRemovedBindings, type ProtectedApiGrants } from "./services/protected-env-api-grants";
+import { forgetRemovedBindings, isGitLabVarGrant, type ProtectedApiGrants } from "./services/protected-env-api-grants";
 
 export interface NotificationSettings { onTaskComplete?: boolean; onMessage?: boolean; onBuildResult?: boolean }
 export interface AppConfig {
@@ -108,6 +108,7 @@ export class ConfigStore {
       bindings: Array.isArray(saved?.bindings) ? saved.bindings.filter(item => item && typeof item.name === "string" && typeof item.origin === "string" && typeof item.header === "string") : [],
       agents: Array.isArray(saved?.agents) ? saved.agents.filter(item => item && typeof item.agentId === "string") : [],
       copies: Array.isArray(saved?.copies) ? saved.copies.filter(item => item && typeof item.name === "string" && (item.hostId === undefined || (typeof item.hostId === "string" && typeof item.target === "string"))) : [],
+      gitlab: Array.isArray(saved?.gitlab) ? saved.gitlab.filter(isGitLabVarGrant) : [],
     };
   }
   saveProtectedApiGrants(grants: ProtectedApiGrants): void {

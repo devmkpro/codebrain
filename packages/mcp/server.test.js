@@ -98,7 +98,8 @@ it("binds permanent API approvals to the server-issued pane endpoint", async () 
   const accessSecretHttpGet = vi.fn(async () => ({ ok: true, status: 200 }));
   const panes = new EventEmitter();
   const accessSecretCopyLocal = vi.fn(async () => ({ ok: true, created: true }));
-  server = await startMCPServer(panes, { port: 0, accessSecretHttpGet, accessSecretCopyLocal });
+  const paneBound = { accessSecretCopyEnv: vi.fn(async () => ({ ok: true })), accessSshOpen: vi.fn(async () => ({ ok: true, paneId: "ssh-1" })) };
+  server = await startMCPServer(panes, { port: 0, accessSecretHttpGet, accessSecretCopyLocal, ...paneBound });
   client = new Client({ name: "agent-scope-regression", version: "1" });
   const url = server.agentStreamableHttpUrl("trusted-pane");
   const transport = new StreamableHTTPClientTransport(new URL(url));
@@ -111,6 +112,14 @@ it("binds permanent API approvals to the server-issued pane endpoint", async () 
   const copy = await client.callTool({ name: "access_secret_copy_local", arguments: { ...local, callerPaneId: "spoofed", value: "ignored" } });
   expect(copy.isError).toBe(false);
   expect(accessSecretCopyLocal).toHaveBeenCalledWith(local, "trusted-pane");
+  for (const [method, tool, toolArgs] of [
+    ["accessSecretCopyEnv", "access_secret_copy_env", { hostId: "de296b89-f75e-48ac-88ad-905899fdbfb7", name: "API_TOKEN", remotePath: "/srv/app/.env" }],
+    ["accessSshOpen", "access_ssh_open", { hostId: "de296b89-f75e-48ac-88ad-905899fdbfb7", callerPaneId: "spoofed" }],
+  ]) {
+    const called = await client.callTool({ name: tool, arguments: toolArgs });
+    expect(called.isError).toBe(false);
+    expect(paneBound[method]).toHaveBeenCalledWith(expect.anything(), "trusted-pane");
+  }
   expect((await rpc("tools/list", transport.sessionId)).status).toBe(404);
   panes.emit("exit", "trusted-pane");
   const closed = await fetch(url);

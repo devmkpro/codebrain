@@ -14,6 +14,7 @@ interface AgentsStoreState {
   loadSkills: () => Promise<AgentSkillInfo[]>;
   create: (input: AgentCreateInput) => Promise<AgentResult>;
   update: (id: string, patch: AgentPatch) => Promise<AgentResult>;
+  setYolo: (id: string, enabled: boolean) => Promise<AgentResult>;
   duplicate: (id: string) => Promise<AgentResult>;
   remove: (id: string) => Promise<AgentResult>;
   restore: (id: string) => Promise<AgentResult>;
@@ -83,6 +84,7 @@ export const useAgentsStore = create<AgentsStoreState>((set, get) => {
     },
     create: (input) => run((b) => b.create(input), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     update: (id, patch) => run((b) => b.update({ id, patch }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
+    setYolo: (id, enabled) => run((b) => b.setYolo({ id, enabled }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     duplicate: (id) => run((b) => b.duplicate({ id }), (r) => set((s) => ({ agents: upsert(s.agents, r.agent) }))),
     remove: (id) => run((b) => b.remove({ id }), () => set((s) => ({ agents: s.agents.filter((a) => a.id !== id) }))),
     purge: (ids) => run((b) => b.purge({ ids }), () => undefined),

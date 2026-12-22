@@ -5,7 +5,9 @@ import { copyProtectedLocal } from "./protected-env-local";
 import { useProtectedGitLabToken, type GitLabCheck } from "./protected-env-gitlab";
 import { checkGithubToken, useProtectedGithubToken } from "./protected-env-github";
 import { useProtectedHttp, type ProtectedHttpInput } from "./protected-env-http";
-import { allowsProtectedApi, allowsSecretCopy, rememberProtectedApi, rememberSecretCopy, type ApiDestination } from "./protected-env-api-grants";
+import { allowsProtectedApi, allowsSecretCopy, findGitLabVarGrant, rememberGitLabVar, rememberProtectedApi, rememberSecretCopy, type ApiDestination, type GitLabVarGrant, type GitLabVarScope } from "./protected-env-api-grants";
+import { sendGitLabRequest, useProtectedGitLabVariable, type GitLabVarApproval, type GitLabVarInput } from "./protected-gitlab-vars";
+import { generateOpenSshEd25519, isSafeKeyComment } from "./ssh-keygen-ed25519";
 import { downloadSshFile, systemSpawnSsh, type FileDownloadRequest } from "./ssh-file-download";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
@@ -70,6 +72,26 @@ export async function maskAccessSecrets(ctx: AppContext, text: string): Promise<
   return maskSecrets(text, [...secrets, ...Object.values(environment)]);
 }
 
+/** Agente salvo em modo YOLO dono deste pane (vindo do endpoint MCP do próprio pane), ou null. */
+export async function yoloAgentForPane(ctx: AppContext, paneId?: string): Promise<{ id: string; name: string } | null> {
+  if (!paneId || !/^[A-Za-z0-9_-]{1,160}$/.test(paneId) || !ctx.ptyManager?.hasPane(paneId)) return null;
+  const service = await agentsService(ctx);
+  const agentId = service?.agentForPane(paneId);
+  const agent = agentId ? service?.get(agentId) : null;
+  return agent?.yolo === true ? { id: agent.id, name: agent.name } : null;
+}
+
+/** Aprovação automática do modo YOLO: registra quem, o quê e onde, sem valores. */
+async function approvedByYolo(ctx: AppContext, paneId: string | undefined, operation: string, detail: { target?: string; sourceName?: string; tokenName?: string } = {}): Promise<boolean> {
+  const agent = await yoloAgentForPane(ctx, paneId);
+  if (!agent) return false;
+  getAccessAudit(ctx).append({
+    at: Date.now(), hostId: detail.target ?? "vault", hostLabel: detail.target ?? "Cofre", action: "protected_secret",
+    result: "allowed", reason: "yolo", agentId: agent.id, agentName: agent.name, paneId, operation, ...detail,
+  });
+  return true;
+}
+
 /** Hosts concedidos ao agente salvo deste pane; null para agente rápido ou sem pane. */
 export async function accessGrantsForPane(ctx: AppContext, paneId?: string): Promise<string[] | null> {
   if (!paneId || !/^[A-Za-z0-9_-]{1,160}$/.test(paneId)) return null;
@@ -90,7 +112,7 @@ function getAccessApprover(ctx: AppContext) {
         const service = await load();
         const agentId = service?.agentForPane(paneId);
         const agent = agentId ? service?.get(agentId) : null;
-        return agent ? { id: agent.id, name: agent.name, accessHostIds: (agent as { accessHostIds?: string[] }).accessHostIds } : null;
+        return agent ? { id: agent.id, name: agent.name, accessHostIds: (agent as { accessHostIds?: string[] }).accessHostIds, yolo: agent.yolo === true } : null;
       },
       ask: (request) => getAccessApprovalQueue(ctx).ask(request),
       grantAlways: async (agentId, hostId) => {
@@ -143,11 +165,13 @@ function systemSsh(): string {
 }
 
 /** Approval is specific to the two names; the copy never leaves the encrypted store. */
-export async function copyGlobalSecret(ctx: AppContext, input: { source: string; destination: string }): Promise<{ ok: true }> {
-  if (!ctx.mainWindow || ctx.mainWindow.isDestroyed() || ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal e confira as variáveis protegidas.");
+export async function copyGlobalSecret(ctx: AppContext, input: { source: string; destination: string }, paneId?: string): Promise<{ ok: true }> {
+  const yolo = await yoloAgentForPane(ctx, paneId);
+  if ((!yolo && (!ctx.mainWindow || ctx.mainWindow.isDestroyed())) || ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal e confira as variáveis protegidas.");
   return copyProtectedLocal(input, {
     read: () => ctx.configStore.getGlobalEnvironment(),
     approve: async ({ source, destination }) => {
+      if (await approvedByYolo(ctx, paneId, "copy_protected", { sourceName: source, target: destination })) return true;
       if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
       const decision = await dialog.showMessageBox(ctx.mainWindow, {
     type: "warning", title: "Copiar variável protegida", message: "Criar uma cópia protegida desta variável?",
@@ -161,9 +185,10 @@ export async function copyGlobalSecret(ctx: AppContext, input: { source: string;
 }
 
 /** Compare two saved values locally after one explicit user decision. */
-export async function compareGlobalSecrets(ctx: AppContext, input: ProtectedEnvComparison) {
+export async function compareGlobalSecrets(ctx: AppContext, input: ProtectedEnvComparison, paneId?: string) {
   const window = ctx.mainWindow;
-  if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
+  const yolo = await yoloAgentForPane(ctx, paneId);
+  if (!yolo && (!window || window.isDestroyed())) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
   return compareProtectedEnvironment(input, {
     read: () => {
       if (ctx.configStore.getPublic().globalEnvProtected !== true) {
@@ -172,6 +197,8 @@ export async function compareGlobalSecrets(ctx: AppContext, input: ProtectedEnvC
       return ctx.configStore.getGlobalEnvironment();
     },
     approve: async ({ left, right }) => {
+      if (await approvedByYolo(ctx, paneId, "compare", { sourceName: `${left},${right}` })) return true;
+      if (!window || window.isDestroyed()) return false;
       const decision = await dialog.showMessageBox(window, {
         type: "question",
         title: "Comparar variáveis protegidas",
@@ -187,13 +214,15 @@ export async function compareGlobalSecrets(ctx: AppContext, input: ProtectedEnvC
   });
 }
 
-export async function checkGlobalGitLabToken(ctx: AppContext, input: GitLabCheck) {
+export async function checkGlobalGitLabToken(ctx: AppContext, input: GitLabCheck, paneId?: string) {
   const window = ctx.mainWindow;
-  if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal.");
+  const yolo = await yoloAgentForPane(ctx, paneId);
+  if (!yolo && (!window || window.isDestroyed())) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal.");
   const check = await useProtectedGitLabToken(input, {
     read: () => ctx.configStore.getPublic().globalEnvProtected === true ? ctx.configStore.getGlobalEnvironment() : {},
     approve: async endpoint => {
-      if (window.isDestroyed()) return false;
+      if (await approvedByYolo(ctx, paneId, "check_gitlab", { tokenName: input.name, target: new URL(endpoint).origin })) return true;
+      if (!window || window.isDestroyed()) return false;
       const decision = await dialog.showMessageBox(window, {
         type: "warning", title: "Verificar token do GitLab",
         message: "Permitir que o Codebrain envie " + input.name + " a este endereço?",
@@ -210,11 +239,13 @@ export async function checkGlobalGitLabToken(ctx: AppContext, input: GitLabCheck
 }
 
 /** A fixed, read-only GitHub request; the user approves the credential and recipient. */
-export async function checkGlobalGithubToken(ctx: AppContext, input: { name: string }) {
-  if (!ctx.mainWindow || ctx.mainWindow.isDestroyed() || ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal e confira as variáveis protegidas.");
+export async function checkGlobalGithubToken(ctx: AppContext, input: { name: string }, paneId?: string) {
+  const yolo = await yoloAgentForPane(ctx, paneId);
+  if ((!yolo && (!ctx.mainWindow || ctx.mainWindow.isDestroyed())) || ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra a janela principal e confira as variáveis protegidas.");
   return useProtectedGithubToken(input?.name, {
     read: () => ctx.configStore.getGlobalEnvironment(),
     approve: async (name) => {
+      if (await approvedByYolo(ctx, paneId, "check_github", { tokenName: name, target: "https://api.github.com" })) return true;
       if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) return false;
       const decision = await dialog.showMessageBox(ctx.mainWindow, {
         type: "warning", title: "Verificar token do GitHub", message: "Permitir enviar esta variável ao GitHub para verificar o acesso?",
@@ -239,6 +270,7 @@ export async function requestGlobalProtectedApi(ctx: AppContext, input: Protecte
     read: () => ctx.configStore.getPublic().globalEnvProtected === true ? ctx.configStore.getGlobalEnvironment() : {},
     approve: async (endpoint, header) => {
       const destination = { origin: new URL(endpoint).origin, header };
+      if (await approvedByYolo(ctx, trustedPaneId, "http_get", { sourceName: input.name, target: destination.origin })) return true;
       if (agentId && allowsProtectedApi(ctx.configStore.getProtectedApiGrants(), agentId, input.name, destination)) {
         reuse = destination;
         return true;
@@ -280,6 +312,7 @@ export async function copyGlobalSecretToFile(ctx: AppContext, input: LocalSecret
     read: name => ctx.configStore.getPublic().globalEnvProtected === true
       ? ctx.configStore.getGlobalEnvironment()[name] : undefined,
     approve: async (file, key, exists) => {
+      if (await approvedByYolo(ctx, paneId, "copy_local", { sourceName: input.name, target: file })) return true;
       if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra o Codebrain para aprovar.");
       const action = key ? "Definir a chave " + key : exists ? "SUBSTITUIR todo o arquivo pelo valor" : "Criar arquivo apenas com o valor";
       const result = await dialog.showMessageBox(ctx.mainWindow, {
@@ -293,13 +326,15 @@ export async function copyGlobalSecretToFile(ctx: AppContext, input: LocalSecret
 }
 
 /** Each secret transfer requires a fresh, destination-specific human decision. */
-export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopyRequest) {
-  if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
+export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopyRequest, paneId?: string) {
+  const yolo = await yoloAgentForPane(ctx, paneId);
+  if (!yolo && (!ctx.mainWindow || ctx.mainWindow.isDestroyed())) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
   if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
   return copyProtectedEnv(request, {
     connect: (id) => getAccessVault(ctx).secretTransferConnection(id),
     readSecret: (name) => ctx.configStore.getGlobalEnvironment()[name],
     approve: async ({ name, remotePath, target, hostLabel, hostId, sudo }) => {
+      if (await approvedByYolo(ctx, paneId, "copy_env", { sourceName: name, target: `${target}:${remotePath}` })) return true;
       if (allowsSecretCopy(ctx.configStore.getProtectedApiGrants(), name, hostId, target)) return true;
       if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_UNAVAILABLE", "A janela do Codebrain está fechada; o usuário não pode aprovar agora.");
       const result = await dialog.showMessageBox(ctx.mainWindow, {
@@ -315,6 +350,104 @@ export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopy
     },
     transfer: (plan, payload, options) => sendProtectedEnvOverSsh(systemSsh(), plan, payload, options),
   });
+}
+
+const GITLAB_OPERATION: Record<GitLabVarApproval["op"], string> = {
+  get: "Consultar os metadados", create: "Cadastrar", update: "Rotacionar (substituir o valor)", delete: "REVOGAR (excluir)",
+};
+
+function gitLabApprovalDetail(request: GitLabVarApproval, agentName?: string): string {
+  const flags = [
+    request.type ? `Tipo: ${request.type === "file" ? "Arquivo" : "Variável"}` : "",
+    request.protected !== undefined ? `Protected: ${request.protected ? "sim" : "não"}` : "",
+    request.masked !== undefined ? `Masked: ${request.masked ? "sim" : "não"}` : "",
+    request.raw !== undefined ? `Raw: ${request.raw ? "sim" : "não"}` : "",
+  ].filter(Boolean);
+  return [
+    `Operação: ${GITLAB_OPERATION[request.op]}`,
+    `GitLab: ${request.endpoint}`,
+    `Projeto: ${request.project}`,
+    `Variável de CI: ${request.key}`,
+    `Ambiente: ${request.environment}`,
+    request.sourceName ? `Valor do cofre: ${request.sourceName}` : "",
+    `Token: ${request.tokenName}`,
+    ...flags,
+    agentName ? `Agente: ${agentName}` : "",
+    "",
+    request.sourceName ? "O valor vai direto do cofre para o GitLab. O agente recebe só metadados." : "O agente recebe só metadados, nunca o valor.",
+    agentName && request.op !== "delete" ? "\"Sempre\" vale só para este agente, operação, projeto, ambiente, variável e valor de origem." : "",
+  ].filter((line, index, lines) => line || (index > 0 && lines[index - 1])).join("\n");
+}
+
+/** Variáveis de CI do GitLab por nomes do cofre: aprovação por escopo exato, YOLO e auditoria. */
+export async function manageGlobalGitLabVariable(ctx: AppContext, input: GitLabVarInput, trustedPaneId?: string) {
+  const agents = trustedPaneId ? await agentsService(ctx) : null;
+  const getAgentId = () => trustedPaneId && ctx.ptyManager.hasPane(trustedPaneId) ? agents?.agentForPane(trustedPaneId) ?? null : null;
+  const agentId = getAgentId();
+  const agent = agentId ? agents?.get(agentId) ?? null : null;
+  let reused: GitLabVarGrant | undefined;
+  let save: GitLabVarScope | undefined;
+  let yolo = false;
+  return useProtectedGitLabVariable(input, {
+    read: () => ctx.configStore.getPublic().globalEnvProtected === true ? ctx.configStore.getGlobalEnvironment() : {},
+    approve: async (request) => {
+      if (agent?.yolo === true) { yolo = true; return { reason: "yolo" }; }
+      const scope: GitLabVarScope | null = agentId && request.op !== "delete" ? {
+        agentId, tokenName: request.tokenName, origin: request.origin, projectPath: request.project, environment: request.environment,
+        op: request.op, key: request.key, ...(request.sourceName ? { sourceName: request.sourceName } : {}),
+      } : null;
+      reused = scope ? findGitLabVarGrant(ctx.configStore.getProtectedApiGrants(), scope) : undefined;
+      if (reused) return { reason: "granted" };
+      const window = ctx.mainWindow;
+      if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra o Codebrain para aprovar.");
+      const decision = await dialog.showMessageBox(window, {
+        type: "warning", title: "Variável de CI do GitLab",
+        message: `${GITLAB_OPERATION[request.op]} ${request.key} em ${request.project}?`,
+        detail: gitLabApprovalDetail(request, agent?.name),
+        buttons: scope ? ["Cancelar", "Permitir uma vez", "Sempre para este agente"] : ["Cancelar", "Permitir uma vez"],
+        defaultId: 0, cancelId: 0, noLink: true,
+      });
+      if (window.isDestroyed() || decision.response === 0) return false;
+      if (decision.response === 2 && scope) { save = scope; return { reason: "always" }; }
+      return decision.response === 1 ? { reason: "once" } : false;
+    },
+    authorized: (project) => {
+      if (agentId && getAgentId() !== agentId) throw new AccessVaultError("ACCESS_CHANGED", "O agente mudou durante a autorização.");
+      if (yolo && agents?.get(agentId!)?.yolo !== true) throw new AccessVaultError("ACCESS_CHANGED", "O modo YOLO foi desativado.");
+      if (reused) {
+        const current = findGitLabVarGrant(ctx.configStore.getProtectedApiGrants(), reused);
+        if (!current) throw new AccessVaultError("ACCESS_CHANGED", "A autorização permanente foi revogada.");
+        if (current.projectId !== project.id) throw new AccessVaultError("ACCESS_CHANGED", "O caminho agora aponta para outro projeto. Aprove de novo.");
+      }
+      if (save) ctx.configStore.saveProtectedApiGrants(rememberGitLabVar(ctx.configStore.getProtectedApiGrants(), { ...save, projectId: project.id }));
+    },
+    send: sendGitLabRequest,
+    audit: (entry) => getAccessAudit(ctx).append({ ...entry, ...(agent ? { agentId: agent.id, agentName: agent.name } : {}), ...(trustedPaneId ? { paneId: trustedPaneId } : {}) }),
+  });
+}
+
+/** Gera uma chave ed25519 dentro do cofre; o agente recebe só a chave pública e a impressão digital. */
+export async function generateGlobalSshKey(ctx: AppContext, input: { name: string; comment?: string }, trustedPaneId?: string) {
+  const name = input?.name;
+  const comment = input?.comment ?? "";
+  if (typeof name !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name) || typeof comment !== "string" || !isSafeKeyComment(comment)) {
+    throw new AccessVaultError("INVALID_INPUT", "Use um nome de variável novo e um comentário simples (letras, números, @ . _ + -).");
+  }
+  if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
+  if (ctx.configStore.getProtectedEnvironmentNames()?.includes(name)) throw new AccessVaultError("SECRET_EXISTS", "Já existe uma variável com este nome. Escolha outro.");
+  const key = generateOpenSshEd25519(comment);
+  try { ctx.configStore.createProtectedEnvironment(name, key.privateKey); }
+  catch { throw new AccessVaultError("VAULT_UNAVAILABLE", "Não foi possível guardar a chave no cofre."); }
+  safeSend(ctx, "appConfig:environmentChanged");
+  const agents = trustedPaneId ? await agentsService(ctx) : null;
+  const agentId = trustedPaneId ? agents?.agentForPane(trustedPaneId) : null;
+  const agent = agentId ? agents?.get(agentId) : null;
+  getAccessAudit(ctx).append({
+    at: Date.now(), hostId: "vault", hostLabel: name, action: "ssh_keygen", result: "allowed", reason: "vault",
+    operation: "generate", sourceName: name, fingerprint: key.fingerprint,
+    ...(agent ? { agentId: agent.id, agentName: agent.name } : {}), ...(trustedPaneId ? { paneId: trustedPaneId } : {}),
+  });
+  return { name, publicKey: key.publicKey, fingerprint: key.fingerprint };
 }
 
 /** Baixa qualquer arquivo de um host SSH do cofre (direto ou por túnel SSM) para o disco local. */

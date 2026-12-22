@@ -8,7 +8,7 @@ import { createAccessApprover, createApprovalQueue, createAuditLog, maskSecrets,
 const host = (patch: Record<string, unknown> = {}) =>
   ({ id: "h1", label: "Prod", hostname: "10.0.0.5", port: 22, username: "deploy", credentialId: null, allowAgentAccess: true, createdAt: "", updatedAt: "", ...patch }) as any;
 
-function setup(agent: { id: string; name: string; accessHostIds?: string[] } | null, answer: "once" | "always" | "deny" | Error = "deny") {
+function setup(agent: { id: string; name: string; accessHostIds?: string[]; yolo?: boolean } | null, answer: "once" | "always" | "deny" | Error = "deny") {
   const audit: AccessAuditEntry[] = [];
   const ask = vi.fn(async () => {
     if (answer instanceof Error) throw answer;
@@ -20,6 +20,16 @@ function setup(agent: { id: string; name: string; accessHostIds?: string[] } | n
 }
 
 describe("createAccessApprover", () => {
+  it("modo YOLO conecta sem perguntar só pelo pane confiável e não passa por cima do cofre", async () => {
+    const { approve, ask, audit } = setup({ id: "a1", name: "Backend", accessHostIds: [], yolo: true });
+    expect(await approve(host(), null, { ownerPaneId: "p1", trusted: true })).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    expect(audit[0]).toMatchObject({ result: "allowed", reason: "yolo", agentId: "a1" });
+    expect(await approve(host({ allowAgentAccess: false }), null, { ownerPaneId: "p1", trusted: true })).toBe(false);
+    expect(await approve(host(), null, { ownerPaneId: "p1" })).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it("o cofre decide primeiro: host não liberado nunca chega ao agente", async () => {
     const { approve, ask, audit } = setup({ id: "a1", name: "Backend", accessHostIds: ["h1"] });
     expect(await approve(host({ allowAgentAccess: false }), null, { ownerPaneId: "p1" })).toBe(false);

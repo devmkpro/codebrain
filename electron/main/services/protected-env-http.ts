@@ -43,7 +43,7 @@ export function isPublicApiAddress(address: string): boolean {
   return isIP(address) === 4 && !blocked.check(address);
 }
 
-function publicLookup(hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) {
+export function publicLookup(hostname: string, _options: unknown, callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void) {
   lookup(hostname, { family: 4, all: true }, (error, addresses) => {
     if (error || !addresses.length || addresses.some(({ address }) => !isPublicApiAddress(address))) {
       callback(Object.assign(new Error("Public API address unavailable"), { code: "API_ADDRESS_UNAVAILABLE" }), "", 4);

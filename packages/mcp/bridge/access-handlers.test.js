@@ -131,4 +131,27 @@ describe("ferramentas SSH distribuídas com a skill", () => {
     } finally { await server.close(); }
   });
 
+  it("deixa as escritas protegidas fora do catálogo inicial, no grupo access_write, e encaminha só nomes", async () => {
+    const accessGitlabCiVar = vi.fn(async () => ({ ok: true, exists: true }));
+    const accessSshKeygen = vi.fn(async () => ({ ok: true, publicKey: "ssh-ed25519 AAAA", fingerprint: "SHA256:x" }));
+    const server = createCodebrainMCPServer(createAccessHandlers({ accessGitlabCiVar, accessSshKeygen }));
+    try {
+      const tool = server._registeredTools.access_gitlab_ci_var;
+      const keygen = server._registeredTools.access_ssh_keygen;
+      expect(tool.enabled).toBe(false);
+      expect(keygen.enabled).toBe(false);
+      const enabled = await server._registeredTools.enable_tool_group.handler({ group: "access_write" }, {});
+      expect(enabled.content[0].text).toContain("access_gitlab_ci_var");
+      expect(tool.enabled).toBe(true);
+      const args = { op: "create", tokenName: "GITLAB_ROT_TOKEN", project: "grupo/app", key: "SSH_PRIVATE_KEY", environment: "homolog", sourceName: "DEPLOY_KEY", type: "file", protected: true };
+      const parsed = tool.inputSchema.parse({ ...args, value: "-----BEGIN OPENSSH PRIVATE KEY-----", callerPaneId: "spoofed" });
+      await tool.handler(parsed, {});
+      expect(accessGitlabCiVar).toHaveBeenCalledWith(args);
+      expect(() => tool.inputSchema.parse({ ...args, op: "rotate" })).toThrow();
+      expect(() => tool.inputSchema.parse({ ...args, tokenName: "DEPLOY_KEY" })).toThrow();
+      const result = await keygen.handler(keygen.inputSchema.parse({ name: "DEPLOY_KEY", comment: "deploy@homolog", privateKey: "x" }), {});
+      expect(accessSshKeygen).toHaveBeenCalledWith({ name: "DEPLOY_KEY", comment: "deploy@homolog" });
+      expect(JSON.parse(result.content[0].text)).toEqual({ ok: true, publicKey: "ssh-ed25519 AAAA", fingerprint: "SHA256:x" });
+    } finally { await server.close(); }
+  });
 });

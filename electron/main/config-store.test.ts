@@ -38,15 +38,15 @@ describe("protected global environment", () => {
     reloaded.set({ globalEnv: { OPTICK_TRADE: "********" } });
     expect(allowsProtectedApi(reloaded.getProtectedApiGrants(), "optick-agent", "GITLAB", gitlab)).toBe(false);
     reloaded.set({ revokeProtectedApiGrants: true, protectedApiGrants: grants });
-    expect(reloaded.getProtectedApiGrants()).toEqual({ bindings: [], agents: [], copies: [] });
+    expect(reloaded.getProtectedApiGrants()).toEqual({ bindings: [], agents: [], copies: [], gitlab: [] });
     expect(reloaded.getGlobalEnvironment()).toEqual({ OPTICK_TRADE: "fixture-optick" });
   });
 
   it("ignores grants injected into the plaintext config", () => {
     fs.writeFileSync(path.join(fake.dir, "app-config.json"), JSON.stringify({
-      protectedApiGrants: { bindings: [{ name: "TOKEN", origin: "https://example.com", header: "authorization" }], agents: [{ agentId: "agent" }] },
+      protectedApiGrants: { bindings: [{ name: "TOKEN", origin: "https://example.com", header: "authorization" }], agents: [{ agentId: "agent" }], gitlab: [{ agentId: "agent", tokenName: "GITLAB_TOKEN", origin: "https://example.com", projectPath: "g/p", projectId: 1, environment: "*", op: "create", key: "K", sourceName: "S" }] },
     }));
-    expect(new ConfigStore().getProtectedApiGrants()).toEqual({ bindings: [], agents: [], copies: [] });
+    expect(new ConfigStore().getProtectedApiGrants()).toEqual({ bindings: [], agents: [], copies: [], gitlab: [] });
   });
 
   it("rejects a stale environment replacement after a variable is created", () => {

@@ -20,10 +20,48 @@ export interface SecretCopyGrant {
   target?: string;
 }
 
+/** "Sempre" de um agente salvo para uma escrita exata numa variável de CI do GitLab. */
+export interface GitLabVarGrant {
+  agentId: string;
+  tokenName: string;
+  origin: string;
+  projectPath: string;
+  projectId: number;
+  environment: string;
+  op: "get" | "create" | "update";
+  key: string;
+  sourceName?: string;
+}
+
+export type GitLabVarScope = Omit<GitLabVarGrant, "projectId">;
+
 export interface ProtectedApiGrants {
   bindings: ApiBinding[];
   agents: AgentApiApproval[];
   copies?: SecretCopyGrant[];
+  gitlab?: GitLabVarGrant[];
+}
+
+const sameGitLabScope = (left: GitLabVarScope, right: GitLabVarScope) =>
+  left.agentId === right.agentId && left.tokenName === right.tokenName && left.origin === right.origin &&
+  left.projectPath.toLowerCase() === right.projectPath.toLowerCase() && left.environment === right.environment &&
+  left.op === right.op && left.key === right.key && (left.sourceName ?? "") === (right.sourceName ?? "");
+
+/** A concessão salva para este escopo exato, ou undefined. */
+export function findGitLabVarGrant(grants: ProtectedApiGrants, scope: GitLabVarScope): GitLabVarGrant | undefined {
+  return (grants.gitlab ?? []).find(item => sameGitLabScope(item, scope));
+}
+
+export function rememberGitLabVar(grants: ProtectedApiGrants, grant: GitLabVarGrant): ProtectedApiGrants {
+  return { ...grants, gitlab: [...(grants.gitlab ?? []).filter(item => !sameGitLabScope(item, grant)), grant] };
+}
+
+export function isGitLabVarGrant(value: unknown): value is GitLabVarGrant {
+  const item = value as Partial<GitLabVarGrant> | null;
+  return !!item && typeof item.agentId === "string" && typeof item.tokenName === "string" && typeof item.origin === "string" &&
+    typeof item.projectPath === "string" && Number.isSafeInteger(item.projectId) && typeof item.environment === "string" &&
+    (item.op === "get" || item.op === "create" || item.op === "update") && typeof item.key === "string" &&
+    (item.sourceName === undefined || typeof item.sourceName === "string");
 }
 
 export type CopyScope = { hostId: string; target: string } | "any";
@@ -74,5 +112,6 @@ export function forgetRemovedBindings(grants: ProtectedApiGrants, env: Record<st
     bindings: grants.bindings.filter(item => Object.hasOwn(env, item.name)),
     agents: grants.agents.filter(item => item.name === undefined || Object.hasOwn(env, item.name)),
     copies: (grants.copies ?? []).filter(item => Object.hasOwn(env, item.name)),
+    gitlab: (grants.gitlab ?? []).filter(item => Object.hasOwn(env, item.tokenName) && (item.sourceName === undefined || Object.hasOwn(env, item.sourceName))),
   };
 }

@@ -577,6 +577,7 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError, onNewFold
     <button type="button" role="menuitem" onClick={() => { setFlag("pinned", agent.id, !pinned); onClose(); }}>{t(pinned ? "sidebar.menu.unpin" : "sidebar.menu.pin")}</button>
     <button type="button" role="menuitem" onClick={() => { setFlag("unread", agent.id, !unread); onClose(); }}>{t(unread ? "sidebar.menu.markRead" : "sidebar.menu.markUnread")}</button>
     <button type="button" role="menuitem" onClick={() => void perform(() => useAgentsStore.getState().update(agent.id, { notificationsMuted: !agent.notificationsMuted }))}>{t(agent.notificationsMuted ? "sidebar.menu.unmute" : "sidebar.menu.mute")}</button>
+    <button type="button" role="menuitemcheckbox" aria-checked={agent.yolo === true} onClick={() => void perform(() => useAgentsStore.getState().setYolo(agent.id, !agent.yolo))}>{t(agent.yolo ? "sidebar.menu.yoloOff" : "sidebar.menu.yoloOn")}</button>
     <button type="button" role="menuitem" onClick={() => { onClose(); setFlag("hidden", agent.id, true); }}>{t("sidebar.menu.hide")}</button>
     <button type="button" role="menuitem" onClick={() => { onClose(); onSettings(null); }}>{t("sidebar.menu.edit")}</button>
     <button type="button" role="menuitem" onClick={() => void perform(async () => {

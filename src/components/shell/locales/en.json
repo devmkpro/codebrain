@@ -86,6 +86,8 @@
   "sidebar.menu.showAgent": "Show {name}",
   "sidebar.menu.mute": "Mute agent",
   "sidebar.menu.unmute": "Unmute notifications",
+  "sidebar.menu.yoloOn": "Turn on YOLO mode",
+  "sidebar.menu.yoloOff": "Turn off YOLO mode",
   "sidebar.menu.newTopic": "New topic",
   "sidebar.menu.openWindow": "Open in new window",
   "sidebar.back": "Back",

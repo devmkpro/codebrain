@@ -22,6 +22,22 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("AgentsService (C2)", () => {
+  it("modo YOLO só muda por setYolo: update, create e cópia não o ligam", () => {
+    const service = make();
+    const agent = service.create({ name: "A", yolo: true } as never).agent!;
+    expect(agent.yolo).toBe(false);
+    expect(service.update(agent.id, { yolo: true } as never).agent?.yolo).toBe(false);
+    expect(service.setYolo(agent.id, true).agent?.yolo).toBe(true);
+    expect(new AgentsService({ dataDir: dir }).get(agent.id)?.yolo).toBe(true);
+    expect(service.attachPane(agent.id, "pane-1").ok).toBe(true);
+    expect(service.isYoloPane("pane-1")).toBe(true);
+    expect(service.isYoloPane("other")).toBe(false);
+    expect(service.duplicate(agent.id).agent?.yolo).toBe(false);
+    expect(service.setYolo(agent.id, false).agent?.yolo).toBe(false);
+    expect(service.isYoloPane("pane-1")).toBe(false);
+    expect(service.setYolo("agt_missing00000", true).ok).toBe(false);
+  });
+
   it("persiste v?nculos e migra registros antigos sem v?nculos", () => {
     const service = make();
     const a = service.create({ name: "A" }).agent!;

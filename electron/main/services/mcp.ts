@@ -27,8 +27,9 @@ import { refreshAllWorkspaces, writeContextFiles } from "./workspace";
 import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
 import { copyGlobalSecretToFile } from "./access-vault-runtime";
-import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh } from "./access-vault-runtime";
+import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh, manageGlobalGitLabVariable, generateGlobalSshKey } from "./access-vault-runtime";
 import type { ProtectedHttpInput } from "./protected-env-http";
+import type { GitLabVarInput } from "./protected-gitlab-vars";
 import { loginAwsSso } from "./ssm-tunnel";
 import { createSsoProgress } from "./ssm-login-progress";
 import type { AccessHostInput } from "../../../src/types/access-vault";
@@ -97,19 +98,21 @@ function buildMcpBridge(ctx: AppContext) {
     accessSecretCreate: (input: { name: string }) => accessVaultResult(() => createGlobalSecret(ctx, input.name)),
     accessSecretCopyLocal: (input: Parameters<typeof copyGlobalSecretToFile>[1], trustedPaneId?: string) =>
       accessVaultResult(() => copyGlobalSecretToFile(ctx, input, trustedPaneId)),
-    accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string; sudo?: boolean }) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input)),
+    accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string; sudo?: boolean }, trustedPaneId?: string) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input, trustedPaneId)),
     accessSshDownload: (input: { hostId: string; remotePath: string; localPath: string; overwrite?: boolean; sudo?: boolean }) => accessVaultResult(() => downloadFileFromSsh(ctx, input)),
-    accessSecretCopyProtected: (input: { source: string; destination: string }) => accessVaultResult(() => copyGlobalSecret(ctx, input)),
-    accessSecretCompare: (input: { left: string; right: string }) => accessVaultResult(() => compareGlobalSecrets(ctx, input)),
-    accessSecretCheckGitlab: (input: { name: string; urlName: string }) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input)),
-    accessSecretCheckGithub: (input: { name: string }) => accessVaultResult(() => checkGlobalGithubToken(ctx, input)),
+    accessSecretCopyProtected: (input: { source: string; destination: string }, trustedPaneId?: string) => accessVaultResult(() => copyGlobalSecret(ctx, input, trustedPaneId)),
+    accessSecretCompare: (input: { left: string; right: string }, trustedPaneId?: string) => accessVaultResult(() => compareGlobalSecrets(ctx, input, trustedPaneId)),
+    accessSecretCheckGitlab: (input: { name: string; urlName: string }, trustedPaneId?: string) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input, trustedPaneId)),
+    accessSecretCheckGithub: (input: { name: string }, trustedPaneId?: string) => accessVaultResult(() => checkGlobalGithubToken(ctx, input, trustedPaneId)),
     accessSecretHttpGet: (input: ProtectedHttpInput, trustedPaneId?: string) => accessVaultResult(() => requestGlobalProtectedApi(ctx, input, trustedPaneId)),
-    accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean; requestId?: string }) =>
-      ssoProgress(JSON.stringify(["ssh", input.hostId, input.callerPaneId, !!input.newSession]), input.requestId, onLogin =>
-        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, forceNew: input.newSession, onLogin }))),
-    accessSshTunnelOpen: (input: { hostId: string; callerPaneId?: string; direction: "local" | "remote"; listenPort: number; targetPort: number; requestId?: string }) =>
-      ssoProgress(JSON.stringify(["tunnel", input.hostId, input.callerPaneId, input.direction, input.listenPort, input.targetPort]), input.requestId, onLogin =>
-        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: input.callerPaneId, onLogin, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } }))),
+    accessGitlabCiVar: (input: GitLabVarInput, trustedPaneId?: string) => accessVaultResult(() => manageGlobalGitLabVariable(ctx, input, trustedPaneId)),
+    accessSshKeygen: (input: { name: string; comment?: string }, trustedPaneId?: string) => accessVaultResult(() => generateGlobalSshKey(ctx, input, trustedPaneId)),
+    accessSshOpen: (input: { hostId: string; callerPaneId?: string; newSession?: boolean; requestId?: string }, trustedPaneId?: string) =>
+      ssoProgress(JSON.stringify(["ssh", input.hostId, trustedPaneId ?? input.callerPaneId, !!input.newSession]), input.requestId, onLogin =>
+        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: trustedPaneId ?? input.callerPaneId, trustedOwner: Boolean(trustedPaneId), forceNew: input.newSession, onLogin }))),
+    accessSshTunnelOpen: (input: { hostId: string; callerPaneId?: string; direction: "local" | "remote"; listenPort: number; targetPort: number; requestId?: string }, trustedPaneId?: string) =>
+      ssoProgress(JSON.stringify(["tunnel", input.hostId, trustedPaneId ?? input.callerPaneId, input.direction, input.listenPort, input.targetPort]), input.requestId, onLogin =>
+        accessVaultResult(() => getAccessVault(ctx).openSsh(input.hostId, { source: "agent", ownerPaneId: trustedPaneId ?? input.callerPaneId, trustedOwner: Boolean(trustedPaneId), onLogin, forward: { direction: input.direction, listenPort: input.listenPort, targetPort: input.targetPort } }))),
     accessAwsSsoLogin: (input: { profile: string; requestId?: string }) =>
       ssoProgress(JSON.stringify(["sso", input.profile]), input.requestId, notify => accessVaultResult(async () => {
         const login = loginAwsSso(input.profile);

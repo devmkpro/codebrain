@@ -5401,6 +5401,29 @@ function createCodebrainMCPServer(bridge) {
     async (args) => accessResponse(await accessCall("accessSecretCopyEnv", args)),
   );
   server.tool(
+    "access_gitlab_ci_var",
+    "GitLab project CI variable by vault names. get: metadata (+valueMatches with sourceName). create/update(rotate)/delete. Value goes vault to API, never returned. Approval per op, project, environment and key.",
+    {
+      op: z.enum(["get", "create", "update", "delete"]),
+      tokenName: z.string().max(128).regex(/^GITLAB(?:_[A-Z0-9]+)*_TOKEN$/).describe("URL in the paired GITLAB_*_URL."),
+      project: z.string().min(1).max(255).describe("group/project path or numeric ID."),
+      key: z.string().regex(/^[A-Za-z0-9_]{1,255}$/),
+      environment: z.string().regex(/^[A-Za-z0-9_.\/*-]{1,255}$/).optional().describe("Default *."),
+      sourceName: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/).optional().describe("Vault value; required for create/update."),
+      type: z.enum(["env_var", "file"]).optional(),
+      protected: z.boolean().optional(),
+      masked: z.boolean().optional().describe("Single-line values only."),
+      raw: z.boolean().optional().describe("Default true on create."),
+    },
+    async (args) => accessResponse(await accessCall("accessGitlabCiVar", args)),
+  );
+  server.tool(
+    "access_ssh_keygen",
+    "Generate an ed25519 SSH key into a new vault name. Returns public key and SHA256 fingerprint only.",
+    { name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), comment: z.string().regex(/^[A-Za-z0-9@._+-]{0,100}$/).optional() },
+    async (args) => accessResponse(await accessCall("accessSshKeygen", args)),
+  );
+  server.tool(
     "access_ssh_open",
     "Open or reuse authorized SSH terminal. SSM tunnels restart automatically. Reopen frozen sessions. Check pane_read for prompt. User enters passwords.",
     {
@@ -5465,6 +5488,7 @@ function createCodebrainMCPServer(bridge) {
     // ficam em `coordination`, que um agente já ativa ao pegar tarefa real.
     "lesson_add",
   ]);
+  const accessWriteToolNames = new Set(["access_gitlab_ci_var", "access_ssh_keygen"]);
   const advancedRefs = new Set(Object.values(advancedToolGroups).flat());
   const groupForTool = (name) => {
     if (name.startsWith("pane_") || name.startsWith("finding_") || name === "team_activity") return "coordination";
@@ -5515,6 +5539,13 @@ function createCodebrainMCPServer(bridge) {
   for (const [name, ref] of Object.entries(server._registeredTools || {})) {
     // The bundled SSH skill must work on a fresh session, without a hidden
     // activation dependency. These three small schemas never accept secrets.
+    if (accessWriteToolNames.has(name)) {
+      ref.disable();
+      const refs = registeredToolGroups.get("access_write") || [];
+      refs.push(ref);
+      registeredToolGroups.set("access_write", refs);
+      continue;
+    }
     if (name.startsWith("access_")) {
       ref.enable();
       const refs = registeredToolGroups.get("access") || [];

@@ -55,8 +55,8 @@ export interface AccessAuditEntry {
   at: number;
   hostId: string;
   hostLabel: string;
-  action: "ssh" | "tunnel";
-  result: "allowed" | "approved" | "denied" | "blocked";
+  action: "ssh" | "tunnel" | "gitlab_variable" | "ssh_keygen" | "protected_secret";
+  result: "allowed" | "approved" | "denied" | "blocked" | "failed";
   reason: string;
   agentId?: string;
   agentName?: string;

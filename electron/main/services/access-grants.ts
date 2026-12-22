@@ -21,6 +21,8 @@ export interface AccessAgentInfo {
   id: string;
   name: string;
   accessHostIds?: string[];
+  /** Modo YOLO: aprovado sem perguntar quando o pane é o do próprio agente. */
+  yolo?: boolean;
 }
 
 export interface AccessApprovalRequest {
@@ -35,8 +37,8 @@ export interface AccessApprovalRequest {
   at: number;
 }
 
-export type AuditAction = "ssh" | "tunnel";
-export type AuditResult = "allowed" | "approved" | "denied" | "blocked";
+export type AuditAction = "ssh" | "tunnel" | "gitlab_variable" | "ssh_keygen" | "protected_secret";
+export type AuditResult = "allowed" | "approved" | "denied" | "blocked" | "failed";
 
 export interface AccessAuditEntry {
   at: number;
@@ -44,16 +46,31 @@ export interface AccessAuditEntry {
   hostLabel: string;
   action: AuditAction;
   result: AuditResult;
-  /** Por que: "granted", "legacy", "once", "always", "user", "timeout", "vault". */
+  /** Por que: "granted", "legacy", "once", "always", "user", "timeout", "vault", "yolo". */
   reason: string;
   agentId?: string;
   agentName?: string;
   paneId?: string;
+  /** Operações protegidas sem host SSH: nunca levam valor nem hash de segredo. */
+  operation?: string;
+  target?: string;
+  projectId?: number;
+  project?: string;
+  key?: string;
+  environment?: string;
+  tokenName?: string;
+  sourceName?: string;
+  variableType?: string;
+  fingerprint?: string;
+  status?: number;
+  code?: string;
 }
 
 export interface ApprovalMeta {
   ownerPaneId?: string;
   tunnel?: boolean;
+  /** ownerPaneId veio do endpoint MCP do próprio pane, não de um argumento do agente. */
+  trusted?: boolean;
 }
 
 export interface AccessApproverPorts {
@@ -85,6 +102,10 @@ export function createAccessApprover(ports: AccessApproverPorts) {
       return true;
     }
     const who = { agentId: agent.id, agentName: agent.name, paneId: meta.ownerPaneId };
+    if (agent.yolo && meta.trusted) {
+      ports.audit({ ...base, ...who, result: "allowed", reason: "yolo" });
+      return true;
+    }
     // 2. Agente salvo com o host concedido.
     if ((agent.accessHostIds ?? []).includes(host.id)) {
       ports.audit({ ...base, ...who, result: "allowed", reason: "granted" });

@@ -567,6 +567,26 @@ describe("ChatService structured transport (C1.6)", () => {
     expect(submit).toHaveBeenLastCalledWith("a", "depois");
   });
 
+  it("modo YOLO aprova sozinho pedidos de permissão, mas não responde perguntas", async () => {
+    const { chat, respondApproval } = structuredSetup({ autoApprove: (paneId) => paneId === "a" });
+    const options = [{ id: "reject", kind: "reject-once" as const, label: "Recusar" }, { id: "once", kind: "allow-once" as const, label: "Permitir" }, { id: "always", kind: "allow-always" as const, label: "Sempre" }];
+    chat.onStructured("a", { type: "approval-request", approval: { id: "perm_1", paneId: "a", kind: "command" as const, title: "rm a.txt", options, createdAt: 1 } });
+    await vi.waitFor(() => expect(respondApproval).toHaveBeenCalledWith("perm_1", "once"));
+    await vi.waitFor(() => expect(chat.state("a").approvals).toBeUndefined());
+    chat.onStructured("a", { type: "approval-request", approval: { id: "q_1", paneId: "a", kind: "question" as const, title: "Qual?", options, createdAt: 2 } });
+    await Promise.resolve();
+    expect(respondApproval).not.toHaveBeenCalledWith("q_1", expect.anything());
+    expect(chat.state("a").approvals).toEqual([expect.objectContaining({ id: "q_1" })]);
+  });
+
+  it("sem modo YOLO o pedido espera o cartão", async () => {
+    const { chat, respondApproval } = structuredSetup({ autoApprove: () => false });
+    chat.onStructured("a", { type: "approval-request", approval: { id: "perm_2", paneId: "a", kind: "command" as const, title: "ls", options: [{ id: "once", kind: "allow-once" as const, label: "Permitir" }], createdAt: 1 } });
+    await Promise.resolve();
+    expect(respondApproval).not.toHaveBeenCalled();
+    expect(chat.state("a").approvals).toEqual([expect.objectContaining({ id: "perm_2" })]);
+  });
+
   it("turns login-required into the login card and ignores TUI-like text in the log", () => {
     const login = vi.fn();
     const { chat } = structuredSetup({ emitLogin: login });

@@ -10,6 +10,12 @@ const { createMCPBridge } = require("./bridge.js");
 // Prevents stale sessions from accumulating and enables health monitoring.
 const SESSION_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes
 const SESSION_CLEANUP_INTERVAL_MS = 30 * 1000;   // 30 seconds
+// Access methods that receive the pane bound to this MCP endpoint, never a pane ID from tool arguments.
+const PANE_BOUND_ACCESS = [
+  "accessSecretCopyLocal", "accessSecretHttpGet", "accessSecretCopyEnv", "accessSecretCopyProtected",
+  "accessSecretCompare", "accessSecretCheckGitlab", "accessSecretCheckGithub", "accessGitlabCiVar",
+  "accessSshKeygen", "accessSshOpen", "accessSshTunnelOpen",
+];
 
 /**
  * Persist the active MCP port to ~/.codebrain/mcp-port so CLIs can
@@ -146,10 +152,9 @@ async function startMCPServer(ptyManager, opts = {}) {
             removeSession(sid);
             console.log(`[MCP] Session closed: ${sid}. Active: ${Object.keys(transports).length}`);
           };
-          const sessionBridge = callerPane ? Object.create(bridge, {
-            accessSecretCopyLocal: { value: input => bridge.accessSecretCopyLocal(input, callerPane) },
-            accessSecretHttpGet: { value: input => bridge.accessSecretHttpGet(input, callerPane) },
-          }) : bridge;
+          const sessionBridge = callerPane ? Object.create(bridge, Object.fromEntries(PANE_BOUND_ACCESS
+            .filter(method => typeof bridge[method] === "function")
+            .map(method => [method, { value: input => bridge[method](input, callerPane) }]))) : bridge;
           const sessionServer = createCodebrainMCPServer(sessionBridge);
           // Browser + Fetch tools lazy-loaded via enable_tool_group
           await sessionServer.connect(transport);

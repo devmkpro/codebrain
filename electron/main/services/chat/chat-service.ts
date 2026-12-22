@@ -81,6 +81,8 @@ export interface ChatPaneInfo {
 
 export interface ChatDeps {
   submit: (paneId: string, text: string) => void;
+  /** Modo YOLO do agente salvo dono do pane: pedidos de permissão são aprovados sem cartão. */
+  autoApprove?: (paneId: string) => boolean;
   /** Mensagem de outro agente: entra no turno em andamento. Sem ela, usa `submit`. */
   deliver?: (paneId: string, text: string) => Promise<AgentDeliveryMode>;
   maskResult?: (text: string) => Promise<string>;
@@ -993,10 +995,15 @@ export class ChatService {
         runtime.liveSteps.set(event.step.id, event.step);
         this.throttledUpdate(paneId, runtime, now);
         return;
-      case "approval-request":
+      case "approval-request": {
         runtime.approvals = [...runtime.approvals.filter((entry) => entry.id !== event.approval.id), event.approval];
         this.publish(paneId);
+        const allow = event.approval.kind !== "question" && this.deps.autoApprove?.(paneId)
+          ? event.approval.options.find((option) => option.kind === "allow-once") ?? event.approval.options.find((option) => option.kind === "allow-always")
+          : undefined;
+        if (allow) void this.respondApproval(paneId, event.approval.id, allow.id);
         return;
+      }
       case "approval-resolved":
         if (!runtime.approvals.some((entry) => entry.id === event.id)) return;
         runtime.approvals = runtime.approvals.filter((entry) => entry.id !== event.id);

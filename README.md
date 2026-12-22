@@ -544,6 +544,12 @@ For saved agents, remember a protected variable approval for its API origin or a
 
 Use `access_secret_check_gitlab` to check a saved GitLab token against a saved GitLab HTTPS URL. Each check requires approval in Codebrain.
 
+Use `access_gitlab_ci_var` to manage the CI variables of a GitLab project with vault names only. `get` returns metadata (type, environment scope, protected, masked, raw and presence), and with `sourceName` it also says whether the GitLab value equals the vault value. `create` (also with `type: "file"`), `update` (rotation) and `delete` (revocation) send the value from the vault directly to the GitLab API, byte for byte, including the line breaks of an OpenSSH key. The value never returns to the agent. Each call requires approval for its operation, project, environment, key and source variable. A saved agent can remember that exact combination, except for `delete`. Every decision goes to the access audit with the project ID and without any value.
+
+Use `access_ssh_keygen` to generate a dedicated ed25519 key in a new vault variable. The agent receives only the public key and its SHA256 fingerprint. Both tools are in the `access_write` group: call `enable_tool_group("access_write")` first.
+
+Right-click a saved agent and choose **Turn on YOLO mode** to approve all permission requests of that agent automatically: chat commands and file changes, SSH machines, protected variable reads and copies, and GitLab CI variables. Codebrain asks for confirmation once, records each automatic approval in the access audit, and keeps machines that the vault does not release to agents blocked. Only the user can turn it on: `saved_agent_update` cannot.
+
 ---
 
 ## Project Structure

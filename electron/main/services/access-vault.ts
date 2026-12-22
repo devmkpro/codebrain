@@ -44,7 +44,7 @@ export interface AccessVaultOptions {
   /** Trusted main-process callback. Execute argv directly, never via a shell string. */
   openSshPane?: (plan: SshLaunchPlan) => Promise<{ paneId: string; reused?: boolean }>;
   /** Trusted authorization policy, re-evaluated for EVERY agent connection. */
-  approveAgentConnection?: (host: AccessHost, credential: AccessCredential | null, meta?: { ownerPaneId?: string; tunnel?: boolean }) => Promise<boolean>;
+  approveAgentConnection?: (host: AccessHost, credential: AccessCredential | null, meta?: { ownerPaneId?: string; tunnel?: boolean; trusted?: boolean }) => Promise<boolean>;
 }
 
 export class AccessVaultError extends Error {
@@ -439,7 +439,7 @@ export function createAccessVault(options: AccessVaultOptions) {
     });
   }
 
-  async function openSsh(hostId: string, optionsOrigin: Origin & { ownerPaneId?: string; forward?: SshForward; forceNew?: boolean; onLogin?: () => void } = { source: "user" }) {
+  async function openSsh(hostId: string, optionsOrigin: Origin & { ownerPaneId?: string; trustedOwner?: boolean; forward?: SshForward; forceNew?: boolean; onLogin?: () => void } = { source: "user" }) {
     id(hostId);
     const source = origin(optionsOrigin);
     const forward = optionsOrigin.forward;
@@ -458,7 +458,7 @@ export function createAccessVault(options: AccessVaultOptions) {
       if (source === "agent") {
         if (!options.approveAgentConnection) fail("APPROVAL_REQUIRED", "A conexão do agente exige aprovação do usuário no aplicativo.");
         let approved = false;
-        try { approved = await options.approveAgentConnection(initial.host, initial.credential, { ownerPaneId, tunnel: Boolean(forward) }) === true; }
+        try { approved = await options.approveAgentConnection(initial.host, initial.credential, { ownerPaneId, tunnel: Boolean(forward), trusted: optionsOrigin.trustedOwner === true }) === true; }
         catch { fail("APPROVAL_REQUIRED", "Não foi possível obter aprovação do usuário para a conexão."); }
         if (!approved) fail("APPROVAL_DENIED", "O usuário não autorizou esta conexão SSH.");
       }

@@ -288,6 +288,7 @@ contextBridge.exposeInMainWorld("codeBrainApp", {
     get: (args: { id: string }) => ipcRenderer.invoke("agents:get", args),
     create: (input: Record<string, unknown>) => ipcRenderer.invoke("agents:create", input),
     update: (args: { id: string; patch: Record<string, unknown> }) => ipcRenderer.invoke("agents:update", args),
+    setYolo: (args: { id: string; enabled: boolean }) => ipcRenderer.invoke("agents:setYolo", args),
     duplicate: (args: { id: string }) => ipcRenderer.invoke("agents:duplicate", args),
     remove: (args: { id: string }) => ipcRenderer.invoke("agents:remove", args),
     restore: (args: { id: string }) => ipcRenderer.invoke("agents:restore", args),

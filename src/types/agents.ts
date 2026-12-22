@@ -77,6 +77,8 @@ export interface Agent {
   accessHostIds?: string[];
   /** Suprime notifica??es atribu?das ?s sess?es deste agente. */
   notificationsMuted?: boolean;
+  /** Modo YOLO: o Codebrain aprova sozinho os pedidos de permissão deste agente. */
+  yolo?: boolean;
   templateId: string | null;
   createdAt: number;
   updatedAt: number;
@@ -125,6 +127,7 @@ export interface AgentsBridge {
   get: (args: { id: string }) => Promise<Agent | null>;
   create: (input: AgentCreateInput) => Promise<AgentResult>;
   update: (args: { id: string; patch: AgentPatch }) => Promise<AgentResult>;
+  setYolo: (args: { id: string; enabled: boolean }) => Promise<AgentResult>;
   duplicate: (args: { id: string }) => Promise<AgentResult>;
   remove: (args: { id: string }) => Promise<AgentResult>;
   restore: (args: { id: string }) => Promise<AgentResult>;
