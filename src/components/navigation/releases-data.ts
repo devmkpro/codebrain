@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.15",
+    "date": "22/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "No provedor personalizado, \"Buscar modelos\" volta a funcionar com APIs na internet, inclusive quando o endereço termina em /v1."
+      },
+      {
+        "kind": "fix",
+        "text": "Quando a busca de modelos falha, o diálogo mostra o motivo: chave recusada, endereço sem lista de modelos ou outra falha."
+      }
+    ]
+  },
+  {
     "version": "3.3.14",
     "date": "22/12/2026",
     "highlights": [

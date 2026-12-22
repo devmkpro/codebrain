@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.15] — 2026-12-22
+
+### Fixes
+
+- No provedor personalizado, "Buscar modelos" volta a funcionar com APIs na internet, inclusive quando o endereço termina em /v1.
+- Quando a busca de modelos falha, o diálogo mostra o motivo: chave recusada, endereço sem lista de modelos ou outra falha.
+
 ## [3.3.14] — 2026-12-22
 
 ### Features
