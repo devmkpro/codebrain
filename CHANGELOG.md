@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.16] — 2026-12-22
+
+### Features
+
+- No modo YOLO, o agente usa todas as máquinas e credenciais do cofre, inclusive as não liberadas para agentes, e lê senhas, tokens e chaves em texto puro. Cada uso fica na auditoria, sem o valor.
+- Agentes que já estavam em modo YOLO ganham esse acesso ao atualizar. O que o agente lê vai para o provedor do modelo: desative o modo em quem não deve ler credenciais.
+
 ## [3.3.15] — 2026-12-22
 
 ### Fixes

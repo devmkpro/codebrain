@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.16",
+    "date": "22/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "No modo YOLO, o agente usa todas as máquinas e credenciais do cofre, inclusive as não liberadas para agentes, e lê senhas, tokens e chaves em texto puro. Cada uso fica na auditoria, sem o valor."
+      },
+      {
+        "kind": "feat",
+        "text": "Agentes que já estavam em modo YOLO ganham esse acesso ao atualizar. O que o agente lê vai para o provedor do modelo: desative o modo em quem não deve ler credenciais."
+      }
+    ]
+  },
+  {
     "version": "3.3.15",
     "date": "22/12/2026",
     "highlights": [
