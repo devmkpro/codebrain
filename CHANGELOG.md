@@ -2,6 +2,14 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.14] — 2026-12-22
+
+### Features
+
+- Agentes criam, consultam, rotacionam e revogam variáveis de CI do GitLab com `access_gitlab_ci_var`, inclusive do tipo Arquivo. O valor vai do cofre direto para a API e nunca chega ao agente, a respostas ou a logs.
+- `access_ssh_keygen` gera uma chave SSH ed25519 dedicada e a guarda no cofre. O agente recebe só a chave pública e a impressão digital.
+- Modo YOLO no botão direito do agente: depois de uma confirmação, o Codebrain aprova sozinho os pedidos de permissão daquele agente, sem precisar clicar em "Sempre para este agente" em cada um. Máquinas que o cofre não libera continuam bloqueadas, e cada aprovação fica na auditoria.
+
 ## [3.3.13] — 2026-12-21
 
 ### Features

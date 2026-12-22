@@ -14,6 +14,24 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.14",
+    "date": "22/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Agentes criam, consultam, rotacionam e revogam variáveis de CI do GitLab com `access_gitlab_ci_var`, inclusive do tipo Arquivo. O valor vai do cofre direto para a API e nunca chega ao agente, a respostas ou a logs."
+      },
+      {
+        "kind": "feat",
+        "text": "`access_ssh_keygen` gera uma chave SSH ed25519 dedicada e a guarda no cofre. O agente recebe só a chave pública e a impressão digital."
+      },
+      {
+        "kind": "feat",
+        "text": "Modo YOLO no botão direito do agente: depois de uma confirmação, o Codebrain aprova sozinho os pedidos de permissão daquele agente, sem precisar clicar em \"Sempre para este agente\" em cada um. Máquinas que o cofre não libera continuam bloqueadas, e cada aprovação fica na auditoria."
+      }
+    ]
+  },
+  {
     "version": "3.3.13",
     "date": "21/12/2026",
     "highlights": [
