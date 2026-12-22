@@ -6,13 +6,12 @@ const save = vi.fn();
 vi.mock("../../stores/providers-store", () => ({
   useProvidersStore: (selector: (state: unknown) => unknown) => selector({ providers: [{ id: "taken" }], save }),
 }));
-const fetchModels = vi.fn();
-vi.mock("../../lib/provider-utils", async (load) => ({ ...(await load<typeof import("../../lib/provider-utils")>()), fetchModelsFromEndpoint: (...args: unknown[]) => fetchModels(...args) }));
+const listModels = vi.fn();
 
 import { CustomProviderDialog, draftFromProvider, providerFromDraft } from "./CustomProviderDialog";
 
-beforeEach(() => { save.mockReset().mockResolvedValue({ ok: true }); fetchModels.mockReset(); });
-afterEach(() => cleanup());
+beforeEach(() => { save.mockReset().mockResolvedValue({ ok: true }); listModels.mockReset(); (window as any).codeBrainApp = { providers: { listModels } }; });
+afterEach(() => { cleanup(); delete (window as any).codeBrainApp; });
 
 it("validates, finds models and saves an OpenAI-compatible provider in Codebrain's format", async () => {
   const onClose = vi.fn();
@@ -28,10 +27,10 @@ it("validates, finds models and saves an OpenAI-compatible provider in Codebrain
   fireEvent.change(screen.getByLabelText(/^Nome/), { target: { value: "Minha API" } });
   fireEvent.change(screen.getByLabelText(/Endereço da API/), { target: { value: "https://api.exemplo.com/v1/" } });
   fireEvent.change(screen.getByLabelText(/Chave de API/), { target: { value: "sk-qa" } });
-  fetchModels.mockResolvedValue(["m-1", "m-2"]);
+  listModels.mockResolvedValue({ ok: true, models: ["m-1", "m-2"] });
   fireEvent.click(screen.getByRole("button", { name: "Buscar modelos" }));
   await screen.findByText("2 modelos encontrados e adicionados.");
-  expect(fetchModels).toHaveBeenCalledWith("https://api.exemplo.com/v1", "sk-qa", "openai");
+  expect(listModels).toHaveBeenCalledWith({ baseUrl: "https://api.exemplo.com/v1", apiKey: "sk-qa", type: "openai-compat" });
   fireEvent.click(screen.getByRole("button", { name: "Adicionar" }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
   expect(save).toHaveBeenCalledWith({ id: "minha-api", label: "Minha API", type: "openai-compat", host: "openclaude", env: { OPENAI_BASE_URL: "https://api.exemplo.com/v1", OPENAI_API_KEY: "sk-qa" }, models: ["m-1", "m-2"] });
@@ -53,4 +52,16 @@ it("reports a failed save without closing", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
   expect((await screen.findByText("disco cheio")).getAttribute("role")).toBe("alert");
   expect(onClose).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["HTTP 401", /recusou a chave \(HTTP 401\)/],
+  ["HTTP 404", /não existe neste endereço/],
+  ["tempo esgotado", /Não foi possível buscar os modelos: tempo esgotado/],
+])("shows why the model search failed: %s", async (error, text) => {
+  listModels.mockResolvedValue({ ok: false, error });
+  render(<CustomProviderDialog open onClose={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText(/Endereço da API/), { target: { value: "https://api.exemplo.com/v1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Buscar modelos" }));
+  expect((await screen.findByText(text)).getAttribute("role")).toBe("alert");
 });

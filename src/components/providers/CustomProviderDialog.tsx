@@ -126,7 +126,14 @@ export function CustomProviderDialog({ open, onClose, provider, onSaved }: Custo
         });
       }
     } catch (reason) {
-      setDiscovery({ status: "error", message: reason instanceof Error ? reason.message : String(reason) });
+      const message = reason instanceof Error ? reason.message : String(reason);
+      const status = /^HTTP (\d{3})$/.exec(message)?.[1];
+      setDiscovery({
+        status: "error",
+        message: status === "401" || status === "403" ? t("customProvider.discovery.unauthorized", { status })
+          : status === "404" ? t("customProvider.discovery.notFound")
+            : t("customProvider.discovery.failed", { reason: message }),
+      });
     }
   };
 

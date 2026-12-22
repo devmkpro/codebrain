@@ -298,7 +298,7 @@ export function ProvidersModal({
     // Only auto-fetch models for NEW providers (no original). For existing providers,
     // respect the user's explicit edits (removals/changes) and never override them.
     if (!original && baseUrl && token && cleanModels.length === 0) {
-      const fetched = await fetchModelsFromEndpoint(baseUrl, token, editing.type === "anthropic-compat" || editing.type === "mimo-compat" ? "anthropic" : editing.type === "gemini-compat" ? "gemini" : "openai");
+      const fetched = await fetchModelsFromEndpoint(baseUrl, token, editing.type === "anthropic-compat" || editing.type === "mimo-compat" ? "anthropic" : editing.type === "gemini-compat" ? "gemini" : "openai").catch(() => []);
       if (fetched.length > 0) cleanModels = fetched;
     }
 

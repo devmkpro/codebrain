@@ -38,65 +38,17 @@ export function resolveIntegrationBaseUrl(
   return integration.baseUrl;
 }
 
-const NON_CHAT_KEYWORDS = ["embed", "embedding", "tts", "whisper", "speech", "rerank", "audio", "moderation", "transcri"];
-function isNonChat(id: string): boolean {
-  const low = id.toLowerCase();
-  return NON_CHAT_KEYWORDS.some(kw => low.includes(kw));
-}
+const CATALOG_TYPE = { anthropic: "anthropic-compat", gemini: "gemini-compat", openai: "openai-compat" } as const;
 
+/** Consulta o catálogo pelo processo principal: a CSP da janela bloqueia APIs externas. Lança o erro da consulta. */
 export async function fetchModelsFromEndpoint(
   baseUrl: string,
   token: string,
-  kind: "anthropic" | "gemini" | "openai",
+  kind: keyof typeof CATALOG_TYPE,
 ): Promise<string[]> {
-  const base = baseUrl.replace(/\/$/, "");
-  try {
-    let url: string;
-    let headers: Record<string, string>;
-
-    if (kind === "anthropic") {
-      // Anthropic: GET /v1/models with x-api-key + anthropic-version
-      url = `${base}/v1/models`;
-      headers = {
-        "x-api-key": token,
-        "authorization": `Bearer ${token}`,
-        "anthropic-version": "2023-06-01",
-      };
-    } else if (kind === "gemini") {
-      // Google Gemini: GET /v1beta/models?key=...
-      url = `${base}/v1beta/models?key=${encodeURIComponent(token)}`;
-      headers = {};
-    } else {
-      // OpenAI-compatible: GET /v1/models with Bearer token
-      url = `${base}/v1/models`;
-      headers = { "authorization": `Bearer ${token}` };
-    }
-
-    const res = await fetch(url, { headers });
-    if (!res.ok) return [];
-    const json = await res.json() as any;
-
-    const ids: string[] = [];
-    // OpenAI-compat and Anthropic: json.data[].id
-    for (const m of json.data ?? []) {
-      if (m?.id) ids.push(m.id);
-    }
-    // Gemini: json.models[].name ("models/gemini-2.5-pro" → strip prefix)
-    for (const m of json.models ?? []) {
-      if (typeof m === "string") {
-        ids.push(m.startsWith("models/") ? m.slice(7) : m);
-      } else if (m?.id) {
-        ids.push(m.id);
-      } else if (m?.name) {
-        const name: string = m.name;
-        ids.push(name.startsWith("models/") ? name.slice(7) : name);
-      }
-    }
-
-    return Array.from(new Set(ids)).filter(id => !isNonChat(id));
-  } catch {
-    return [];
-  }
+  const result = await window.codeBrainApp?.providers?.listModels({ baseUrl, apiKey: token, type: CATALOG_TYPE[kind] });
+  if (!result?.ok) throw new Error(result?.error ?? "catálogo de modelos indisponível");
+  return result.models ?? [];
 }
 
 export const URL_REGEX = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[?::1\]?)(?::\d+)?(?:\/[^\s\x1b]*)?/gi;
