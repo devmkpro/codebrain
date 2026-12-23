@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.18] — 2026-12-23
+
+### Features
+
+- `access_secret_copy_env` agora copia uma variável do cofre para o `.env` de máquinas AWS acessadas por SSM. Antes, só funcionava com SSH direto e retornava `UNSUPPORTED`.
+- Na cópia para AWS, o Codebrain abre o túnel depois da aprovação, pede o login SSO se a sessão expirou e mostra o ID da instância. "Sempre neste servidor" vale só para aquela instância.
+
 ## [3.3.17] — 2026-12-22
 
 ### Bug Fixes

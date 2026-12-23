@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.18",
+    "date": "23/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "access_secret_copy_env agora copia uma variável do cofre para o .env de máquinas AWS acessadas por SSM. Antes, só funcionava com SSH direto e retornava UNSUPPORTED."
+      },
+      {
+        "kind": "feat",
+        "text": "Na cópia para AWS, o Codebrain abre o túnel depois da aprovação, pede o login SSO se a sessão expirou e mostra o ID da instância. \"Sempre neste servidor\" vale só para aquela instância."
+      }
+    ]
+  },
+  {
     "version": "3.3.17",
     "date": "22/12/2026",
     "highlights": [
