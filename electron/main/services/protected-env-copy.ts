@@ -3,13 +3,15 @@ import { createHash } from "node:crypto";
 import { AccessVaultError, type SshLaunchPlan } from "./access-vault";
 
 export interface SecretCopyRequest { hostId: string; name: string; remotePath: string; sudo?: boolean }
-type Connection = { host: { label: string; hostname: string; username: string; port: number }; revision: string; plan: SshLaunchPlan };
+type Connection = { host: { label: string; hostname: string; username: string; port: number; ssmTunnel?: { instanceId: string } }; revision: string; plan: SshLaunchPlan };
 export interface SecretCopyResult { ok: true; bytes: number; created: boolean; owner?: string; mode?: string; sudo: boolean }
 export interface TransferReport { created: boolean; bytes: number; owner?: string; mode?: string }
 export interface SecretCopyPorts {
   connect(hostId: string): Promise<Connection>;
   readSecret(name: string): string | undefined;
   approve(details: { name: string; remotePath: string; target: string; hostLabel: string; hostId: string; sudo: boolean }): Promise<boolean>;
+  /** Prepara a rota depois da aprovação (túnel SSM, com login SSO se preciso) e devolve o plano a usar. */
+  route(plan: SshLaunchPlan): Promise<SshLaunchPlan>;
   transfer(plan: SshLaunchPlan, payload: { name: string; remotePath: string; value: string }, options: { sudo: boolean }): Promise<TransferReport | undefined>;
 }
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
@@ -41,7 +43,7 @@ export async function copyProtectedEnv(request: SecretCopyRequest, ports: Secret
     try { return await ports.connect(request.hostId); }
     catch (error) {
       if (error instanceof AccessVaultError) throw error;
-      return fail("SSH_HOST_UNAVAILABLE", "Não foi possível preparar a conexão com este host. Confira com access_host_list se ele existe e se o SSH dele é direto e sem senha.");
+      return fail("SSH_HOST_UNAVAILABLE", "Não foi possível preparar a conexão com este host. Confira com access_host_list se ele existe e se o SSH dele não pede senha.");
     }
   };
   const first = await connect();
@@ -49,16 +51,19 @@ export async function copyProtectedEnv(request: SecretCopyRequest, ports: Secret
   if (typeof value !== "string") fail("SECRET_NOT_FOUND", `A variável ${request.name} não existe no cofre. Veja os nomes com access_secret_list.`);
   if (!VALUE.test(value!)) fail("SECRET_FORMAT_UNSUPPORTED", `O valor de ${request.name} (${value!.length} caracteres) ${formatProblem(value!)}; a cópia aceita só valores simples, sem aspas.`);
   const digest = hash(value!);
-  const target = `${first.host.username}@${first.host.hostname}:${first.host.port}`;
+  // Por SSM o hostname é só o loopback: a instância é que identifica o destino, na tela e no "Sempre".
+  const target = `${first.host.username}@${first.host.ssmTunnel?.instanceId ?? first.host.hostname}:${first.host.port}`;
   if (!(await ports.approve({ name: request.name, remotePath: request.remotePath, target, hostLabel: first.host.label, hostId: request.hostId, sudo }))) {
     fail("APPROVAL_DENIED", "O usuário recusou a cópia. Não tente outro caminho para gravar este segredo; pergunte ao usuário.");
   }
+  const plan = await ports.route(first.plan);
+  // Confere depois da rota: o login SSO pode demorar, e uma revogação nesse meio tempo precisa valer.
   const current = await connect();
   const confirmedValue = ports.readSecret(request.name);
   if (first.revision !== current.revision || typeof confirmedValue !== "string" || hash(confirmedValue) !== digest) {
-    fail("ACCESS_CHANGED", "O host ou a variável mudou durante a aprovação. Peça a cópia de novo.");
+    fail("ACCESS_CHANGED", "O host ou a variável mudou durante a aprovação ou a conexão. Peça a cópia de novo.");
   }
-  const report: Partial<TransferReport> = (await ports.transfer(current.plan, { name: request.name, remotePath: request.remotePath, value: confirmedValue! }, { sudo })) ?? {};
+  const report: Partial<TransferReport> = (await ports.transfer(plan, { name: request.name, remotePath: request.remotePath, value: confirmedValue! }, { sudo })) ?? {};
   return { ok: true, sudo, bytes: report.bytes ?? confirmedValue!.length, created: report.created ?? false, ...(report.owner ? { owner: report.owner } : {}), ...(report.mode ? { mode: report.mode } : {}) };
 }
 

@@ -75,6 +75,7 @@ describe("access vault", () => {
     expect(plan.ssmTunnel).toEqual(ssmTunnel);
     expect(plan.ssmRemotePort).toBe(2222);
     expect(plan.args.slice(-5)).toEqual(["tester", "-p", "2221", "--", "127.0.0.1"]);
+    expect(await vault.fileTransferConnection(host.id)).toMatchObject({ host: { ssmTunnel }, plan: { ssmTunnel, ssmRemotePort: 2222 } });
     const changed = await vault.upsertHost({ ...hostInput, id: host.id, ssmTunnel: { ...ssmTunnel, localPort: 2223 } }, { source: "agent" });
     expect(changed.allowAgentAccess).toBe(false);
     await expect(vault.upsertHost({ ...hostInput, ssmTunnel: { ...ssmTunnel, instanceId: "i-evil;echo" } })).rejects.toMatchObject({ code: "INVALID_SSM" });

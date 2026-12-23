@@ -335,7 +335,8 @@ export async function copyGlobalSecretToSsh(ctx: AppContext, request: SecretCopy
   if (!yolo && (!ctx.mainWindow || ctx.mainWindow.isDestroyed())) throw new AccessVaultError("APPROVAL_REQUIRED", "A janela principal precisa estar aberta.");
   if (ctx.configStore.getPublic().globalEnvProtected !== true) throw new AccessVaultError("VAULT_UNAVAILABLE", "As variáveis protegidas não estão disponíveis.");
   return copyProtectedEnv(request, {
-    connect: (id) => getAccessVault(ctx).secretTransferConnection(id, Boolean(yolo)),
+    connect: (id) => getAccessVault(ctx).fileTransferConnection(id, Boolean(yolo)),
+    route: (plan) => routeThroughSsm(ctx, plan),
     readSecret: (name) => ctx.configStore.getGlobalEnvironment()[name],
     approve: async ({ name, remotePath, target, hostLabel, hostId, sudo }) => {
       if (await approvedByYolo(ctx, paneId, "copy_env", { sourceName: name, target: `${target}:${remotePath}` })) return true;
@@ -474,21 +475,24 @@ export async function readGlobalSecret(ctx: AppContext, input: { name?: string; 
   return result;
 }
 
+/** Plano pronto para o OpenSSH: num host AWS, usa o mesmo túnel SSM persistente do terminal, abrindo-o se preciso. */
+export async function routeThroughSsm(ctx: AppContext, plan: SshLaunchPlan, revalidate?: () => Promise<void>): Promise<SshLaunchPlan> {
+  if (!plan.ssmTunnel) return plan;
+  const preferredPort = plan.ssmTunnel.localPort;
+  const localPort = await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22, plan.onLogin, revalidate);
+  if (localPort === preferredPort) return plan;
+  // A chave do host foi registrada com a porta preferida; o alias mantém a verificação.
+  const hostKey = preferredPort === 22 ? "127.0.0.1" : `[127.0.0.1]:${preferredPort}`;
+  return { ...plan, args: ["-p", String(localPort), "-o", `HostKeyAlias=${hostKey}`, ...plan.args] };
+}
+
 /** Baixa qualquer arquivo de um host SSH do cofre (direto ou por túnel SSM) para o disco local. */
 export async function downloadFileFromSsh(ctx: AppContext, request: FileDownloadRequest, paneId?: string) {
   const fullAccess = await approvedByYolo(ctx, paneId, "ssh_download", { target: request.hostId });
   const spawnDirect = systemSpawnSsh(systemSsh());
   return downloadSshFile(request, {
     connect: (id) => getAccessVault(ctx).fileTransferConnection(id, fullAccess),
-    spawnSsh: async (plan, command) => {
-      if (!plan.ssmTunnel) return spawnDirect(plan, command);
-      // Mesmo túnel persistente do terminal SSH; abre se ainda não estiver de pé.
-      const preferredPort = plan.ssmTunnel.localPort;
-      const localPort = await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22);
-      if (localPort === preferredPort) return spawnDirect(plan, command);
-      const hostKey = preferredPort === 22 ? "127.0.0.1" : `[127.0.0.1]:${preferredPort}`;
-      return spawnDirect({ ...plan, args: ["-p", String(localPort), "-o", `HostKeyAlias=${hostKey}`, ...plan.args] }, command);
-    },
+    spawnSsh: async (plan, command) => spawnDirect(await routeThroughSsm(ctx, plan), command),
   });
 }
 export function getAccessVault(ctx: AppContext): AccessVault {
@@ -539,13 +543,8 @@ export function getAccessVault(ctx: AppContext): AccessVault {
           if (owner() !== original || (wasGranted && !granted()))
             throw new AccessVaultError("ACCESS_CHANGED", "O acesso do agente mudou durante a conexão SSH.");
         };
-        const preferredPort = plan.ssmTunnel.localPort;
-        const localPort = await getSsmTunnelManager(ctx).ensure(plan.ssmTunnel, plan.ssmRemotePort ?? 22, plan.onLogin, revalidate);
+        sshArgs = (await routeThroughSsm(ctx, plan, revalidate)).args;
         await revalidate();
-        if (localPort !== preferredPort) {
-          const hostKey = preferredPort === 22 ? "127.0.0.1" : `[127.0.0.1]:${preferredPort}`;
-          sshArgs = ["-p", String(localPort), "-o", `HostKeyAlias=${hostKey}`, ...plan.args];
-        }
       }
       const paneId = await ctx.ptyManager.spawn(
         { agent: "shell", cwd, workspacePath: cwd },

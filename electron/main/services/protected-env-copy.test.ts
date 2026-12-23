@@ -12,7 +12,8 @@ function setup() {
   const approve = vi.fn<SecretCopyPorts["approve"]>(async () => true);
   const readSecret = vi.fn((): string | undefined => "fixture-secret");
   const transfer = vi.fn<SecretCopyPorts["transfer"]>(async () => ({ created: false, bytes: 14, owner: "app", mode: "0644" }));
-  return { connect, approve, readSecret, transfer };
+  const route = vi.fn<SecretCopyPorts["route"]>(async (plan) => plan);
+  return { connect, approve, readSecret, route, transfer };
 }
 const codeOf = async (promise: Promise<unknown>) => promise.then(() => "ok", (error) => (error as SecretCopyError).code);
 
@@ -39,6 +40,28 @@ describe("protected SSH env copy", () => {
     await copyProtectedEnv({ ...request, sudo: true }, ports);
     expect(ports.approve.mock.calls[0][0]).toMatchObject({ sudo: true });
     expect(ports.transfer.mock.calls[0][2]).toEqual({ sudo: true });
+  });
+
+  it("copies to an AWS host through the routed SSM plan and approves the instance, not the loopback", async () => {
+    const ports = setup();
+    const ssmTunnel = { instanceId: "i-0123456789abcdef0", region: "sa-east-1", profile: "fixture", localPort: 2221 };
+    const plan = { executable: "ssh" as const, args: ["-p", "2221", "--", "127.0.0.1"], hostId: "h", label: "aws", ssmTunnel };
+    ports.connect.mockResolvedValue({ host: { label: "aws", hostname: "127.0.0.1", username: "ubuntu", port: 22, ssmTunnel }, revision: "r1", plan } as never);
+    const routed = { ...plan, args: ["-p", "40000", ...plan.args] };
+    ports.route.mockImplementation(async () => { expect(ports.approve).toHaveBeenCalledTimes(1); return routed; });
+    expect(await copyProtectedEnv(request, ports)).toMatchObject({ ok: true });
+    expect(ports.approve.mock.calls[0][0].target).toBe("ubuntu@i-0123456789abcdef0:22");
+    expect(ports.transfer.mock.calls[0][0]).toBe(routed);
+  });
+
+  it("does not open the route without approval nor send after access changes while routing", async () => {
+    const denied = setup(); denied.approve.mockResolvedValue(false);
+    expect(await codeOf(copyProtectedEnv(request, denied))).toBe("APPROVAL_DENIED");
+    expect(denied.route).not.toHaveBeenCalled();
+    const changed = setup();
+    changed.route.mockImplementation(async (plan) => { changed.connect.mockResolvedValue({ ...(await changed.connect()), revision: "r2" }); return plan; });
+    expect(await codeOf(copyProtectedEnv(request, changed))).toBe("ACCESS_CHANGED");
+    expect(changed.transfer).not.toHaveBeenCalled();
   });
 
   it("gives each failure its own code", async () => {

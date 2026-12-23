@@ -495,15 +495,7 @@ export function createAccessVault(options: AccessVaultOptions) {
     } finally { connectionPending = false; }
   }
 
-  /** Main-process only: validated non-interactive SSH plan, no secret values returned. */
-  async function secretTransferConnection(hostId: string, fullAccess = false) {
-    id(hostId);
-    const current = await connection(hostId, "agent", fullAccess);
-    if (current.interactive || current.plan.ssmTunnel) fail("UNSUPPORTED", "Use um host SSH direto com autenticação não interativa.");
-    return { host: current.host, plan: current.plan, revision: current.revision };
-  }
-
-  /** Main-process only: plano SSH não interativo para copiar arquivos; aceita hosts com túnel SSM. */
+  /** Main-process only: plano SSH não interativo para copiar arquivos e segredos; aceita hosts com túnel SSM. */
   async function fileTransferConnection(hostId: string, fullAccess = false) {
     id(hostId);
     const current = await connection(hostId, "agent", fullAccess);
@@ -529,7 +521,7 @@ export function createAccessVault(options: AccessVaultOptions) {
     });
   }
 
-  return { status, list, revealCredential, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, secretTransferConnection, fileTransferConnection, secretsForMasking };
+  return { status, list, revealCredential, upsertCredential, deleteCredential, upsertHost, importSsmLauncher, deleteHost, openSsh, fileTransferConnection, secretsForMasking };
 }
 
 export type AccessVault = ReturnType<typeof createAccessVault>;

@@ -1,13 +1,32 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ options: null as any, send: vi.fn(), dialog: vi.fn() }));
-vi.mock("electron", () => ({ app: { getPath: () => "C:/fixture" }, dialog: { showMessageBox: mocks.dialog }, safeStorage: {} }));
+const mocks = vi.hoisted(() => ({ options: null as any, send: vi.fn(), dialog: vi.fn(), ensure: vi.fn() }));
+vi.mock("electron", () => ({ app: { getPath: () => "C:/fixture", once: vi.fn() }, dialog: { showMessageBox: mocks.dialog }, safeStorage: {} }));
+vi.mock("./ssm-tunnel-manager", () => ({ createSsmTunnelManager: () => ({ ensure: mocks.ensure, stopAll: vi.fn() }) }));
 vi.mock("../context", () => ({ safeSend: mocks.send }));
 vi.mock("./access-vault", () => ({
   AccessVaultError: class extends Error {},
   createAccessVault: (options: any) => { mocks.options = options; return {}; },
 }));
-import { getAccessVault, validateForwardConfiguration } from "./access-vault-runtime";
+import { getAccessVault, routeThroughSsm, validateForwardConfiguration } from "./access-vault-runtime";
+
+describe("SSM route", () => {
+  const ssmTunnel = { instanceId: "i-0123456789abcdef0", region: "sa-east-1", profile: "fixture", localPort: 2221 };
+  const plan = { executable: "ssh" as const, args: ["-p", "2221", "--", "127.0.0.1"], hostId: "h", label: "aws", ssmTunnel, ssmRemotePort: 22 };
+  it("leaves direct hosts alone and opens the shared tunnel for AWS hosts", async () => {
+    const ctx = {} as any;
+    const direct = { ...plan, ssmTunnel: undefined };
+    expect(await routeThroughSsm(ctx, direct)).toBe(direct);
+    expect(mocks.ensure).not.toHaveBeenCalled();
+    mocks.ensure.mockResolvedValueOnce(2221);
+    expect(await routeThroughSsm(ctx, plan)).toBe(plan);
+    expect(mocks.ensure).toHaveBeenCalledWith(ssmTunnel, 22, undefined, undefined);
+  });
+  it("keeps host key verification when the tunnel lands on another port", async () => {
+    mocks.ensure.mockResolvedValueOnce(40000);
+    expect((await routeThroughSsm({} as any, plan)).args).toEqual(["-p", "40000", "-o", "HostKeyAlias=[127.0.0.1]:2221", ...plan.args]);
+  });
+});
 
 describe("SSH pane registration", () => {
   it("accepts only the requested loopback forwarding from ssh -G", () => {

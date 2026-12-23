@@ -5391,7 +5391,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_copy_env",
-    "Approved vault copy to plaintext .env via direct noninteractive SSH. Keeps owner and mode. Stop on APPROVAL_DENIED.",
+    "Approved vault copy to plaintext .env via passwordless SSH (AWS SSM too). Keeps owner and mode. Stop on APPROVAL_DENIED.",
     {
       hostId: z.string().uuid(),
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
