@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.19",
+    "date": "27/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "O chat mostra os botões de confiança do Claude Code assim que as opções chegam e exibe a pasta antes da confirmação."
+      },
+      {
+        "kind": "fix",
+        "text": "O aviso de falha tem um botão para reconectar o Claude Code. No Windows, o Codebrain também encontra a instalação do WinGet com um PATH desatualizado."
+      }
+    ]
+  },
+  {
     "version": "3.3.18",
     "date": "23/12/2026",
     "highlights": [

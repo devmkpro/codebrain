@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.19] — 2026-12-27
+
+### Fixes
+
+- O chat mostra os botões de confiança do Claude Code assim que as opções chegam e exibe a pasta antes da confirmação.
+- O aviso de falha tem um botão para reconectar o Claude Code. No Windows, o Codebrain também encontra a instalação do WinGet com um PATH desatualizado.
+
 ## [3.3.18] — 2026-12-23
 
 ### Features
