@@ -16,6 +16,16 @@ it("asks to trust the folder with translated answers and sends the chosen index"
   await waitFor(() => expect(runAction).toHaveBeenCalledWith({ kind: "chooseOption", index: 0 }));
 });
 
+it("offers cancellation while the trust options are still arriving", async () => {
+  const runAction = vi.fn().mockResolvedValue({ ok: true });
+  render(<CliPromptCard directory="C:/Projetos/loja-web" runAction={runAction} prompt={{ paneId: "p", agent: "claude", kind: "trust-folder", prompt: "Do you trust the files in this folder?", detectedAt: 1 }} />);
+  expect(screen.getByText("Pasta do agente")).toBeTruthy();
+  expect(screen.getByText("C:/Projetos/loja-web")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Confiar e continuar" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+  await waitFor(() => expect(runAction).toHaveBeenCalledWith({ kind: "cancel" }));
+});
+
 it("puts Not now first and highlighted on an update", () => {
   render(<CliPromptCard prompt={{ paneId: "p", agent: "codex", kind: "update", prompt: "Update available!", options: ["Update now (runs npm install -g @openai/codex)", "Skip", "Skip until next version"], detectedAt: 1 }} />);
   const buttons = screen.getByRole("group").querySelectorAll("button");

@@ -631,7 +631,7 @@ function ConversationTimeline({
   const queueAction = state?.status === "working" && !state.login && !state.cliPrompt && !state.approvals?.length
     ? state.capabilities?.steer ? "steer" : state.capabilities?.sendQueuedNow ? "interrupt" : undefined
     : undefined;
-  const cards = Boolean(state?.login || state?.cliPrompt);
+  const cards = Boolean(state?.login || state?.cliPrompt || state?.protocolFailure);
   // Conversa ainda vazia: a apresentação do agente fica no topo, sem cortar.
   const talking = React.useRef(false);
   talking.current = cards || state?.status === "working" || messages.some((message) => message.role !== "system");
@@ -692,7 +692,7 @@ function ConversationTimeline({
     .map((item) => ({ id: item.id, paneId: item.paneId, role: "user", text: item.text, createdAt: item.createdAt, source: "mailbox", status: "queued" }));
   // Com o turno andando, os passos ao vivo ficam no indicador do fim da conversa.
   const working = state?.status === "working" && !state.login && !state.cliPrompt && !state.approvals?.length && !state.protocolFailure;
-  const attention = Boolean(state?.login || state?.cliPrompt || state?.approvals?.length);
+  const attention = cards || Boolean(state?.approvals?.length);
   const finished = useTurnFinished(pane.id, working, state?.status === "idle");
   const reward = useAgentProgressStore((store) => store.rewards[pane.id]);
   const rewardText = useRewardText(reward);
@@ -835,7 +835,7 @@ function ConversationTimeline({
         )}
         {!state?.login && state?.cliPrompt && (
           <div className="virtual-chat-row cb-chat-card">
-            <CliPromptCard prompt={state.cliPrompt} />
+            <CliPromptCard prompt={state.cliPrompt} directory={pane.cwd} />
           </div>
         )}
         {!state?.login && state?.approvals?.map((approval) => (

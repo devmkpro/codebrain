@@ -46,14 +46,11 @@ export function ProtocolFailureCard({ paneId, failure, retry }: ProtocolFailureC
         <p className="provider-code-login-description">{t("protocolFailure.reason", { reason: failure.reason })}</p>
       </header>
       <div className="provider-code-login-body">
-        <p className="provider-code-login-description">{t("protocolFailure.noTui", { name })}</p>
+        <Button fullWidth loading={busy} onClick={() => void tryAgain()}>
+          {!busy && <RotateCw aria-hidden="true" />}
+          {t("protocolFailure.retry", { name })}
+        </Button>
         {error && <p className="cb-login-error" role="alert">{error}</p>}
-        <div className="provider-use-app-actions cb-login-actions">
-          <Button disabled={busy} onClick={() => void tryAgain()}>
-            <RotateCw aria-hidden="true" />
-            {t("protocolFailure.retry")}
-          </Button>
-        </div>
       </div>
     </section>
   );

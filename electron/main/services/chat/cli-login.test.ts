@@ -120,7 +120,11 @@ describe("ChatService.promptAction", () => {
       emitState: () => {},
     });
     expect(chat.promptAction("a", { kind: "chooseOption", index: 0 }).ok).toBe(false);
-    chat.onOutput("a", "Do you trust the files in this folder?\n❯ 1. Yes, proceed\n  2. No, exit");
+    chat.onOutput("a", "Do you trust the files in this folder?");
+    expect(chat.state("a").cliPrompt?.options).toBeUndefined();
+    expect(chat.promptAction("a", { kind: "chooseOption", index: 0 }).ok).toBe(false);
+    chat.onOutput("a", "❯ 1. Yes, proceed\n  2. No, exit");
+    expect(chat.state("a").cliPrompt?.options).toEqual(["Yes, proceed", "No, exit"]);
     expect(chat.promptAction("a", { kind: "chooseOption", index: 1 })).toEqual({ ok: true });
     expect(writeKeys.mock.calls.map((call) => call[1])).toEqual(["\x1b[B", "\r"]);
     expect(chat.promptAction("a", { kind: "chooseOption", index: 5 }).ok).toBe(false);

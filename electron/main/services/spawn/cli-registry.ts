@@ -137,6 +137,7 @@ export const CLI_REGISTRY: readonly HarnessEntry[] = [
     id: "claude",
     label: "Claude Code",
     binaries: ["claude"],
+    searchDirs: { win: ["%LOCALAPPDATA%\\Microsoft\\WinGet\\Links"] },
     install: { via: "npm", pkg: "@anthropic-ai/claude-code" },
     loginCommand: "claude auth login",
     capabilities: caps(ALL_CAPS),

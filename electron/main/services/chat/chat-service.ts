@@ -1136,9 +1136,16 @@ export class ChatService {
       try { this.deps.onLoginCleared?.(paneId, agent); } catch { /* sem ouvinte */ }
     }
     const promptKind = reason ? null : detectCliPrompt(tail);
-    if (promptKind && runtime.cliPrompt?.kind !== promptKind) {
-      runtime.cliPrompt = { paneId, agent: this.deps.pane(paneId)?.agent ?? "", kind: promptKind, ...describeCliPrompt(tail), detectedAt: now };
-      this.publish(paneId);
+    if (promptKind) {
+      const current = runtime.cliPrompt;
+      const details = describeCliPrompt(tail);
+      const sameKind = current?.kind === promptKind;
+      // A pergunta e as opções podem chegar em blocos separados do terminal.
+      // A tela de tema usa seu próprio temporizador e menu.
+      if (!sameKind || (promptKind !== "theme" && JSON.stringify(current.options) !== JSON.stringify(details.options))) {
+        runtime.cliPrompt = { paneId, agent: this.deps.pane(paneId)?.agent ?? "", kind: promptKind, ...details, detectedAt: sameKind ? current.detectedAt : now };
+        this.publish(paneId);
+      }
     } else if (!promptKind && runtime.cliPrompt) {
       runtime.cliPrompt = undefined;
       this.publish(paneId);

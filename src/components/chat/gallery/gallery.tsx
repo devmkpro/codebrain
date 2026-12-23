@@ -96,7 +96,8 @@ function stateFor(): ChatAgentState {
       ...base,
       status: "waiting",
       queued,
-      cliPrompt: { paneId: "p-orq", agent: "claude", kind: "trust-folder", detectedAt: now, prompt: "Do you trust the files in this folder?", options: ["Yes, proceed", "No, exit"] },
+      cliPrompt: { paneId: "p-orq", agent: "claude", kind: "trust-folder", detectedAt: now, prompt: "Do you trust the files in this folder?", options: params.has("sem-opcoes") ? undefined : ["Yes, proceed", "No, exit"] },
+      ...(params.has("falha") ? { protocolFailure: { agent: "claude", kind: "claude-sdk", reason: "não encontrei o executável do claude", at: now } } : {}),
     } as ChatAgentState;
   if (scene === "rica" || scene === "terminais") return { ...base, status: "working", lastActivityAt: now };
   if (scene === "ferramentas") return { ...base, status: "working", lastActivityAt: now };

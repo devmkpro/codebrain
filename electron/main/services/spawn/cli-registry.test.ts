@@ -141,6 +141,8 @@ describe("registry helpers", () => {
   });
 
   it("expands install directories per platform", () => {
+    const claudeWin = harnessSearchPaths("claude", "win32", { LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" }, "C:\\Users\\a");
+    expect(claudeWin).toContain("C:\\Users\\a\\AppData\\Local\\Microsoft\\WinGet\\Links\\claude.exe");
     const windows = harnessSearchPaths("kiro-cli", "win32", { LOCALAPPDATA: "C:\\Users\\a\\AppData\\Local" }, "C:\\Users\\a");
     expect(windows[0]).toBe("C:\\Users\\a\\AppData\\Local\\Kiro-Cli\\kiro-cli.exe");
     const agyWin = harnessSearchPaths(

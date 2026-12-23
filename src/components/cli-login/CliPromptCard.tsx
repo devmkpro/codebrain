@@ -59,12 +59,13 @@ function decisionDetails(prompt: ChatCliPrompt): string[] {
 
 export interface CliPromptCardProps {
   prompt: ChatCliPrompt;
+  directory?: string;
   onOpenTerminal?: () => void;
   /** Para testes; por padrão usa window.codeBrainApp.chat.promptAction. */
   runAction?: (action: ChatPromptAction) => Promise<{ ok: boolean; error?: string }>;
 }
 
-export function CliPromptCard({ prompt, onOpenTerminal, runAction }: CliPromptCardProps) {
+export function CliPromptCard({ prompt, directory, onOpenTerminal, runAction }: CliPromptCardProps) {
   const t = useT();
   const name = cliDisplayName(prompt.agent);
   const [busy, setBusy] = React.useState(false);
@@ -88,6 +89,7 @@ export function CliPromptCard({ prompt, onOpenTerminal, runAction }: CliPromptCa
 
   const options = orderedOptions(prompt);
   const details = decisionDetails(prompt);
+  const trustFolder = prompt.kind === "trust-folder";
   // Tema em andamento: só o aviso, por no máximo 10 s (C1.5). Travado: a escolha volta ao usuário.
   const autoTheme = prompt.kind === "theme" && !prompt.stuck;
   return (
@@ -103,13 +105,20 @@ export function CliPromptCard({ prompt, onOpenTerminal, runAction }: CliPromptCa
           </div>
         ) : (
           <>
+            {trustFolder && directory && (
+              <div className="cb-prompt-screen">
+                <div>{t("cliPrompt.folder")}</div>
+                <code>{directory}</code>
+              </div>
+            )}
             {details.length > 0 && (
               <div className="cb-prompt-screen" aria-label={t("cliPrompt.screen")}>{details.join("\n")}</div>
             )}
-            {options.length === 0 && prompt.kind === "update" && (
+            {options.length === 0 && (trustFolder || prompt.kind === "update") && (
               <div className="cb-login-options" role="group" aria-label={t("cliPrompt.options.label")}>
-                <Button className="cb-login-option" disabled={busy} onClick={() => void act({ kind: "cancel" })}>
-                  {t("cliPrompt.option.skip")}
+                {trustFolder && <p className="provider-code-login-description">{t("cliPrompt.trustOptionsPending")}</p>}
+                <Button variant={trustFolder ? "outline" : "default"} className="cb-login-option" disabled={busy} onClick={() => void act({ kind: "cancel" })}>
+                  {t(trustFolder ? "cliPrompt.option.exit" : "cliPrompt.option.skip")}
                 </Button>
               </div>
             )}
