@@ -14,6 +14,32 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.21",
+    "date": "24/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "Os agentes enviam arquivos para as máquinas do cofre com `access_ssh_upload`, do grupo `access_write`. A cópia é conferida por SHA-256 e só substitui um arquivo existente com `overwrite`."
+      },
+      {
+        "kind": "fix",
+        "text": "Clientes MCP externos, como o Claude Desktop, escrevem no terminal SSH que abriram, mesmo depois de reconectar."
+      },
+      {
+        "kind": "fix",
+        "text": "Excluir uma pasta funciona quando ela está vazia ou quando os agentes dela já estão na lixeira."
+      },
+      {
+        "kind": "fix",
+        "text": "Excluir um agente pelo botão direito abre uma confirmação própria, e o painel de edição fecha quando o agente é excluído."
+      },
+      {
+        "kind": "fix",
+        "text": "As listas do painel de edição do agente aparecem na frente dele, e os menus da barra lateral respondem às setas e ao Esc."
+      }
+    ]
+  },
+  {
     "version": "3.3.20",
     "date": "27/12/2026",
     "highlights": [

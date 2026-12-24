@@ -2,6 +2,19 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.21] — 2026-12-24
+
+### Features
+
+- Os agentes enviam arquivos para as máquinas do cofre com `access_ssh_upload`, do grupo `access_write`. A cópia é conferida por SHA-256 e só substitui um arquivo existente com `overwrite`.
+
+### Fixes
+
+- Clientes MCP externos, como o Claude Desktop, escrevem no terminal SSH que abriram, mesmo depois de reconectar.
+- Excluir uma pasta funciona quando ela está vazia ou quando os agentes dela já estão na lixeira.
+- Excluir um agente pelo botão direito abre uma confirmação própria, e o painel de edição fecha quando o agente é excluído.
+- As listas do painel de edição do agente aparecem na frente dele, e os menus da barra lateral respondem às setas e ao Esc.
+
 ## [3.3.20] — 2026-12-27
 
 ### Fixes
