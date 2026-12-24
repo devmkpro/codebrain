@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.20",
+    "date": "27/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "A tela de importação de times libera o seletor de projetos e mantém o arquivo escolhido ao voltar para o formulário."
+      }
+    ]
+  },
+  {
     "version": "3.3.19",
     "date": "27/12/2026",
     "highlights": [

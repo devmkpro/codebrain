@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.20] — 2026-12-27
+
+### Fixes
+
+- A tela de importação de times libera o seletor de projetos e mantém o arquivo escolhido ao voltar para o formulário.
+
 ## [3.3.19] — 2026-12-27
 
 ### Fixes
