@@ -521,7 +521,7 @@ function createPaneHandlers(ptyManager, opts) {
       paneId = target.paneId;
       if (typeof text !== "string") return { ok: false, error: "text must be a string" };
       const safety = paneSafety(ptyManager, opts, paneId);
-      const guarded = shellWriteGuard(safety, context.fromPaneId || context.callerPaneId || opts.getCallerPaneId?.());
+      const guarded = shellWriteGuard(safety, context.fromPaneId || context.callerPaneId || opts.getCallerPaneId?.() || context.defaultOwnerId);
       const pagerQuit = !guarded.ok && guarded.code === "shell_state_unknown" &&
         !safety.readOnly && text === "q" && submit === false &&
         (isGitDiffPager(ptyManager, paneId) || isSystemctlPager(ptyManager, paneId));

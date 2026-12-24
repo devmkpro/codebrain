@@ -465,12 +465,12 @@ function createCodebrainMCPServer(bridge) {
   // ── mcp__codebrain__pane_write ─────────────────────────────────────────────
   server.tool(
     "pane_write",
-    "Write to an existing pane. A `stopped` agent opens first. Missing panes and shell collision guards return errors, never fake ok. Supply fromPaneId for logical ownership checks; it is a coordination hint, not authenticated identity. For validation commands prefer system/shell_run, not shared/dev-server stdin.",
+    "Write to an existing pane. A `stopped` agent opens first. Missing panes and shell collision guards return errors, never fake ok. Supply fromPaneId for ownership checks (omit outside a pane); a coordination hint, not authenticated identity. For validation commands prefer system/shell_run, not shared/dev-server stdin.",
     {
       paneId: z.string().describe("The target pane ID."),
       text: z.string().describe("Text to send to the pane's stdin."),
       submit: z.boolean().optional().describe("If true, append a newline to submit as a command."),
-      fromPaneId: z.string().optional().describe("Calling pane ID for shell ownership/collision checks, not an authentication credential."),
+      fromPaneId: z.string().optional().describe("Calling pane ID for shell ownership checks, not a credential."),
       interactiveInput: z.boolean().optional().describe("Explicitly send raw stdin to an owned SSH pane awaiting interactive input. Do not use for ordinary commands."),
     },
     async (args) => {
@@ -5434,7 +5434,7 @@ function createCodebrainMCPServer(bridge) {
     "Open or reuse authorized SSH terminal. SSM tunnels restart automatically. Reopen frozen sessions. Check pane_read for prompt. User enters passwords.",
     {
       hostId: z.string().uuid(),
-      callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Owner pane ID for pane_write with fromPaneId."),
+      callerPaneId: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/).optional().describe("Owner pane ID. Omit outside a pane."),
       newSession: z.boolean().optional().describe("Open another terminal, sharing the SSM tunnel."),
       requestId: z.string().uuid().optional().describe("On auth_required, notify the user immediately. Check the same request after login with this ID. Do not start a second login."),
     },
@@ -5443,7 +5443,7 @@ function createCodebrainMCPServer(bridge) {
 
   server.tool(
     "access_ssh_download",
-    "Download any file (.env too) from an agent-enabled vault host (SSM too) into the user's home. No approval. Returns path and size, not content.",
+    "Download any file (.env too) from an agent-enabled vault host (SSM too) into the user's home. No approval. Returns path and size only. Upload: access_ssh_upload (access_write).",
     {
       hostId: z.string().uuid(),
       remotePath: z.string().min(2).max(4096),
@@ -5452,7 +5452,20 @@ function createCodebrainMCPServer(bridge) {
       sudo: z.boolean().optional().describe("Read with sudo -n."),
     },
     async (args) => accessResponse(await accessCall("accessSshDownload", args)),
-  );  server.tool(
+  );
+  server.tool(
+    "access_ssh_upload",
+    "Send a local file to an agent-enabled vault host (SSM too). Atomic, SHA-256 checked. Existing files need overwrite. Returns path and size, not content.",
+    {
+      hostId: z.string().uuid(),
+      localPath: z.string().min(3).max(4096).describe("Absolute, in the user's home or temp folder."),
+      remotePath: z.string().min(2).max(4096).describe("Absolute file path, existing folder."),
+      overwrite: z.boolean().optional(),
+      sudo: z.boolean().optional().describe("Write with sudo -n."),
+    },
+    async (args) => accessResponse(await accessCall("accessSshUpload", args)),
+  );
+  server.tool(
     "access_ssh_tunnel_open",
     "Forward loopback ports via authorized SSH. Closing the returned pane ends forwarding.",
     {
@@ -5494,7 +5507,7 @@ function createCodebrainMCPServer(bridge) {
     // ficam em `coordination`, que um agente já ativa ao pegar tarefa real.
     "lesson_add",
   ]);
-  const accessWriteToolNames = new Set(["access_gitlab_ci_var", "access_ssh_keygen", "access_secret_read"]);
+  const accessWriteToolNames = new Set(["access_gitlab_ci_var", "access_ssh_keygen", "access_secret_read", "access_ssh_upload"]);
   const advancedRefs = new Set(Object.values(advancedToolGroups).flat());
   const groupForTool = (name) => {
     if (name.startsWith("pane_") || name.startsWith("finding_") || name === "team_activity") return "coordination";

@@ -141,6 +141,7 @@ describe("ferramentas SSH distribuídas com a skill", () => {
       expect(tool.enabled).toBe(false);
       expect(keygen.enabled).toBe(false);
       expect(server._registeredTools.access_secret_read.enabled).toBe(false);
+      expect(server._registeredTools.access_ssh_upload.enabled).toBe(false);
       const enabled = await server._registeredTools.enable_tool_group.handler({ group: "access_write" }, {});
       expect(enabled.content[0].text).toContain("access_gitlab_ci_var");
       expect(tool.enabled).toBe(true);

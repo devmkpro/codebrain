@@ -9,6 +9,7 @@ import { allowsProtectedApi, allowsSecretCopy, findGitLabVarGrant, rememberGitLa
 import { sendGitLabRequest, useProtectedGitLabVariable, type GitLabVarApproval, type GitLabVarInput } from "./protected-gitlab-vars";
 import { generateOpenSshEd25519, isSafeKeyComment } from "./ssh-keygen-ed25519";
 import { downloadSshFile, systemSpawnSsh, type FileDownloadRequest } from "./ssh-file-download";
+import { uploadSshFile, type FileUploadRequest } from "./ssh-file-upload";
 import { compareProtectedEnvironment, type ProtectedEnvComparison } from "./protected-env-compare";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -16,6 +17,7 @@ import * as path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { safeSend, type AppContext } from "../context";
+import type { AccessHost } from "../../../src/types/access-vault";
 import { AccessVaultError, createAccessVault, type AccessVault, type SshLaunchPlan } from "./access-vault";
 import { createSsmTunnelManager, type SsmTunnelManager } from "./ssm-tunnel-manager";
 import { createAccessApprover, createApprovalQueue, createAuditLog, maskSecrets } from "./access-grants";
@@ -495,6 +497,19 @@ export async function downloadFileFromSsh(ctx: AppContext, request: FileDownload
     spawnSsh: async (plan, command) => spawnDirect(await routeThroughSsm(ctx, plan), command),
   });
 }
+
+/** Envia um arquivo local para um host SSH do cofre. Escreve no servidor, então segue a mesma concessão por agente do terminal. */
+export async function uploadFileToSsh(ctx: AppContext, request: FileUploadRequest, paneId?: string) {
+  const fullAccess = await isYolo(ctx, paneId);
+  const spawnDirect = systemSpawnSsh(systemSsh());
+  return uploadSshFile(request, {
+    connect: (id) => getAccessVault(ctx).fileTransferConnection(id, fullAccess),
+    // fileTransferConnection já recusou credencial não liberada para agentes.
+    approve: (host) => getAccessApprover(ctx)(host as AccessHost, null, { ownerPaneId: paneId, trusted: Boolean(paneId) }),
+    spawnSsh: async (plan, command) => spawnDirect(await routeThroughSsm(ctx, plan), command),
+  });
+}
+
 export function getAccessVault(ctx: AppContext): AccessVault {
   const existing = instances.get(ctx);
   if (existing) return existing;
@@ -508,6 +523,7 @@ export function getAccessVault(ctx: AppContext): AccessVault {
     openSshPane: async (plan: SshLaunchPlan) => {
       if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("SSH_UNAVAILABLE", "Abra a janela principal para usar o terminal SSH.");
       const signature = JSON.stringify([plan.args, plan.ssmTunnel, plan.ssmRemotePort]);
+      let inUse = false;
       for (const [existingId, config] of ctx.paneConfigs) {
         const ssh = config as typeof config & { sshHostId?: string; sshSignature?: string; ownerPaneId?: string; sshTunnel?: boolean };
         if (ssh.sshHostId !== plan.hostId || !ctx.ptyManager.hasPane(existingId)) continue;
@@ -516,10 +532,13 @@ export function getAccessVault(ctx: AppContext): AccessVault {
         if (ssh.sshSignature !== signature && (plan.tunnel || ssh.sshTunnel)) continue;
         if (plan.ssmTunnel && !plan.tunnel && !ssh.sshTunnel && ssh.ownerPaneId !== plan.ownerPaneId) continue;
         if (ssh.sshSignature !== signature || ssh.ownerPaneId !== plan.ownerPaneId) {
-          throw new AccessVaultError("SSH_IN_USE", "Já existe uma sessão SSH para esta máquina com outro acesso ou responsável. Feche-a antes de abrir outra.");
+          // Outro terminal desta máquina ainda pode ser deste responsável.
+          inUse = true;
+          continue;
         }
         return { paneId: existingId, reused: true };
       }
+      if (inUse) throw new AccessVaultError("SSH_IN_USE", `Já existe uma sessão SSH para esta máquina com outro acesso ou responsável. ${plan.ownerPaneId && !plan.tunnel ? "Use newSession: true para abrir outro terminal." : "Feche-a antes de abrir outra."}`);
       const cwd = ctx.currentWorkspacePath || os.homedir();
       if (plan.tunnel) {
         try {

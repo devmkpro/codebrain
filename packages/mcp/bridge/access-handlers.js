@@ -25,6 +25,7 @@ function createAccessHandlers(opts = {}) {
     accessSshKeygen: (input, trustedPaneId) => invoke("accessSshKeygen", input, trustedPaneId),
     accessSshOpen: (input, trustedPaneId) => invoke("accessSshOpen", input, trustedPaneId),
     accessSshDownload: (input, trustedPaneId) => invoke("accessSshDownload", input, trustedPaneId),
+    accessSshUpload: (input, trustedPaneId) => invoke("accessSshUpload", input, trustedPaneId),
     accessSshTunnelOpen: (input, trustedPaneId) => invoke("accessSshTunnelOpen", input, trustedPaneId),
     accessAwsSsoLogin: (input) => invoke("accessAwsSsoLogin", input),
   };

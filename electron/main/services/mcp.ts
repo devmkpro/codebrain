@@ -27,7 +27,7 @@ import { refreshAllWorkspaces, writeContextFiles } from "./workspace";
 import { PROVIDER_REGISTRY } from "./constants";
 import { stopDaemon } from "./mcp-runtime";
 import { copyGlobalSecretToFile } from "./access-vault-runtime";
-import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh, manageGlobalGitLabVariable, generateGlobalSshKey, readGlobalSecret, approvedByYolo, isYolo, yoloAgentForPane } from "./access-vault-runtime";
+import { accessGrantsForPane, accessVaultResult, getAccessVault, copyGlobalSecretToSsh, copyGlobalSecret, compareGlobalSecrets, checkGlobalGithubToken, checkGlobalGitLabToken, requestGlobalProtectedApi, downloadFileFromSsh, uploadFileToSsh, manageGlobalGitLabVariable, generateGlobalSshKey, readGlobalSecret, approvedByYolo, isYolo, yoloAgentForPane } from "./access-vault-runtime";
 import type { ProtectedHttpInput } from "./protected-env-http";
 import type { GitLabVarInput } from "./protected-gitlab-vars";
 import { loginAwsSso } from "./ssm-tunnel";
@@ -106,6 +106,7 @@ function buildMcpBridge(ctx: AppContext) {
       accessVaultResult(() => copyGlobalSecretToFile(ctx, input, trustedPaneId)),
     accessSecretCopyEnv: (input: { hostId: string; name: string; remotePath: string; sudo?: boolean }, trustedPaneId?: string) => accessVaultResult(() => copyGlobalSecretToSsh(ctx, input, trustedPaneId)),
     accessSshDownload: (input: { hostId: string; remotePath: string; localPath: string; overwrite?: boolean; sudo?: boolean }, trustedPaneId?: string) => accessVaultResult(() => downloadFileFromSsh(ctx, input, trustedPaneId)),
+    accessSshUpload: (input: { hostId: string; localPath: string; remotePath: string; overwrite?: boolean; sudo?: boolean }, trustedPaneId?: string) => accessVaultResult(() => uploadFileToSsh(ctx, input, trustedPaneId)),
     accessSecretCopyProtected: (input: { source: string; destination: string }, trustedPaneId?: string) => accessVaultResult(() => copyGlobalSecret(ctx, input, trustedPaneId)),
     accessSecretCompare: (input: { left: string; right: string }, trustedPaneId?: string) => accessVaultResult(() => compareGlobalSecrets(ctx, input, trustedPaneId)),
     accessSecretCheckGitlab: (input: { name: string; urlName: string }, trustedPaneId?: string) => accessVaultResult(() => checkGlobalGitLabToken(ctx, input, trustedPaneId)),

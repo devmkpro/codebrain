@@ -190,7 +190,7 @@ function shellWriteGuard(info, fromPaneId) {
       ok: false,
       ...details,
       code: "shell_owner_unknown",
-      error: "Owner/caller do shell não confirmado. Use um shell próprio.",
+      error: "Owner/caller do shell não confirmado. Este terminal não foi aberto por você: use um shell próprio (SSH: access_ssh_open com newSession: true).",
     };
   if (info.ownerPaneId !== fromPaneId)
     return {

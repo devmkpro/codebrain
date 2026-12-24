@@ -14,9 +14,33 @@ const SESSION_CLEANUP_INTERVAL_MS = 30 * 1000;   // 30 seconds
 const PANE_BOUND_ACCESS = [
   "accessSecretCopyLocal", "accessSecretHttpGet", "accessSecretCopyEnv", "accessSecretCopyProtected",
   "accessSecretCompare", "accessSecretCheckGitlab", "accessSecretCheckGithub", "accessGitlabCiVar",
-  "accessSshKeygen", "accessSshOpen", "accessSshTunnelOpen", "accessSshDownload",
+  "accessSshKeygen", "accessSshOpen", "accessSshTunnelOpen", "accessSshDownload", "accessSshUpload",
   "accessHostList", "accessHostSave", "accessSecretRead", "configureAgentAccess",
 ];
+
+/**
+ * Bridge of one MCP session. A pane endpoint is bound to its pane. Any other
+ * client (Claude Desktop, an IDE) has no pane, so the shells it opens get a
+ * logical owner made from its client name. The name survives reconnections,
+ * while the session ID does not. This is coordination only: it never reaches
+ * the trusted pane argument and grants no access.
+ */
+function createSessionBridge(bridge, callerPane, clientName) {
+  const owner = () => callerPane || `mcp-client-${String(clientName() || "unknown").replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 100)}`;
+  const methods = {};
+  if (callerPane) {
+    for (const method of PANE_BOUND_ACCESS) {
+      if (typeof bridge[method] === "function") methods[method] = { value: input => bridge[method](input, callerPane) };
+    }
+  } else if (typeof bridge.accessSshOpen === "function") {
+    methods.accessSshOpen = { value: input => bridge.accessSshOpen({ ...input, callerPaneId: input?.callerPaneId || owner() }) };
+  }
+  if (typeof bridge.writePane === "function") {
+    methods.writePane = { value: (paneId, text, submit, context) =>
+      bridge.writePane(paneId, text, submit, { ...context, defaultOwnerId: owner() }) };
+  }
+  return Object.create(bridge, methods);
+}
 
 /**
  * Persist the active MCP port to ~/.codebrain/mcp-port so CLIs can
@@ -153,10 +177,8 @@ async function startMCPServer(ptyManager, opts = {}) {
             removeSession(sid);
             console.log(`[MCP] Session closed: ${sid}. Active: ${Object.keys(transports).length}`);
           };
-          const sessionBridge = callerPane ? Object.create(bridge, Object.fromEntries(PANE_BOUND_ACCESS
-            .filter(method => typeof bridge[method] === "function")
-            .map(method => [method, { value: input => bridge[method](input, callerPane) }]))) : bridge;
-          const sessionServer = createCodebrainMCPServer(sessionBridge);
+          const sessionServer = createCodebrainMCPServer(
+            createSessionBridge(bridge, callerPane, () => parsedBody.params?.clientInfo?.name));
           // Browser + Fetch tools lazy-loaded via enable_tool_group
           await sessionServer.connect(transport);
         } else if (!sessionId && req.method === "POST" && isJSONRPCRequest(parsedBody) && parsedBody.method === "tools/list") {
@@ -215,7 +237,8 @@ async function startMCPServer(ptyManager, opts = {}) {
       res.on("error", (err) => {
         console.warn("[MCP] SSE response error (client disconnected):", err.code || err.message);
       });
-      const sessionServer = createCodebrainMCPServer(bridge);
+      const sessionServer = createCodebrainMCPServer(
+        createSessionBridge(bridge, null, () => sessionServer.server.getClientVersion()?.name));
       // Browser + Fetch tools lazy-loaded via enable_tool_group
       try {
         await sessionServer.connect(transport);

@@ -75,8 +75,13 @@ describe("SSH pane registration", () => {
     expect(ctx.ptyManager.spawn).toHaveBeenCalledTimes(2);
     await expect(mocks.options.openSshPane({ ...plan, ownerPaneId: "other" })).rejects.toThrow();
     expect(ctx.ptyManager.spawn).toHaveBeenCalledTimes(2);
+    // Depois de abrir o seu, o segundo responsável reusa o próprio terminal em vez de esbarrar no primeiro.
+    ctx.ptyManager.spawn.mockResolvedValueOnce("ssh-other");
+    await mocks.options.openSshPane({ ...plan, ownerPaneId: "other", forceNew: true });
+    expect(await mocks.options.openSshPane({ ...plan, ownerPaneId: "other" })).toEqual({ paneId: "ssh-other", reused: true });
+    ctx.ptyManager.spawn.mockClear();
     ctx.ptyManager.hasPane.mockReturnValue(false);
     await mocks.options.openSshPane(plan);
-    expect(ctx.ptyManager.spawn).toHaveBeenCalledTimes(3);
+    expect(ctx.ptyManager.spawn).toHaveBeenCalledTimes(1);
   });
 });

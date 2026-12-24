@@ -127,3 +127,42 @@ it("binds permanent API approvals to the server-issued pane endpoint", async () 
   expect(closed.status).toBe(404);
   await closed.text();
 });
+
+it("lets a client without a pane write to the SSH terminal it opened, also after reconnecting", async () => {
+  await server.close();
+  const paneConfigs = new Map([["ssh-user", { agent: "shell", sshHostId: "host" }]]);
+  const panes = Object.assign(new EventEmitter(), {
+    hasPane: (id) => paneConfigs.has(id),
+    list: () => [...paneConfigs.keys()].map((paneId) => ({ paneId, agent: "shell" })),
+    read: () => ["user@host:~$ "], write: vi.fn(), writeSilent: vi.fn(),
+  });
+  const accessSshOpen = vi.fn(async ({ callerPaneId }) => {
+    paneConfigs.set("ssh-1", { agent: "shell", sshHostId: "host", ownerPaneId: callerPaneId });
+    return { ok: true, paneId: "ssh-1" };
+  });
+  server = await startMCPServer(panes, { port: 0, paneConfigs, accessSshOpen });
+  const connect = async (name) => {
+    const next = new Client({ name, version: "1" });
+    await next.connect(new StreamableHTTPClientTransport(new URL(server.streamableHttpUrl)));
+    return next;
+  };
+  const write = async (from, paneId, extra = {}) =>
+    JSON.parse((await from.callTool({ name: "pane_write", arguments: { paneId, text: "uptime", submit: false, ...extra } })).content[0].text);
+  client = await connect("Claude Desktop");
+  await client.callTool({ name: "access_ssh_open", arguments: { hostId: "de296b89-f75e-48ac-88ad-905899fdbfb7" } });
+  // O dono lógico vai como dica do chamador, nunca como pane confiável.
+  expect(accessSshOpen.mock.calls[0][0]).toMatchObject({ callerPaneId: "mcp-client-Claude-Desktop" });
+  expect(accessSshOpen.mock.calls[0][1]).toBeUndefined();
+  expect(await write(client, "ssh-1")).toEqual({ ok: true });
+  expect(panes.writeSilent).toHaveBeenCalledExactlyOnceWith("ssh-1", "uptime", true);
+  await client.close();
+  client = await connect("Claude Desktop");
+  expect(await write(client, "ssh-1")).toEqual({ ok: true });
+  // O terminal aberto pelo usuário e o de outro cliente continuam fechados.
+  expect((await write(client, "ssh-user")).code).toBe("shell_owner_unknown");
+  expect((await write(client, "ssh-1", { fromPaneId: "other" })).code).toBe("shell_owner_mismatch");
+  const other = await connect("outra-ide");
+  expect((await write(other, "ssh-1")).code).toBe("shell_owner_mismatch");
+  await other.close();
+  expect(panes.writeSilent).toHaveBeenCalledTimes(2);
+});

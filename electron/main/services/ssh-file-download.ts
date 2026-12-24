@@ -28,7 +28,7 @@ export interface FileDownloadPorts {
 
 export const MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 const HEADER = /^CBDL1 (\d{1,13})\n/;
-const REMOTE_PATH = /^\/[^\0\r\n]{0,4095}$/;
+export const REMOTE_PATH = /^\/[^\0\r\n]{0,4095}$/;
 
 export class FileDownloadError extends AccessVaultError {}
 const fail = (code: string, message: string): never => { throw new FileDownloadError(code, message); };
@@ -74,8 +74,10 @@ w.write(h.digest())
 w.flush()
 `;
 
-export function remoteDownloadCommand(sudo: boolean): string {
-  const encoded = Buffer.from(REMOTE_SCRIPT, "utf8").toString("base64");
+export const remoteDownloadCommand = (sudo: boolean): string => remotePythonCommand(REMOTE_SCRIPT, sudo);
+
+export function remotePythonCommand(script: string, sudo: boolean): string {
+  const encoded = Buffer.from(script, "utf8").toString("base64");
   // Comando constante: o caminho pedido chega só pelo stdin.
   const program = `python3 -c "import base64;exec(base64.b64decode('${encoded}'))"`;
   return sudo ? `sudo -n ${program}` : program;
@@ -91,7 +93,7 @@ export function systemSpawnSsh(binary: string) {
   };
 }
 
-function within(file: string, root: string): boolean {
+export function isWithin(file: string, root: string): boolean {
   const relative = path.relative(root, file);
   return relative === "" || (!!relative && !relative.startsWith("..") && !path.isAbsolute(relative));
 }
@@ -104,7 +106,7 @@ export function checkLocalDestination(localPath: string, overwrite: boolean, hom
   const dir = path.dirname(full);
   let realDir: string;
   try { realDir = fs.realpathSync(dir); } catch { return fail("LOCAL_DIR_MISSING", `A pasta ${dir} não existe.`); }
-  if (!within(realDir, realHome)) fail("LOCAL_PATH_DENIED", "O destino precisa ficar dentro da pasta do usuário (ex.: Desktop ou Downloads).");
+  if (!isWithin(realDir, realHome)) fail("LOCAL_PATH_DENIED", "O destino precisa ficar dentro da pasta do usuário (ex.: Desktop ou Downloads).");
   const target = path.join(realDir, path.basename(full));
   let exists = false;
   try {
@@ -118,18 +120,20 @@ export function checkLocalDestination(localPath: string, overwrite: boolean, hom
   return { full: target, exists };
 }
 
-function remoteError(stderr: string, code: number | null): FileDownloadError {
+const MESSAGES: Record<string, string> = {
+  REMOTE_NOT_FOUND: "O arquivo não existe no servidor.",
+  PERMISSION_DENIED: "O usuário SSH não pode ler o arquivo. Tente de novo com sudo: true.",
+  NOT_A_FILE: "O caminho remoto não é um arquivo comum.",
+  FILE_TOO_LARGE: "O arquivo passa de 2 GiB.",
+  FILE_CHANGED: "O arquivo mudou durante a cópia. Tente de novo.",
+};
+
+/** Traduz a falha do script remoto, do sudo ou do ssh num erro que o agente entende. */
+export function sshFailure(stderr: string, code: number | null, messages: Record<string, string>, fallback: string): FileDownloadError {
   const last = stderr.trim().split(/\r?\n/).pop() ?? "";
   try {
     const parsed = JSON.parse(last);
     if (typeof parsed.error === "string" && /^[A-Z_]{3,40}$/.test(parsed.error)) {
-      const messages: Record<string, string> = {
-        REMOTE_NOT_FOUND: "O arquivo não existe no servidor.",
-        PERMISSION_DENIED: "O usuário SSH não pode ler o arquivo. Tente de novo com sudo: true.",
-        NOT_A_FILE: "O caminho remoto não é um arquivo comum.",
-        FILE_TOO_LARGE: "O arquivo passa de 2 GiB.",
-        FILE_CHANGED: "O arquivo mudou durante a cópia. Tente de novo.",
-      };
       return new FileDownloadError(parsed.error, messages[parsed.error] ?? parsed.error);
     }
   } catch { /* não é o JSON do script */ }
@@ -138,7 +142,7 @@ function remoteError(stderr: string, code: number | null): FileDownloadError {
   if (/not in the sudoers|not allowed to execute|may not run sudo/.test(err)) return new FileDownloadError("SUDO_NOT_ALLOWED", "O usuário SSH não pode usar sudo.");
   if (code === 127 || /python3: (command )?not found/.test(err)) return new FileDownloadError("PYTHON_MISSING", "O servidor não tem python3.");
   if (code === 255) return new FileDownloadError("SSH_FAILED", "A conexão SSH falhou.");
-  return new FileDownloadError("DOWNLOAD_FAILED", `Falha na cópia (saída ${code ?? "?"}).`);
+  return new FileDownloadError(fallback, `Falha na cópia (saída ${code ?? "?"}).`);
 }
 
 /** Recebe o fluxo do script remoto, grava em `temp` e devolve o tamanho conferido. */
@@ -196,7 +200,7 @@ export function receiveDownload(child: import("node:child_process").ChildProcess
     child.on("error", () => finish(new FileDownloadError("SSH_FAILED", "O ssh não iniciou.")));
     child.on("close", code => {
       if (done) return;
-      if (size < 0 || code !== 0) return finish(remoteError(stderr, code));
+      if (size < 0 || code !== 0) return finish(sshFailure(stderr, code, MESSAGES, "DOWNLOAD_FAILED"));
       if (written !== size || tail.length !== 32) return finish(new FileDownloadError("INCOMPLETE", "A cópia chegou incompleta."));
       if (!hash.digest().equals(tail)) return finish(new FileDownloadError("INTEGRITY_FAILED", "O conteúdo recebido não confere com o do servidor."));
       finish(undefined, size);
