@@ -1,15 +1,17 @@
 /* Padrão de ações de pasta inspirado no OpenBot. Ver src/styles/openbot/NOTICE-OPENBOT.md. */
 import React from "react";
 import { createPortal } from "react-dom";
+import { FolderInput, FolderPlus, Pencil } from "lucide-react";
 import { useT } from "../../i18n";
 import { useAgentsStore } from "../../stores/agents-store";
 import { useTeamsStore } from "../../stores/teams-store";
 import type { TeamLayout, TeamSection } from "../../types/teams";
 import { folderDestinations, type Destination } from "./folder-destinations";
+import { ConfirmDialog, Field, Input, NativeSelect } from "../ui/ob";
 import { TeamTransfer } from "./TeamTransfer";
 
 /** Mantém o menu inteiro na janela, também quando ele cresce depois de aberto. */
-export function useMenuPosition(ref: React.RefObject<HTMLElement | null>, x: number, y: number): React.CSSProperties {
+function useMenuPosition(ref: React.RefObject<HTMLElement | null>, x: number, y: number): React.CSSProperties {
   const [size, setSize] = React.useState({ width: 250, height: 0 });
   React.useLayoutEffect(() => {
     const menu = ref.current;
@@ -21,6 +23,42 @@ export function useMenuPosition(ref: React.RefObject<HTMLElement | null>, x: num
     maxHeight: "calc(100vh - 16px)",
     overflowY: "auto",
   };
+}
+
+/** Menu do botão direito da barra lateral: setas, Escape, clique fora e posição dentro da janela. */
+export function SidebarMenu({ label, x, y, onClose, children }: { label: string; x: number; y: number; onClose: () => void; children: React.ReactNode }) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const position = useMenuPosition(ref, x, y);
+  React.useEffect(() => { ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true }); }, []);
+  React.useEffect(() => {
+    const outside = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) onClose(); };
+    document.addEventListener("mousedown", outside);
+    window.addEventListener("resize", onClose);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("resize", onClose);
+    };
+  }, [onClose]);
+  return createPortal(<div ref={ref} role="menu" tabIndex={-1} data-expanded="" aria-label={label} className="ui-action-menu cb-agent-context-menu" style={position} onContextMenu={(event) => event.preventDefault()} onKeyDown={(event) => {
+    if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); onClose(); return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1
+      : event.key === "ArrowDown" ? (index + 1) % buttons.length : index <= 0 ? buttons.length - 1 : index - 1;
+    buttons[next]?.focus();
+  }}>{children}</div>, document.body);
+}
+
+/** Campos dentro do diálogo de confirmação: Enter confirma, como o botão. */
+function DialogForm({ onSubmit, children }: { onSubmit: () => void; children: React.ReactNode }) {
+  return <form className="cb-folder-form" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>{children}</form>;
+}
+
+function FolderName({ value, onChange, busy }: { value: string; onChange: (value: string) => void; busy: boolean }) {
+  const t = useT();
+  return <Field label={t("sidebar.team.name")}><Input value={value} maxLength={80} disabled={busy} onChange={(event) => onChange(event.target.value)} /></Field>;
 }
 
 /** Cria uma pasta e, se pedido, já põe o agente nela. */
@@ -40,15 +78,9 @@ export function NewFolderDialog({ parentId, agentId, onClose }: { parentId: stri
     setBusy(false);
     if (done) onClose(); else setError(t("sidebar.team.failed"));
   };
-  return createPortal(<div className="cb-team-dialog-overlay"><div role="dialog" aria-modal="true" aria-labelledby="new-folder-title" className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
-    <h2 id="new-folder-title">{t("sidebar.team.new")}</h2>
-    <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
-      <label>{t("sidebar.team.name")}<input autoFocus value={name} maxLength={80} onChange={(event) => setName(event.target.value)} /></label>
-      <button type="submit" disabled={busy || !name.trim()}>{t("sidebar.team.create")}</button>
-    </form>
-    {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
-  </div></div>, document.body);
+  return <ConfirmDialog open tone="default" icon={<FolderPlus />} title={t("sidebar.team.new")} confirmLabel={t("sidebar.team.create")} confirmDisabled={!name.trim()} pending={busy} error={error} onCancel={onClose} onConfirm={create}>
+    <DialogForm onSubmit={() => void create()}><FolderName value={name} onChange={setName} busy={busy} /></DialogForm>
+  </ConfirmDialog>;
 }
 
 function descendants(layout: TeamLayout, id: string): TeamSection[] {
@@ -67,13 +99,13 @@ function FolderDestination({ options, value, onChange, current, busy }: {
   busy: boolean;
 }) {
   const t = useT();
-  return <label>{t("sidebar.team.destination")}
-    <select autoFocus={current !== undefined} disabled={busy} value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
+  return <Field label={t("sidebar.team.destination")}>
+    <NativeSelect disabled={busy} value={value ?? ""} onChange={(event) => onChange(event.target.value || null)}>
       {options.map((option) => <option key={option.id ?? ""} value={option.id ?? ""} disabled={option.id === current}>
         {option.label || t("sidebar.team.root")}
       </option>)}
-    </select>
-  </label>;
+    </NativeSelect>
+  </Field>;
 }
 
 export function TeamContextMenu({ section, x, y, onClose, onNewFolder }: { section: TeamSection; x: number; y: number; onClose: () => void; onNewFolder: (parentId: string) => void }) {
@@ -83,21 +115,15 @@ export function TeamContextMenu({ section, x, y, onClose, onNewFolder }: { secti
   const [name, setName] = React.useState(section.name);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
-  const ref = React.useRef<HTMLDivElement>(null);
-  const position = useMenuPosition(ref, x, y);
   const layout = useTeamsStore((state) => state.layout);
+  const agents = useAgentsStore((state) => state.agents);
   const destinations = dialog === "move" && layout ? folderDestinations(layout, section.id) : [];
   const current = layout?.sections.find((item) => item.id === section.id);
   const canMove = current && current.parentId !== destination && destinations.some((option) => option.id === destination);
   const sections = layout ? descendants(layout, section.id) : [];
   const ids = new Set(sections.map((item) => item.id));
-  const agentIds = layout ? Object.keys(layout.agentAssignments).filter((id) => ids.has(layout.agentAssignments[id])) : [];
-  React.useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const outside = (event: MouseEvent) => { if (!dialog && !ref.current?.contains(event.target as Node)) onClose(); };
-    document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
-  }, [dialog, onClose]);
+  // A pasta guarda o vínculo de agentes que estão na lixeira, para o desfazer. Eles não contam aqui.
+  const agentIds = layout ? agents.map((agent) => agent.id).filter((id) => ids.has(layout.agentAssignments[id])) : [];
   const mutate = useTeamsStore.getState().mutate;
   const run = async (action: () => Promise<void>) => {
     setBusy(true); setError("");
@@ -151,47 +177,48 @@ export function TeamContextMenu({ section, x, y, onClose, onNewFolder }: { secti
   if (dialog === "copy" || dialog === "import" || dialog === "export") {
     return createPortal(<TeamTransfer mode={dialog} sectionId={section.id} onClose={onClose} />, document.body);
   }
-  return createPortal(<div className={dialog ? "cb-team-dialog-overlay" : ""}>
-    {!dialog ? <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={position} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
-      {layout && folderDestinations(layout).some((item) => item.id === section.id) && <button role="menuitem" type="button" disabled={busy} onClick={() => { onClose(); onNewFolder(section.id); }}>{t("sidebar.team.newInside")}</button>}
-      <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("rename")}>{t("sidebar.team.rename")}</button>
-      <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("move")}>{t("sidebar.team.moveTo")}</button>
-      <button role="menuitem" type="button" disabled={busy} onClick={() => void duplicate()}>{t("sidebar.team.duplicate")}</button>
-      <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("copy")}>{t("sidebar.team.transfer.copy")}</button>
-      <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("export")}>{t("sidebar.team.transfer.export")}</button>
-      <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("import")}>{t("sidebar.team.transfer.import")}</button>
-      <button role="menuitem" type="button" className="ui-action-menu-danger" disabled={busy} onClick={() => setDialog("delete")}>{t("sidebar.team.delete")}</button>
-      {error && <p role="alert">{error}</p>}
-    </div> : <div role="dialog" aria-modal="true" aria-labelledby="team-action-title" className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
-      <h2 id="team-action-title">{t(dialog === "move" ? "sidebar.team.moveTitle" : dialog === "rename" ? "sidebar.team.rename" : "sidebar.team.deleteQuestion", { name: section.name })}</h2>
-      {dialog === "move" ? destinations.length > 1 ? <form onSubmit={(event) => {
-        event.preventDefault();
-        if (!canMove || busy) return;
-        void run(async () => {
-          if (!(await mutate({ type: "move", id: section.id, parentId: destination, beforeId: null })).ok) throw new Error();
-        });
-      }}>
-        <FolderDestination options={destinations} value={destination} current={current?.parentId} onChange={setDestination} busy={busy} />
-        <button type="submit" disabled={busy || !canMove}>{t("sidebar.team.move")}</button>
-      </form> : <p>{t("sidebar.team.noDestination")}</p> : null}
-      {dialog === "rename" && <form onSubmit={(event) => {
-        event.preventDefault();
-        if (name.trim()) void run(async () => {
-          if (!(await mutate({ type: "rename", id: section.id, name: name.trim() })).ok) throw new Error();
-        });
-      }}>
-        <label>{t("sidebar.team.name")}<input autoFocus maxLength={80} value={name} onChange={(event) => setName(event.target.value)} /></label>
-        <button type="submit" disabled={busy || !name.trim()}>{t("sidebar.team.save")}</button>
-      </form>}
-      {dialog === "delete" && <>
-        <p>{t("sidebar.team.deleteDescription", { count: agentIds.length })}</p>
-        <button type="button" autoFocus disabled={busy} onClick={() => void remove(false)}>{t("sidebar.team.folderOnly")}</button>
-        <button type="button" disabled={busy} onClick={() => void remove(true)}>{t("sidebar.team.folderAndAgents")}</button>
-      </>}
-      {error && <p role="alert">{error}</p>}
-      <button type="button" autoFocus={dialog === "move" && destinations.length < 2} disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
-    </div>}
-  </div>, document.body);
+  if (dialog === "rename" || dialog === "move") {
+    const ready = dialog === "rename" ? Boolean(name.trim()) : Boolean(canMove);
+    const submit = () => {
+      if (!ready || busy) return;
+      return run(async () => {
+        const action = dialog === "rename"
+          ? { type: "rename" as const, id: section.id, name: name.trim() }
+          : { type: "move" as const, id: section.id, parentId: destination, beforeId: null };
+        if (!(await mutate(action)).ok) throw new Error();
+      });
+    };
+    const stuck = dialog === "move" && destinations.length < 2;
+    return <ConfirmDialog open tone="default" icon={dialog === "rename" ? <Pencil /> : <FolderInput />}
+      title={t(dialog === "rename" ? "sidebar.team.rename" : "sidebar.team.moveTitle", { name: section.name })}
+      description={stuck ? t("sidebar.team.noDestination") : undefined}
+      confirmLabel={t(dialog === "rename" ? "sidebar.team.save" : "sidebar.team.move")} confirmDisabled={!ready}
+      pending={busy} error={error} onCancel={onClose} onConfirm={submit}>
+      {!stuck && <DialogForm onSubmit={() => void submit()}>
+        {dialog === "rename" ? <FolderName value={name} onChange={setName} busy={busy} />
+          : <FolderDestination options={destinations} value={destination} current={current?.parentId} onChange={setDestination} busy={busy} />}
+      </DialogForm>}
+    </ConfirmDialog>;
+  }
+  if (dialog === "delete") {
+    const text = [t(agentIds.length ? "sidebar.team.deleteDescription" : "sidebar.team.deleteEmpty", { count: agentIds.length })];
+    if (sections.length > 1) text.push(t("sidebar.team.deleteSubfolders"));
+    return <ConfirmDialog open title={t("sidebar.team.deleteQuestion", { name: section.name })} description={text.join(" ")}
+      confirmLabel={t(agentIds.length ? "sidebar.team.folderAndAgents" : "sidebar.team.deleteConfirm")}
+      secondaryLabel={t("sidebar.team.folderOnly")} onSecondary={agentIds.length ? () => void remove(false) : undefined}
+      pending={busy} error={error} onCancel={onClose} onConfirm={() => remove(agentIds.length > 0)} />;
+  }
+  return <SidebarMenu label={t("sidebar.team.actions")} x={x} y={y} onClose={onClose}>
+    {layout && folderDestinations(layout).some((item) => item.id === section.id) && <button role="menuitem" type="button" disabled={busy} onClick={() => { onClose(); onNewFolder(section.id); }}>{t("sidebar.team.newInside")}</button>}
+    <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("rename")}>{t("sidebar.team.rename")}</button>
+    <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("move")}>{t("sidebar.team.moveTo")}</button>
+    <button role="menuitem" type="button" disabled={busy} onClick={() => void duplicate()}>{t("sidebar.team.duplicate")}</button>
+    <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("copy")}>{t("sidebar.team.transfer.copy")}</button>
+    <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("export")}>{t("sidebar.team.transfer.export")}</button>
+    <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("import")}>{t("sidebar.team.transfer.import")}</button>
+    <button role="menuitem" type="button" className="ui-action-menu-danger" disabled={busy} onClick={() => setDialog("delete")}>{t("sidebar.team.delete")}</button>
+    {error && <p role="alert">{error}</p>}
+  </SidebarMenu>;
 }
 
 /** A seção de projeto é automática e não representa uma pasta C8 renomeável. */
@@ -204,13 +231,6 @@ export function ProjectSectionMenu({ name, agentIds, x, y, onClose }: { name: st
   const destinations = layout ? folderDestinations(layout) : [];
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
-  const ref = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const outside = (event: MouseEvent) => { if (!editing && !ref.current?.contains(event.target as Node)) onClose(); };
-    document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
-  }, [editing, onClose]);
   const create = async () => {
     if (!teamName.trim() || busy) return;
     setBusy(true); setError("");
@@ -223,15 +243,15 @@ export function ProjectSectionMenu({ name, agentIds, x, y, onClose }: { name: st
     setBusy(false);
     if (result.ok) onClose(); else setError(t("sidebar.team.failed"));
   };
-  return createPortal(editing ? <div className="cb-team-dialog-overlay"><div role="dialog" aria-modal="true" aria-labelledby="project-team-title" className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
-    <h2 id="project-team-title">{t("sidebar.team.createFromProject")}</h2>
-    <p>{t("sidebar.team.projectExplanation")}</p>
-    <form onSubmit={(event) => { event.preventDefault(); void create(); }}>
-      <label>{t("sidebar.team.name")}<input autoFocus value={teamName} maxLength={80} onChange={(event) => setTeamName(event.target.value)} /></label>
+  if (!editing) return <SidebarMenu label={t("sidebar.team.actions")} x={x} y={y} onClose={onClose}>
+    <button type="button" role="menuitem" onClick={() => setEditing(true)}>{t("sidebar.team.createFromProject")}</button>
+  </SidebarMenu>;
+  return <ConfirmDialog open tone="default" icon={<FolderPlus />} title={t("sidebar.team.createFromProject")} description={t("sidebar.team.projectExplanation")}
+    confirmLabel={t("sidebar.team.create")} confirmDisabled={!teamName.trim() || (!!parentId && !destinations.some((item) => item.id === parentId))}
+    pending={busy} error={error} onCancel={onClose} onConfirm={create}>
+    <DialogForm onSubmit={() => void create()}>
+      <FolderName value={teamName} onChange={setTeamName} busy={busy} />
       {destinations.length > 1 && <FolderDestination options={destinations} value={parentId} onChange={setParentId} busy={busy} />}
-      <button type="submit" disabled={busy || !teamName.trim() || (!!parentId && !destinations.some((item) => item.id === parentId))}>{t("sidebar.team.create")}</button>
-    </form>
-    {error && <p role="alert">{error}</p>}
-    <button type="button" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
-  </div></div> : <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={{ left: Math.max(0, Math.min(x, window.innerWidth - 250)), top: Math.max(0, Math.min(y, window.innerHeight - 100)) }} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}><button type="button" role="menuitem" onClick={() => setEditing(true)}>{t("sidebar.team.createFromProject")}</button></div>, document.body);
+    </DialogForm>
+  </ConfirmDialog>;
 }

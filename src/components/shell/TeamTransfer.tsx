@@ -1,6 +1,7 @@
 import React from "react";
 import { useT } from "../../i18n";
 import { ProjectPicker } from "../projects";
+import { Button } from "../ui/ob";
 import { useTeamsStore } from "../../stores/teams-store";
 import { useAgentsStore } from "../../stores/agents-store";
 
@@ -31,8 +32,8 @@ export function TeamTransfer({ mode, sectionId, onClose }: { mode: "copy" | "imp
       previousSize = sectionIds.size;
       for (const section of layout.sections) if (section.parentId && sectionIds.has(section.parentId)) sectionIds.add(section.id);
     }
-    return Object.keys(layout.agentAssignments).filter((id) => sectionIds.has(layout.agentAssignments[id]));
-  }, [layout, sectionId]);
+    return agents.map((agent) => agent.id).filter((id) => sectionIds.has(layout.agentAssignments[id]));
+  }, [layout, agents, sectionId]);
   const [selected, setSelected] = React.useState<string[] | null>(null);
   const chosen = selected === null ? members : selected.filter((id) => members.includes(id));
   const fileGeneration = React.useRef(0);
@@ -55,12 +56,19 @@ export function TeamTransfer({ mode, sectionId, onClose }: { mode: "copy" | "imp
     } catch (err) { setError(err instanceof Error ? err.message : t("sidebar.team.transferError")); }
     finally { setBusy(false); }
   };
+  // No documento: depois de um erro o botão desabilitado perde o foco, e o Escape não chegaria ao diálogo.
+  React.useEffect(() => {
+    if (picker || busy) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [picker, busy, onClose]);
   const title = t(`sidebar.team.transfer.${mode}`);
   return <>
     <div className="cb-team-dialog-overlay" hidden={picker}>
-    <div role="dialog" aria-modal="true" aria-label={title} className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
+    <div role="dialog" aria-modal="true" aria-label={title} className="cb-team-dialog">
       <h2>{title}</h2>
-      {folders !== null ? <><p>{t("sidebar.team.transferDone")}</p>{folders.length > 0 && <><p>{t("sidebar.team.externalFolders")}</p><ul>{folders.map((folder) => <li key={folder}>{folder}</li>)}</ul></>}<button type="button" onClick={onClose}>{t("sidebar.team.close")}</button></> : <>
+      {folders !== null ? <><p>{t("sidebar.team.transferDone")}</p>{folders.length > 0 && <><p>{t("sidebar.team.externalFolders")}</p><ul>{folders.map((folder) => <li key={folder}>{folder}</li>)}</ul></>}<footer className="cb-team-dialog-actions"><Button type="button" onClick={onClose}>{t("sidebar.team.close")}</Button></footer></> : <>
         {mode === "export" ? <p>{t("sidebar.team.exportWarning")}</p> : <>
           {mode === "copy" && <fieldset><legend>{t("sidebar.team.members")}</legend>{members.length === 0 ? <p>{t("sidebar.team.noMembers")}</p> : members.map((id) => <label key={id}><input type="checkbox" checked={chosen.includes(id)} onChange={(event) => setSelected(event.target.checked ? [...chosen, id] : chosen.filter((item) => item !== id))} /> {agents.find((agent) => agent.id === id)?.name ?? t("sidebar.team.unknownMember")}</label>)}</fieldset>}
           {mode === "import" && <label>{t("sidebar.team.importFile")}<input type="file" accept=".json,application/json" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (!file) return; const generation = ++fileGeneration.current; setError(""); setText(""); setFilename(""); void file.text().then((value) => { if (generation === fileGeneration.current) { setText(value); setFilename(file.name); } }).catch(() => { if (generation === fileGeneration.current) setError(t("sidebar.team.transferError")); }); }} /></label>}
@@ -69,8 +77,10 @@ export function TeamTransfer({ mode, sectionId, onClose }: { mode: "copy" | "imp
           {workspace && <p>{workspace}</p>}
         </>}
         {error && <p role="alert">{error}</p>}
-        <button type="button" disabled={busy || (mode !== "export" && (!workspace || (mode === "import" && !text) || (mode === "copy" && (!layout || (members.length > 0 && chosen.length === 0)))))} onClick={() => void execute()}>{mode === "import" ? t("sidebar.team.importSubmit") : title}</button>
-        <button type="button" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
+        <footer className="cb-team-dialog-actions">
+          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</Button>
+          <Button type="button" disabled={busy || (mode !== "export" && (!workspace || (mode === "import" && !text) || (mode === "copy" && (!layout || (members.length > 0 && chosen.length === 0)))))} onClick={() => void execute()}>{mode === "import" ? t("sidebar.team.importSubmit") : title}</Button>
+        </footer>
       </>}
     </div>
     </div>

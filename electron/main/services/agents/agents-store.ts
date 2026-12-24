@@ -203,7 +203,7 @@ export function validateAgentFields(input: AgentPatch, creating: boolean): { pat
     patch.folderAccess = { mode: access.mode, folders: clean };
   }
   if (input.notificationsMuted !== undefined) {
-    if (typeof input.notificationsMuted !== "boolean") return fail("A prefer?ncia de notifica??es ? inv?lida.");
+    if (typeof input.notificationsMuted !== "boolean") return fail("A preferência de notificações é inválida.");
     patch.notificationsMuted = input.notificationsMuted;
   }
   if (input.talksTo !== undefined) {

@@ -27,6 +27,8 @@ export interface ConfirmDialogProps {
   icon?: React.ReactNode;
   tone?: ConfirmDialogTone;
   confirmLabel: React.ReactNode;
+  /** Falta algo para confirmar, como um nome em branco. */
+  confirmDisabled?: boolean;
   cancelLabel?: React.ReactNode;
   secondaryLabel?: React.ReactNode;
   onSecondary?: () => void;
@@ -50,6 +52,7 @@ export function ConfirmDialog({
   icon,
   tone = "destructive",
   confirmLabel,
+  confirmDisabled = false,
   cancelLabel,
   secondaryLabel,
   onSecondary,
@@ -68,7 +71,7 @@ export function ConfirmDialog({
   const cancelDisabled = busy && !dismissWhilePending;
 
   async function confirm(): Promise<void> {
-    if (busy) return;
+    if (busy || confirmDisabled) return;
     const result = onConfirm();
     if (!result) return;
     setRunning(true);
@@ -136,6 +139,7 @@ export function ConfirmDialog({
         <Button
           variant={tone === "destructive" ? "destructive" : "default"}
           className="ui-confirm-dialog-confirm"
+          disabled={confirmDisabled}
           loading={busy}
           loadingLabel={pendingLabel}
           onClick={() => void confirm()}

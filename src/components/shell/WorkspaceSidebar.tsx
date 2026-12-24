@@ -27,13 +27,14 @@ import { TeamHud } from "../agents/Missions";
 import { ConversationList, conversationsOf } from "../agents/Conversations";
 import { useAgents, useAgentsUi } from "../agents/use-agents";
 import { AgentSettingsPanel } from "../agents/AgentSettingsPanel";
-import { NewFolderDialog, ProjectSectionMenu, TeamContextMenu, useMenuPosition } from "./TeamContextMenu";
+import { NewFolderDialog, ProjectSectionMenu, SidebarMenu, TeamContextMenu } from "./TeamContextMenu";
 import { dropSide, planDrop, type DropTarget, type SidebarDrag } from "./sidebar-drag";
 import { stableAgentRows } from "./stable-agent-rows";
 import type { Agent } from "../../types/agents";
 import { useT } from "@/i18n";
 import { groupPanesForRail, modelShortName, paneDisplayName, roleLabel } from "../panes/pane-identity";
 import { usePaneRuntime } from "../panes/pane-runtime";
+import { AgentAvatar } from "../ui/ob";
 import { ConfirmDialog } from "../ui/ob/ConfirmDialog";
 import { ensureWorkspaceUnlinked } from "../../lib/workspace-unlink";
 import { GoalMark } from "../goals/GoalMark";
@@ -523,7 +524,7 @@ function NewAgentRow({ detail }: { detail: string }) {
   );
 }
 
-function AgentContextMenu({ agent, x, y, onClose, onSettings, onError, onNewFolder }: { agent: Agent; x: number; y: number; onClose: () => void; onNewFolder: () => void; onSettings: (page: null | "delete") => void; onError: (message: string) => void }) {
+function AgentContextMenu({ agent, x, y, onClose, onEdit, onDelete, onError, onNewFolder }: { agent: Agent; x: number; y: number; onClose: () => void; onNewFolder: () => void; onEdit: () => void; onDelete: () => void; onError: (message: string) => void }) {
   const t = useT();
   const layout = useTeamsStore((state) => state.layout);
   const mutate = useTeamsStore((state) => state.mutate);
@@ -531,14 +532,6 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError, onNewFold
   const unread = useSidebarAgentPreferences((state) => state.unread.includes(agent.id));
   const setFlag = useSidebarAgentPreferences((state) => state.setFlag);
   const [moving, setMoving] = React.useState(false);
-  const ref = React.useRef<HTMLDivElement>(null);
-  const position = useMenuPosition(ref, x, y);
-  React.useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const outside = (event: MouseEvent) => { if (!ref.current?.contains(event.target as Node)) onClose(); };
-    document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
-  }, [onClose]);
   const perform = async (action: () => Promise<{ ok: boolean; error?: string }>) => {
     onClose();
     try {
@@ -557,15 +550,7 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError, onNewFold
     }
     return names.join(" / ");
   };
-  return createPortal(<div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.menu.label", { name: agent.name })} className="ui-action-menu cb-agent-context-menu" style={position} onKeyDown={(event) => {
-    if (event.key === "Escape") { event.preventDefault(); onClose(); }
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
-      const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      buttons[(index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
-    }
-  }}>
+  return <SidebarMenu label={t("sidebar.menu.label", { name: agent.name })} x={x} y={y} onClose={onClose}>
     <button type="button" role="menuitem" onClick={() => void perform(() => openAgent(agent, { newTopic: true }))}>{t("sidebar.menu.newTopic")}</button>
     {window.codeBrainApp?.chat?.openWindow && <button type="button" role="menuitem" onClick={() => void perform(async () => {
       const panes = (usePanesStore.getState() as any).panes as Array<PaneLike>;
@@ -579,7 +564,7 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError, onNewFold
     <button type="button" role="menuitem" onClick={() => void perform(() => useAgentsStore.getState().update(agent.id, { notificationsMuted: !agent.notificationsMuted }))}>{t(agent.notificationsMuted ? "sidebar.menu.unmute" : "sidebar.menu.mute")}</button>
     <button type="button" role="menuitemcheckbox" aria-checked={agent.yolo === true} onClick={() => void perform(() => useAgentsStore.getState().setYolo(agent.id, !agent.yolo))}>{t(agent.yolo ? "sidebar.menu.yoloOff" : "sidebar.menu.yoloOn")}</button>
     <button type="button" role="menuitem" onClick={() => { onClose(); setFlag("hidden", agent.id, true); }}>{t("sidebar.menu.hide")}</button>
-    <button type="button" role="menuitem" onClick={() => { onClose(); onSettings(null); }}>{t("sidebar.menu.edit")}</button>
+    <button type="button" role="menuitem" onClick={() => { onClose(); onEdit(); }}>{t("sidebar.menu.edit")}</button>
     <button type="button" role="menuitem" onClick={() => void perform(async () => {
       const result = await useAgentsStore.getState().duplicate(agent.id);
       if (!result.ok || !result.agent) return result;
@@ -596,8 +581,26 @@ function AgentContextMenu({ agent, x, y, onClose, onSettings, onError, onNewFold
         {layout.sections.map((section) => <button type="button" role="menuitem" key={section.id} disabled={layout.agentAssignments[agent.id] === section.id} onClick={() => void perform(() => mutate({ type: "assign", agentId: agent.id, sectionId: section.id, beforeAgentId: null }))}>{path(section)}</button>)}
         <button type="button" role="menuitem" onClick={() => { onClose(); onNewFolder(); }}>{t("sidebar.menu.newFolder")}</button>
       </div>}</>}
-    <button type="button" role="menuitem" className="ui-action-menu-danger" onClick={() => { onClose(); onSettings("delete"); }}>{t("sidebar.menu.delete")}</button>
-  </div>, document.body);
+    <button type="button" role="menuitem" className="ui-action-menu-danger" onClick={() => { onClose(); onDelete(); }}>{t("sidebar.menu.delete")}</button>
+  </SidebarMenu>;
+}
+
+const focusOnOpen = (element: HTMLElement | null) => element?.focus({ preventScroll: true });
+
+/** Mesma exclusão do painel do agente (lixeira com desfazer), sem abrir as configurações. */
+function DeleteAgentDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
+  const t = useT();
+  const [error, setError] = React.useState("");
+  const remove = async () => {
+    setError("");
+    const result = await useAgentsUi.getState().removeWithUndo(agent.id);
+    if (result.ok) onClose(); else setError(result.error ?? t("errors.unknown"));
+  };
+  return <ConfirmDialog open title={t("agents.settings.delete.question", { name: agent.name })}
+    description={t(agent.paneIds.length > 0 ? "agents.settings.delete.noteLive" : "agents.settings.delete.note")}
+    media={<AgentAvatar seed={agent.avatar.seed} color={agent.avatar.color} size={48} mood="asleep" motion="idle" />}
+    confirmLabel={t("agents.settings.delete.confirm")} pendingLabel={t("agents.settings.delete.pending")}
+    error={error} onCancel={onClose} onConfirm={remove} />;
 }
 
 function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, ChatAgentState>; unreadOnly: boolean; inbox: ReturnType<typeof useSidebarInbox> }) {
@@ -644,7 +647,14 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
   const [projectMenu, setProjectMenu] = React.useState<{ name: string; agentIds: string[]; x: number; y: number; trigger: HTMLElement } | null>(null);
   const closeTeamMenu = React.useCallback(() => setTeamMenu((current) => { current?.trigger.focus({ preventScroll: true }); return null; }), []);
   const closeProjectMenu = React.useCallback(() => setProjectMenu((current) => { current?.trigger.focus({ preventScroll: true }); return null; }), []);
-  const [settings, setSettings] = React.useState<string | null>(null);
+  // O painel daqui só vale enquanto o agente escolhido existe: excluir limpa settingsAgentId.
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const settingsAgentId = useAgentsUi((state) => state.settingsAgentId);
+  const settings = settingsOpen ? settingsAgentId : null;
+  React.useEffect(() => { if (!settingsAgentId) setSettingsOpen(false); }, [settingsAgentId]);
+  const closeSettings = () => { setSettingsOpen(false); useAgentsUi.getState().closeSettings(); };
+  const [deleting, setDeleting] = React.useState<Agent | null>(null);
+  const closeQuickMenu = React.useCallback(() => setQuickMenu(null), []);
   const [menuError, setMenuError] = React.useState<string | null>(null);
   const closeMenu = React.useCallback(() => setMenu((current) => { current?.trigger.focus({ preventScroll: true }); return null; }), []);
   const handlers = (agent: Agent | undefined, pane?: PaneLike) => agent ? {
@@ -888,9 +898,10 @@ function SidebarAgents({ states, unreadOnly, inbox }: { states: Record<string, C
       {menuError && <p role="alert">{menuError}</p>}
       {teamMenu && <TeamContextMenu section={teamMenu.section} x={teamMenu.x} y={teamMenu.y} onClose={closeTeamMenu} onNewFolder={(parentId) => setNewFolder({ parentId })} />}
       {projectMenu && <ProjectSectionMenu name={projectMenu.name} agentIds={projectMenu.agentIds} x={projectMenu.x} y={projectMenu.y} onClose={closeProjectMenu} />}
-      {menu && <AgentContextMenu agent={menu.agent} x={menu.x} y={menu.y} onClose={closeMenu} onNewFolder={() => setNewFolder({ parentId: null, agentId: menu.agent.id })} onError={setMenuError} onSettings={(page) => { useAgentsUi.getState().openSettings(menu.agent.id, page); setSettings(menu.agent.id); }} />}
-      {quickMenu && createPortal(<div role="menu" data-expanded="" className="ui-action-menu cb-agent-context-menu" aria-label={t("sidebar.menu.quickLabel")} style={{ left: Math.max(0, Math.min(quickMenu.x, window.innerWidth - 250)), top: Math.max(0, Math.min(quickMenu.y, window.innerHeight - 80)) }} onKeyDown={(event) => { if (event.key === "Escape") setQuickMenu(null); }}><button type="button" role="menuitem" autoFocus onBlur={() => setQuickMenu(null)} onClick={() => { closePane(quickMenu.pane.id); setQuickMenu(null); }}>{t("sidebar.row.close", { name: agentName(quickMenu.pane) })}</button></div>, document.body)}
-      {settings && createPortal(<div className="cb-sidebar-settings-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.menu.edit")}><button type="button" className="cb-sidebar-settings-scrim" aria-label={t("sidebar.menu.close")} onClick={() => setSettings(null)} /><AgentSettingsPanel agentId={settings} onClose={() => { setSettings(null); useAgentsUi.getState().closeSettings(); }} /></div>, document.body)}
+      {menu && <AgentContextMenu agent={menu.agent} x={menu.x} y={menu.y} onClose={closeMenu} onNewFolder={() => setNewFolder({ parentId: null, agentId: menu.agent.id })} onError={setMenuError} onEdit={() => { useAgentsUi.getState().openSettings(menu.agent.id); setSettingsOpen(true); }} onDelete={() => setDeleting(menu.agent)} />}
+      {deleting && <DeleteAgentDialog agent={agents.find((item) => item.id === deleting.id) ?? deleting} onClose={() => setDeleting(null)} />}
+      {quickMenu && <SidebarMenu label={t("sidebar.menu.quickLabel")} x={quickMenu.x} y={quickMenu.y} onClose={closeQuickMenu}><button type="button" role="menuitem" onClick={() => { closePane(quickMenu.pane.id); closeQuickMenu(); }}>{t("sidebar.row.close", { name: agentName(quickMenu.pane) })}</button></SidebarMenu>}
+      {settings && createPortal(<div ref={focusOnOpen} tabIndex={-1} className="cb-sidebar-settings-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.menu.edit")} onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) closeSettings(); }}><button type="button" tabIndex={-1} className="cb-sidebar-settings-scrim" aria-label={t("sidebar.menu.close")} onClick={closeSettings} /><AgentSettingsPanel key={settings} agentId={settings} onClose={closeSettings} /></div>, document.body)}
     </>
   );
 }

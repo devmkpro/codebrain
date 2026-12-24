@@ -210,6 +210,61 @@ describe("WorkspaceSidebar", () => {
       expect(remove).toHaveBeenCalledWith(agent.id);
     } finally { useAgentsStore.setState({ remove: removeOriginal }); useTeamsStore.setState({ mutate: mutateOriginal }); }
   });
+  it("exclui a pasta cujos agentes já estão na lixeira, sem tentar excluí-los de novo", async () => {
+    useAgentsStore.setState({ agents: [], loaded: true } as any);
+    const removeOriginal = useAgentsStore.getState().remove;
+    const mutateOriginal = useTeamsStore.getState().mutate;
+    const remove = vi.fn(async () => ({ ok: false, error: "Este agente não existe mais." }));
+    const mutate = vi.fn(async () => ({ ok: true }));
+    useAgentsStore.setState({ remove });
+    useTeamsStore.setState({ layout: { revision: 1, sections: [{ id: "team", name: "Equipe", parentId: null, collapsed: false }], agentAssignments: { "na-lixeira": "team" }, agentOrder: [] }, loaded: true, mutate });
+    try {
+      withRouter(<WorkspaceSidebar appVersion={null} />);
+      fireEvent.contextMenu(within(screen.getByRole("region", { name: "Equipe" })).getByRole("button", { name: /Equipe/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Excluir pasta…" }));
+      expect(screen.getByText("Esta pasta não tem agentes.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Só a pasta" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Excluir pasta" }));
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+      expect(mutate).toHaveBeenCalledExactlyOnceWith({ type: "remove", id: "team" });
+      expect(remove).not.toHaveBeenCalled();
+    } finally { useAgentsStore.setState({ remove: removeOriginal }); useTeamsStore.setState({ mutate: mutateOriginal }); }
+  });
+  it("mostra o erro da exclusão e ainda fecha com Escape", async () => {
+    useAgentsStore.setState({ agents: [], loaded: true } as any);
+    const mutateOriginal = useTeamsStore.getState().mutate;
+    useTeamsStore.setState({ layout: { revision: 1, sections: [{ id: "team", name: "Equipe", parentId: null, collapsed: false }], agentAssignments: {}, agentOrder: [] }, loaded: true, mutate: vi.fn(async () => ({ ok: false })) });
+    try {
+      withRouter(<WorkspaceSidebar appVersion={null} />);
+      fireEvent.contextMenu(within(screen.getByRole("region", { name: "Equipe" })).getByRole("button", { name: /Equipe/ }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Excluir pasta…" }));
+      fireEvent.click(screen.getByRole("button", { name: "Excluir pasta" }));
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    } finally { useTeamsStore.setState({ mutate: mutateOriginal }); }
+  });
+  it("exclui o agente num diálogo próprio e fecha o painel de edição quando ele some", async () => {
+    const agent = { id: "gone", name: "Revisor", title: "", description: "", instructions: "", cli: "claude", model: null, skills: [], backupModels: [], folderAccess: { mode: "workspace", folders: [] }, avatar: { style: "plush", seed: "s", color: null }, workspacePath: "D:/repo", paneIds: [] };
+    useAgentsStore.setState({ agents: [agent], loaded: true } as any);
+    const removeOriginal = useAgentsStore.getState().remove;
+    const remove = vi.fn(async (id: string) => { useAgentsStore.setState((state) => ({ agents: state.agents.filter((item) => item.id !== id) })); return { ok: true }; });
+    useAgentsStore.setState({ remove });
+    try {
+      withRouter(<WorkspaceSidebar appVersion={null} />);
+      const openMenu = () => fireEvent.contextMenu(screen.getByRole("button", { name: /^Revisor\./ }));
+      openMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: "Excluir agente" }));
+      expect(screen.getByRole("alertdialog", { name: "Excluir Revisor?" })).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(remove).not.toHaveBeenCalled();
+      openMenu();
+      fireEvent.click(screen.getByRole("menuitem", { name: "Editar agente" }));
+      expect(screen.getByRole("dialog", { name: "Editar agente" })).toBeTruthy();
+      await act(async () => { await useAgentsUi.getState().removeWithUndo(agent.id); });
+      expect(screen.queryByRole("dialog", { name: "Editar agente" })).toBeNull();
+    } finally { useAgentsStore.setState({ remove: removeOriginal }); useAgentsUi.setState({ pendingUndo: null }); }
+  });
   it("silencia e abre janela da sessão existente sem criar outra", async () => {
     const agent = { id: "menu-agent", name: "Revisor", title: "", description: "", avatar: { seed: "s", color: null }, workspacePath: "D:/repo", paneIds: ["p-menu"], notificationsMuted: false };
     useAgentsStore.setState({ agents: [agent], loaded: true } as any);

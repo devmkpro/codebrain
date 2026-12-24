@@ -397,7 +397,8 @@
 .cb-sidebar-settings-overlay {
   position: fixed;
   inset: 0;
-  z-index: 9999;
+  /* Abaixo das listas, menus e diálogos que o painel abre: acima deles, a lista de modelos some. */
+  z-index: calc(var(--openbot-layer-dropdown) + 1);
   display: flex;
   justify-content: flex-end;
 }
@@ -428,8 +429,13 @@
 .cb-team-dialog form, .cb-team-dialog label { display: grid; gap: 8px; }
 .cb-team-dialog input, .cb-team-dialog select { width: 100%; min-width: 0; color: inherit; background: var(--openbot-bg-sidebar); border: 1px solid var(--openbot-border); border-radius: 6px; padding: 8px; }
 .cb-team-dialog select { text-overflow: ellipsis; }
-.cb-team-dialog button:disabled { cursor: default; opacity: .55; }
-.cb-team-dialog button { padding: 8px 12px; color: inherit; background: var(--openbot-bg-sidebar); border: 1px solid var(--openbot-border); border-radius: 6px; cursor: pointer; }
+.cb-team-dialog label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; padding-block: 4px; }
+.cb-team-dialog input[type="checkbox"] { flex: none; width: auto; }
+.cb-team-dialog h2 { font-size: var(--openbot-text-xl); font-weight: var(--openbot-weight-semibold); }
+.cb-team-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.cb-folder-form { display: grid; gap: 12px; }
+.cb-team-dialog button:not(.ui-button):disabled { cursor: default; opacity: .55; }
+.cb-team-dialog button:not(.ui-button) { padding: 8px 12px; color: inherit; background: var(--openbot-bg-sidebar); border: 1px solid var(--openbot-border); border-radius: 6px; cursor: pointer; }
 
 /* Selo do nível de uso ao lado do papel: terceira coluna, sem quebrar a linha. */
 .agent-row-title[data-role][data-heat-tag] {

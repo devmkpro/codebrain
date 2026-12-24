@@ -167,3 +167,8 @@
 .ui-button-variant-ghost:is(.ui-button-size-icon-sm, .ui-button-size-icon):has(> .lucide-x):hover:not(:disabled) {
   background: color-mix(in srgb, var(--openbot-text-primary) 20%, transparent);
 }
+
+/* Com três botões e textos longos, a linha de ações quebra em vez de cortar o Cancelar. */
+.ui-confirm-dialog-actions {
+  flex-wrap: wrap;
+}
