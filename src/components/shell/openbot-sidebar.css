@@ -423,6 +423,7 @@
 .cb-sidebar-hidden-row span { overflow-wrap: anywhere; }
 .cb-sidebar-hidden-row button { color: var(--openbot-text-primary); background: transparent; border: 0; cursor: pointer; }
 .cb-team-dialog-overlay { position: fixed; inset: 0; z-index: 10001; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgb(0 0 0 / 45%); }
+.cb-team-dialog-overlay[hidden] { display: none; }
 .cb-team-dialog { display: grid; gap: 12px; width: min(440px, 100%); max-height: 90vh; overflow: auto; padding: 24px; border: 1px solid var(--openbot-border); border-radius: 12px; background: var(--openbot-bg-surface); color: var(--openbot-text-primary); }
 .cb-team-dialog form, .cb-team-dialog label { display: grid; gap: 8px; }
 .cb-team-dialog input, .cb-team-dialog select { width: 100%; min-width: 0; color: inherit; background: var(--openbot-bg-sidebar); border: 1px solid var(--openbot-border); border-radius: 6px; padding: 8px; }

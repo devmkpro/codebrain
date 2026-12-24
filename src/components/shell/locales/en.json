@@ -39,6 +39,7 @@
   "sidebar.team.noMembers": "This folder contains no agents.",
   "sidebar.team.unknownMember": "Unavailable agent",
   "sidebar.team.importFile": "Team file",
+  "sidebar.team.importSubmit": "Import into project",
   "sidebar.team.chooseProject": "Choose destination project",
   "sidebar.team.transferError": "Could not complete the operation.",
   "sidebar.team.transferDone": "Operation completed.",

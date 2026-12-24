@@ -5,7 +5,7 @@ import { TeamTransfer } from "./TeamTransfer";
 import { useAgentsStore } from "../../stores/agents-store";
 import { useTeamsStore } from "../../stores/teams-store";
 
-vi.mock("../projects", () => ({ ProjectPicker: ({ open, onPick, onClose }: any) => open ? <button onClick={() => { onPick("D:/fixture"); onClose(); }}>Projeto fixture</button> : null }));
+vi.mock("../projects", () => ({ ProjectPicker: ({ open, onPick, onClose }: any) => open ? <div role="dialog" aria-label="Escolher projeto de destino"><button onClick={() => { onPick("D:/fixture"); onClose(); }}>Projeto fixture</button></div> : null }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); delete (window as any).codeBrainApp; });
 
 it("copia todos os membros, preserva destino após erro e mostra pastas externas", async () => {
@@ -66,8 +66,11 @@ it("importa o arquivo escolhido para o destino", async () => {
   fireEvent.change(screen.getByLabelText("Arquivo do time"), { target: { files: [file] } });
   await screen.findByText("fixture.json");
   fireEvent.click(screen.getByRole("button", { name: "Escolher projeto de destino" }));
+  expect(screen.getAllByRole("dialog").map((dialog) => dialog.getAttribute("aria-label"))).toEqual(["Escolher projeto de destino"]);
   fireEvent.click(screen.getByRole("button", { name: "Projeto fixture" }));
-  fireEvent.click(screen.getByRole("button", { name: "Importar time…" }));
+  expect(screen.getByText("fixture.json")).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Escolher projeto de destino" }));
+  fireEvent.click(screen.getByRole("button", { name: "Importar para o projeto" }));
   await waitFor(() => expect(importTeam).toHaveBeenCalledWith({ text: '{"fixture":true}', workspacePath: "D:/fixture" }));
 });
 

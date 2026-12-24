@@ -8,6 +8,14 @@ export function TeamTransfer({ mode, sectionId, onClose }: { mode: "copy" | "imp
   const t = useT();
   const [workspace, setWorkspace] = React.useState("");
   const [picker, setPicker] = React.useState(false);
+  const projectButton = React.useRef<HTMLButtonElement>(null);
+  const restoreProjectFocus = React.useRef(false);
+  React.useLayoutEffect(() => {
+    if (!picker && restoreProjectFocus.current) {
+      restoreProjectFocus.current = false;
+      projectButton.current?.focus();
+    }
+  }, [picker]);
   const [text, setText] = React.useState("");
   const [filename, setFilename] = React.useState("");
   const [busy, setBusy] = React.useState(false);
@@ -49,6 +57,7 @@ export function TeamTransfer({ mode, sectionId, onClose }: { mode: "copy" | "imp
   };
   const title = t(`sidebar.team.transfer.${mode}`);
   return <>
+    <div className="cb-team-dialog-overlay" hidden={picker}>
     <div role="dialog" aria-modal="true" aria-label={title} className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
       <h2>{title}</h2>
       {folders !== null ? <><p>{t("sidebar.team.transferDone")}</p>{folders.length > 0 && <><p>{t("sidebar.team.externalFolders")}</p><ul>{folders.map((folder) => <li key={folder}>{folder}</li>)}</ul></>}<button type="button" onClick={onClose}>{t("sidebar.team.close")}</button></> : <>
@@ -56,13 +65,14 @@ export function TeamTransfer({ mode, sectionId, onClose }: { mode: "copy" | "imp
           {mode === "copy" && <fieldset><legend>{t("sidebar.team.members")}</legend>{members.length === 0 ? <p>{t("sidebar.team.noMembers")}</p> : members.map((id) => <label key={id}><input type="checkbox" checked={chosen.includes(id)} onChange={(event) => setSelected(event.target.checked ? [...chosen, id] : chosen.filter((item) => item !== id))} /> {agents.find((agent) => agent.id === id)?.name ?? t("sidebar.team.unknownMember")}</label>)}</fieldset>}
           {mode === "import" && <label>{t("sidebar.team.importFile")}<input type="file" accept=".json,application/json" onChange={(event) => { const file = event.currentTarget.files?.[0]; if (!file) return; const generation = ++fileGeneration.current; setError(""); setText(""); setFilename(""); void file.text().then((value) => { if (generation === fileGeneration.current) { setText(value); setFilename(file.name); } }).catch(() => { if (generation === fileGeneration.current) setError(t("sidebar.team.transferError")); }); }} /></label>}
           {filename && <p>{filename}</p>}
-          <button type="button" onClick={() => setPicker(true)}>{t("sidebar.team.chooseProject")}</button>
+          <button type="button" ref={projectButton} disabled={busy} onClick={() => { restoreProjectFocus.current = true; setPicker(true); }}>{t("sidebar.team.chooseProject")}</button>
           {workspace && <p>{workspace}</p>}
         </>}
         {error && <p role="alert">{error}</p>}
-        <button type="button" disabled={busy || (mode !== "export" && (!workspace || (mode === "import" && !text) || (mode === "copy" && (!layout || (members.length > 0 && chosen.length === 0)))))} onClick={() => void execute()}>{title}</button>
+        <button type="button" disabled={busy || (mode !== "export" && (!workspace || (mode === "import" && !text) || (mode === "copy" && (!layout || (members.length > 0 && chosen.length === 0)))))} onClick={() => void execute()}>{mode === "import" ? t("sidebar.team.importSubmit") : title}</button>
         <button type="button" disabled={busy} onClick={onClose}>{t("sidebar.team.cancel")}</button>
       </>}
+    </div>
     </div>
     <ProjectPicker open={picker} current={workspace} title={t("sidebar.team.chooseProject")} onPick={setWorkspace} onClose={() => setPicker(false)} />
   </>;

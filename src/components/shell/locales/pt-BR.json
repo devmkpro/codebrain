@@ -39,6 +39,7 @@
   "sidebar.team.noMembers": "Esta pasta não contém agentes.",
   "sidebar.team.unknownMember": "Agente indisponível",
   "sidebar.team.importFile": "Arquivo do time",
+  "sidebar.team.importSubmit": "Importar para o projeto",
   "sidebar.team.chooseProject": "Escolher projeto de destino",
   "sidebar.team.transferError": "Não foi possível concluir a operação.",
   "sidebar.team.transferDone": "Operação concluída.",

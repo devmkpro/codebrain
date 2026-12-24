@@ -148,6 +148,9 @@ export function TeamContextMenu({ section, x, y, onClose, onNewFolder }: { secti
     if (withAgents) for (const id of agentIds) if (!(await useAgentsStore.getState().remove(id)).ok) throw new Error();
     if (!(await mutate({ type: "remove", id: section.id })).ok) throw new Error();
   });
+  if (dialog === "copy" || dialog === "import" || dialog === "export") {
+    return createPortal(<TeamTransfer mode={dialog} sectionId={section.id} onClose={onClose} />, document.body);
+  }
   return createPortal(<div className={dialog ? "cb-team-dialog-overlay" : ""}>
     {!dialog ? <div ref={ref} role="menu" data-expanded="" aria-label={t("sidebar.team.actions")} className="ui-action-menu cb-agent-context-menu" style={position} onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}>
       {layout && folderDestinations(layout).some((item) => item.id === section.id) && <button role="menuitem" type="button" disabled={busy} onClick={() => { onClose(); onNewFolder(section.id); }}>{t("sidebar.team.newInside")}</button>}
@@ -159,7 +162,7 @@ export function TeamContextMenu({ section, x, y, onClose, onNewFolder }: { secti
       <button role="menuitem" type="button" disabled={busy} onClick={() => setDialog("import")}>{t("sidebar.team.transfer.import")}</button>
       <button role="menuitem" type="button" className="ui-action-menu-danger" disabled={busy} onClick={() => setDialog("delete")}>{t("sidebar.team.delete")}</button>
       {error && <p role="alert">{error}</p>}
-    </div> : dialog === "copy" || dialog === "import" || dialog === "export" ? <TeamTransfer mode={dialog} sectionId={section.id} onClose={onClose} /> : <div role="dialog" aria-modal="true" aria-labelledby="team-action-title" className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
+    </div> : <div role="dialog" aria-modal="true" aria-labelledby="team-action-title" className="cb-team-dialog" onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
       <h2 id="team-action-title">{t(dialog === "move" ? "sidebar.team.moveTitle" : dialog === "rename" ? "sidebar.team.rename" : "sidebar.team.deleteQuestion", { name: section.name })}</h2>
       {dialog === "move" ? destinations.length > 1 ? <form onSubmit={(event) => {
         event.preventDefault();
