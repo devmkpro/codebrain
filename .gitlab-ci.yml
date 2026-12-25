@@ -44,7 +44,7 @@ verify:
     - npx --no-install vite-node --config vitest.config.ts scripts/startup-agents-smoke.mjs
     - npx --no-install vite-node --config vitest.config.ts scripts/team-folder-smoke.mjs
     - |
-      if ! npm run test -- --maxWorkers=2 --reporter=dot --reporter=junit --outputFile.junit=vitest.xml --silent --no-color > vitest.log 2>&1; then
+      if ! npm run test -- --maxWorkers=4 --reporter=dot --reporter=junit --outputFile.junit=vitest.xml --silent --no-color > vitest.log 2>&1; then
         grep -E 'FAIL |AssertionError|Error:|Test Files |Tests  |^ *❯ .*:[0-9]+:[0-9]+' vitest.log | cut -c1-240 | tail -35 || tail -10 vitest.log
         exit 1
       fi
