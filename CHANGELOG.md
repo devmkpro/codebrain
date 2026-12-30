@@ -2,6 +2,13 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.22] — 2026-12-27
+
+### Fixes
+
+- O chat mostra opções de resposta clicáveis e encaminha a escolha ao turno em andamento quando o provedor oferece esse recurso.
+- O cofre copia variáveis para arquivos locais fora do projeto com caminho absoluto e confirmação do destino no aplicativo.
+
 ## [3.3.21] — 2026-12-24
 
 ### Features

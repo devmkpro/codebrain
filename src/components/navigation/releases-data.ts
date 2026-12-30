@@ -14,6 +14,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.22",
+    "date": "27/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "O chat mostra opções de resposta clicáveis e encaminha a escolha ao turno em andamento quando o provedor oferece esse recurso."
+      },
+      {
+        "kind": "fix",
+        "text": "O cofre copia variáveis para arquivos locais fora do projeto com caminho absoluto e confirmação do destino no aplicativo."
+      }
+    ]
+  },
+  {
     "version": "3.3.21",
     "date": "24/12/2026",
     "highlights": [
