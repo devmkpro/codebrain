@@ -2,6 +2,12 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.24] — 2026-12-27
+
+### Fixes
+
+- O servidor MCP registra corretamente a automação nativa do Chrome e do desktop, corrigindo a falha de inicialização da v3.3.23.
+
 ## [3.3.23] — 2026-12-27
 
 ### Features

@@ -14,6 +14,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.24",
+    "date": "27/12/2026",
+    "highlights": [
+      {
+        "kind": "fix",
+        "text": "O servidor MCP registra corretamente a automação nativa do Chrome e do desktop, corrigindo a falha de inicialização da v3.3.23."
+      }
+    ]
+  },
+  {
     "version": "3.3.23",
     "date": "27/12/2026",
     "highlights": [
