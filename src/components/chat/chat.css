@@ -425,6 +425,20 @@
   padding-block: var(--openbot-space-2);
 }
 
+.cb-chat-question-options {
+  display: grid;
+  justify-items: start;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-3);
+}
+
+.cb-chat-question-options .ui-button {
+  height: auto;
+  min-height: var(--openbot-control-sm);
+  white-space: normal;
+  text-align: start;
+}
+
 /* Anexos no composer. */
 .cb-composer-attachment {
   display: inline-flex;

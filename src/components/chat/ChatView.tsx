@@ -50,6 +50,7 @@ import { useCliLogin } from "../cli-login/use-cli-login";
 import { useCustomAcpAgents, useKiroModelCatalog } from "../agents/use-custom-acp";
 import { LoginDialog } from "../cli-login/LoginDialog";
 import { AgentAvatar } from "../ui/ob/AgentAvatar";
+import { Button } from "../ui/ob";
 import { AgentLevelTag, isBigReward, TurnRewardDetail, useRewardText } from "../agents/AgentLevel";
 import { progressKey, skipInterruptedTurn, useAgentProgressStore } from "../../stores/agent-progress-store";
 import { AgentHeatTagFor, HeatedAgentAvatar } from "../agents/HeatedAgentAvatar";
@@ -438,6 +439,15 @@ function UserText({ text }: { text: string }) {
 }
 
 /** Só redesenha quando a mensagem muda: as iguais mantêm o mesmo objeto (reconcileMessages). */
+function questionChoices(text: string) {
+  const blocks = text.trimEnd().split(/\r?\n[ \t]*\r?\n/);
+  const list = blocks.pop();
+  if (!list || !blocks.at(-1)?.includes("?") || /```|~~~/.test(text)) return undefined;
+  const choices = list.split(/\r?\n/).map((line) => /^(?:[-*+]|\d+[.)])\s+(.{1,160})$/.exec(line)?.[1]?.trim());
+  if (choices.length < 2 || choices.length > 6 || choices.some((choice) => !choice) || new Set(choices).size !== choices.length) return undefined;
+  return { prompt: blocks.join("\n\n"), options: choices.filter((choice): choice is string => Boolean(choice)) };
+}
+
 export const ChatMessageRow = React.memo(function ChatMessageRow({
   message,
   authorName,
@@ -446,6 +456,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   queueReason,
   onCancelQueued,
   queueAction,
+  onChooseAnswer,
 }: {
   message: ChatMessage;
   authorName: string;
@@ -455,6 +466,7 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   queueReason?: string;
   onCancelQueued?: () => void;
   queueAction?: { action: "steer" | "interrupt"; run: () => Promise<void> };
+  onChooseAnswer?: (answer: string) => Promise<boolean>;
 }) {
   const t = useT();
   const user = message.role === "user";
@@ -464,7 +476,9 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
   const [fresh] = React.useState(() => (user || message.streaming === true) && Date.now() - message.createdAt < 4_000);
   const variant = user ? "secondary" : "muted";
   const [directing, setDirecting] = React.useState(false);
+  const [answerPending, setAnswerPending] = React.useState(false);
   const tools = React.useContext(MessageToolsContext);
+  const question = onChooseAnswer ? questionChoices(message.text) : undefined;
 
   if (message.thinking) {
     return (
@@ -497,8 +511,19 @@ export const ChatMessageRow = React.memo(function ChatMessageRow({
       <div className="ui-bubble-content" data-slot="bubble-content">
         {message.quote && <ReplyContext quote={message.quote} authorName={authorName} onOpen={tools?.openQuoted?.(message)} />}
         {message.text && <div className="message-content-resize" data-chat-search-message="">
-          {user ? <UserText text={message.text} /> : <MarkdownText text={message.text} />}
+          {user ? <UserText text={message.text} /> : <MarkdownText text={question?.prompt ?? message.text} />}
         </div>}
+        {question && onChooseAnswer && (
+          <div className="cb-chat-question-options" role="group" aria-label={t("chat.question.choose")}>
+            <span>{t("chat.question.choose")}</span>
+            {question.options.map((option) => (
+              <Button key={option} variant="outline" size="sm" disabled={answerPending} onClick={async () => {
+                setAnswerPending(true);
+                if (!await onChooseAnswer(option)) setAnswerPending(false);
+              }}>{option}</Button>
+            ))}
+          </div>
+        )}
         {message.attachments && message.attachments.length > 0 && (
           <MessageAttachments paneId={message.paneId} attachments={message.attachments} />
         )}
@@ -602,6 +627,7 @@ function ConversationTimeline({
   hasOlder,
   onLoadOlder,
   onPick,
+  onAnswerSent,
   scroller,
   jump,
   onJumped,
@@ -620,6 +646,7 @@ function ConversationTimeline({
   state?: ChatAgentState;
   nameFor: (paneId?: string, fallback?: string) => string;
   onPick: (text: string) => void;
+  onAnswerSent: () => void;
 }) {
   const t = useT();
   const list = React.useRef<HTMLDivElement>(null);
@@ -707,6 +734,28 @@ function ConversationTimeline({
   const seenAt = away ? messages.findIndex((message) => message.id === away.seen) : -1;
   const unseen = seenAt < 0 ? 0 : messages.slice(seenAt + 1).filter((message) => !message.thinking && message.text.trim() && (message.role === "agent" || message.role === "peer")).length;
   const rows = [...settled, ...pending];
+  const unanswered = !cards && !state?.approvals?.length && !queued.length && (state?.status === "working" || state?.status === "idle")
+    ? [...rows].reverse().find((message) => !message.thinking && (message.role === "user" || (message.role === "agent" && message.text.trim())))
+    : undefined;
+  const chooseAnswer = async (answer: string) => {
+    try {
+      const result = await sendChatMessage(pane.id, answer, pane.workspacePath ?? pane.cwd);
+      if (!result.ok) {
+        notify(t("chat.message.queueAction.failed"), result.error, "error");
+        return false;
+      }
+      const queuedId = result.queued ? result.message?.id : undefined;
+      if (queuedId && queueAction === "steer") {
+        const directed = await chatBridge()?.sendQueuedNow?.({ paneId: pane.id, id: queuedId, action: "steer" }).catch(() => undefined);
+        if (!directed?.ok) notify(t("chat.message.queueAction.failed"), directed?.error, "error");
+      }
+      onAnswerSent();
+      return true;
+    } catch {
+      notify(t("chat.message.queueAction.failed"), undefined, "error");
+      return false;
+    }
+  };
   const entries = timelineRows(rows).map((row) => ({ row, first: row.kind === "message" ? row.message : row.messages[0], last: row.kind === "message" ? row.message : row.messages[row.messages.length - 1] }));
   const conversational = rows.some((message) => message.role !== "system");
   const cli = cliDisplayName(pane.agent);
@@ -784,6 +833,7 @@ function ConversationTimeline({
                 message={message}
                 authorName={nameFor(pane.id)}
                 authorSeed={pane.id}
+                onChooseAnswer={unanswered?.id === message.id && message.role === "agent" ? chooseAnswer : undefined}
                 systemLine={message.role === "system" ? systemText(message, nameFor, cliDisplayName) : undefined}
                 queueReason={message.status === "queued" ? queueReason : undefined}
                 onCancelQueued={message.status === "queued" ? () => cancelQueuedMessage(pane.id, message.id) : undefined}
@@ -1761,6 +1811,7 @@ function ChatViewImpl({ pane, state, panes, sshPanes = [] }: { pane: ChatPane; s
         hasOlder={history.hasOlder}
         onLoadOlder={history.loadOlder}
         onPick={(text) => setDraft(text)}
+        onAnswerSent={history.reload}
       />
       </MessageToolsContext.Provider>
       </MessagePaneContext.Provider>

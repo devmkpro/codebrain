@@ -435,6 +435,18 @@ describe("ChatView", () => {
     expect(screen.getByRole("textbox").getAttribute("placeholder")).toContain("esperando no terminal");
   });
 
+  it("envia a opção clicada ao turno atual quando a pergunta veio como lista no texto", async () => {
+    const text = "Usar main no Finder Parts (Recomendado)";
+    const { send } = installBridge([{ id: "question", paneId: "p1", role: "agent", text: `Posso criar a branch a partir da main?\n\n- ${text}\n- Informar outra branch de base`, streaming: true, createdAt: 1, source: "native" }]);
+    send.mockResolvedValueOnce({ ok: true, queued: true, message: { id: "u2", paneId: "p1", role: "user", text, createdAt: 2, source: "mailbox", status: "queued" } });
+    const steer = vi.fn(async () => ({ ok: true }));
+    (window as any).codeBrainApp.chat.sendQueuedNow = steer;
+    renderView(state({ status: "working", capabilities: { ...CAPS, steer: true } }));
+    fireEvent.click(await screen.findByRole("button", { name: text }));
+    await waitFor(() => expect(steer).toHaveBeenCalledWith({ paneId: "p1", id: "u2", action: "steer" }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ paneId: "p1", text }));
+  });
+
   it("a mensagem na fila diz por que espera: login do CLI", async () => {
     installBridge([]);
     renderView(state({ status: "waiting", queued: [{ id: "q1", paneId: "p1", text: "oi", createdAt: Date.now() }], login: { paneId: "p1", agent: "claude", reason: "select-method", detectedAt: Date.now() } as any }));

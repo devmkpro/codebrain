@@ -58,6 +58,7 @@
   "chat.message.queueAction.interrupt": "Enviar agora",
   "chat.message.queueAction.interrupt.hint": "Interromper a resposta atual e enviar esta mensagem em seguida",
   "chat.message.queueAction.failed": "Não foi possível enviar a mensagem agora.",
+  "chat.question.choose": "Escolha uma resposta",
   "chat.notice.opening": "Iniciando a sessão de {name}…",
   "chat.message.failed": "Não enviada",
   "chat.message.agentFallback": "Agente",

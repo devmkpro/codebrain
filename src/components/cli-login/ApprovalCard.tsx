@@ -61,7 +61,7 @@ export function ApprovalCard({ approval, agentName, respond }: ApprovalCardProps
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const titleId = React.useId();
-  const options = [...approval.options].sort((left, right) => ORDER.indexOf(left.kind) - ORDER.indexOf(right.kind));
+  const options = approval.kind === "question" ? approval.options : [...approval.options].sort((left, right) => ORDER.indexOf(left.kind) - ORDER.indexOf(right.kind));
   const showsBlock = approval.kind === "command" || approval.kind === "file-change";
 
   const answer = async (option: ChatApprovalOption) => {
@@ -106,7 +106,7 @@ export function ApprovalCard({ approval, agentName, respond }: ApprovalCardProps
             </div>
           ) : (
             <div className="approval-detail-row">
-              <span className="approval-detail-label">{t("approval.label.tool")}</span>
+              {approval.kind !== "question" && <span className="approval-detail-label">{t("approval.label.tool")}</span>}
               <strong>{approval.title}</strong>
             </div>
           )}
@@ -129,7 +129,7 @@ export function ApprovalCard({ approval, agentName, respond }: ApprovalCardProps
                 disabled={busy}
                 onClick={() => void answer(option)}
               >
-                {t(OPTION_KEY[option.kind])}
+                {approval.kind === "question" ? option.label : t(OPTION_KEY[option.kind])}
               </Button>
             ))}
           </span>

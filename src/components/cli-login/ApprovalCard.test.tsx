@@ -6,6 +6,13 @@ import { ApprovalCard } from "./ApprovalCard";
 
 afterEach(() => cleanup());
 
+it("usa os rótulos da pergunta ao enviar a opção escolhida", async () => {
+  const respond = vi.fn(async () => ({ ok: true }));
+  render(<ApprovalCard approval={{ ...command, kind: "question", title: "Qual branch?", options: [{ id: "opt-0", kind: "allow-once", label: "Usar main" }] }} respond={respond} />);
+  fireEvent.click(screen.getByRole("button", { name: "Usar main" }));
+  expect(respond).toHaveBeenCalledWith("opt-0");
+});
+
 const command: ChatApprovalRequest = {
   id: "perm_1",
   paneId: "p",

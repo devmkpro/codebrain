@@ -58,6 +58,7 @@
   "chat.message.queueAction.interrupt": "Send now",
   "chat.message.queueAction.interrupt.hint": "Stop the current reply and send this message next",
   "chat.message.queueAction.failed": "Could not send the message now.",
+  "chat.question.choose": "Choose an answer",
   "chat.notice.opening": "Starting the session for {name}…",
   "chat.message.failed": "Not sent",
   "chat.message.agentFallback": "Agent",

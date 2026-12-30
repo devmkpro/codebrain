@@ -100,7 +100,7 @@ function stateFor(): ChatAgentState {
       ...(params.has("falha") ? { protocolFailure: { agent: "claude", kind: "claude-sdk", reason: "não encontrei o executável do claude", at: now } } : {}),
     } as ChatAgentState;
   if (scene === "rica" || scene === "terminais") return { ...base, status: "working", lastActivityAt: now };
-  if (scene === "ferramentas") return { ...base, status: "working", lastActivityAt: now };
+  if (scene === "ferramentas" || scene === "pergunta") return { ...base, status: "working", lastActivityAt: now };
   if (scene === "vazia") return { ...base, preview: undefined, lastActivityAt: undefined };
   return base;
 }
@@ -115,7 +115,9 @@ const rich: ChatMessage[] = [
 const PREVIEW = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="640" height="400" fill="#c9d7c4"/><rect x="60" y="60" width="520" height="280" rx="16" fill="#fff"/><rect x="90" y="100" width="300" height="18" fill="#8aa383"/><rect x="90" y="150" width="440" height="12" fill="#dfe7dc"/><rect x="90" y="280" width="140" height="30" rx="8" fill="#47613f"/></svg>')}`;
 
 const sceneMessages: ChatMessage[] =
-  scene === "terminais"
+  scene === "pergunta"
+    ? [{ id: "pergunta", paneId: "p-orq", role: "agent", source: "native", createdAt: now, streaming: true, text: "Posso criar a branch a partir da main?\n\n- Usar main (Recomendado)\n- Informar outra branch de base" }]
+    : scene === "terminais"
     ? [...conversation, { id: "log", paneId: "p-orq", role: "user", text: ["...", ...Array.from({ length: 14 }, (_, i) => `Setting up pacote-${i}:amd64 (1.${i}) ...`), 'Load key "/builds/app.tmp/TOM_DEPLOY_SSH_KEY": error in libcrypto', "ERROR: Job failed: exit code 255"].join("\n"), createdAt: now - 60_000, source: "native" }, { ...rich[3], id: "live:log" }]
     : scene === "ferramentas"
     ? [...conversation, {
