@@ -14,6 +14,28 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    "version": "3.3.23",
+    "date": "27/12/2026",
+    "highlights": [
+      {
+        "kind": "feat",
+        "text": "O Codebrain usa `agent-browser` para abrir o Google Chrome e reaproveita a sessão do agente em chamadas repetidas."
+      },
+      {
+        "kind": "feat",
+        "text": "O `agent-desktop` controla aplicativos nativos após autorização e confirma quando o campo exibe exatamente o texto solicitado."
+      },
+      {
+        "kind": "fix",
+        "text": "Pedidos comuns de abrir o navegador pelo comando antigo usam o Chrome nativo. Sessões legadas de UC compatíveis são reutilizadas."
+      },
+      {
+        "kind": "fix",
+        "text": "Inclui as respostas clicáveis do chat e a cópia autorizada de variáveis protegidas para arquivos fora do projeto."
+      }
+    ]
+  },
+  {
     "version": "3.3.22",
     "date": "27/12/2026",
     "highlights": [

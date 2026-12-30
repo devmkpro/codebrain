@@ -2,6 +2,18 @@
 
 All notable changes to Codebrain will be documented in this file.
 
+## [3.3.23] — 2026-12-27
+
+### Features
+
+- O Codebrain usa `agent-browser` para abrir o Google Chrome e reaproveita a sessão do agente em chamadas repetidas.
+- O `agent-desktop` controla aplicativos nativos após autorização e confirma quando o campo exibe exatamente o texto solicitado.
+
+### Fixes
+
+- Pedidos comuns de abrir o navegador pelo comando antigo usam o Chrome nativo. Sessões legadas de UC compatíveis são reutilizadas.
+- Inclui as respostas clicáveis do chat e a cópia autorizada de variáveis protegidas para arquivos fora do projeto.
+
 ## [3.3.22] — 2026-12-27
 
 ### Fixes
