@@ -5380,7 +5380,7 @@ function createCodebrainMCPServer(bridge) {
   );
   server.tool(
     "access_secret_copy_local",
-    "Approved workspace copy. env sets destination (default name). raw overwrites a non-.env file. Never read back. Stop on APPROVAL_DENIED.",
+    "Approved local copy. Use an absolute path outside the workspace; external destinations always require desktop approval. env sets destination (default name). raw overwrites a non-.env file. Never read back. Stop on APPROVAL_DENIED.",
     {
       name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/),
       localPath: z.string().min(1).max(1024),

@@ -317,16 +317,17 @@ export async function copyGlobalSecretToFile(ctx: AppContext, input: LocalSecret
     },
     read: name => ctx.configStore.getPublic().globalEnvProtected === true
       ? ctx.configStore.getGlobalEnvironment()[name] : undefined,
-    approve: async (file, key, exists) => {
-      if (await approvedByYolo(ctx, paneId, "copy_local", { sourceName: input.name, target: file })) return true;
-      if (!ctx.mainWindow || ctx.mainWindow.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra o Codebrain para aprovar.");
+    approve: async (file, key, exists, external) => {
+      if (!external && await approvedByYolo(ctx, paneId, "copy_local", { sourceName: input.name, target: file })) return true;
+      const window = ctx.mainWindow;
+      if (!window || window.isDestroyed()) throw new AccessVaultError("APPROVAL_REQUIRED", "Abra o Codebrain para aprovar.");
       const action = key ? "Definir a chave " + key : exists ? "SUBSTITUIR todo o arquivo pelo valor" : "Criar arquivo apenas com o valor";
-      const result = await dialog.showMessageBox(ctx.mainWindow, {
+      const result = await dialog.showMessageBox(window, {
         type: "warning", title: "Copiar segredo localmente", message: "Permitir gravar " + input.name + " em texto puro?",
-        detail: action + "\n\nArquivo local: " + file + "\n\nProcessos e agentes com acesso ao arquivo poderão ler o segredo. Mantenha o arquivo fora do Git.",
+        detail: action + "\n\n" + (external ? "Arquivo fora do projeto: " : "Arquivo local: ") + file + "\n\nProcessos e agentes com acesso ao arquivo poderão ler o segredo. Mantenha o arquivo fora do Git.",
         buttons: ["Cancelar", "Permitir uma vez"], defaultId: 0, cancelId: 0, noLink: true,
       });
-      return result.response === 1;
+      return result.response === 1 && !window.isDestroyed();
     },
   });
 }

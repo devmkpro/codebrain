@@ -12,25 +12,35 @@ export interface LocalSecretRequest {
 interface Ports {
   workspace(): string | undefined;
   read(name: string): string | undefined;
-  approve(file: string, key: string | undefined, exists: boolean): Promise<boolean>;
+  approve(file: string, key: string | undefined, exists: boolean, external: boolean): Promise<boolean>;
 }
 function fail(code: string, message: string): never { throw new AccessVaultError(code, message); }
-const invalid = () => fail("INVALID_REQUEST", "Confira o nome, o formato e o caminho local no projeto do agente.");
+const invalid = () => fail("INVALID_REQUEST", "Confira o nome, o formato e o caminho local. Fora do projeto, informe o caminho absoluto.");
 const changed = () => fail("ACCESS_CHANGED", "O projeto, o arquivo ou a variável mudou. Solicite a cópia novamente.");
 
 function target(root: string | undefined, localPath: string) {
-  if (!root || !path.isAbsolute(root) || !localPath || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(localPath) ||
-      /^(?:\\\\|\/\/)/.test(localPath) || localPath.slice(path.parse(localPath).root.length).includes(":")) return invalid();
-  const relative = path.relative(root, path.resolve(root, localPath));
-  if (!relative || path.isAbsolute(relative) || relative.split(path.sep).some(part =>
-    part === ".." || /[. ]$/.test(part) || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))) return invalid();
-  const base = fs.realpathSync(root);
-  const file = path.join(base, relative);
+  const absolute = path.isAbsolute(localPath);
+  const localRoot = path.parse(localPath).root;
+  const workspace = root && path.isAbsolute(root) ? root : undefined;
+  if (!localPath || /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(localPath) || /^[\\/]{2}/.test(localPath) ||
+      (path.sep === "\\" && localRoot && !/^[a-z]:[\\/]$/i.test(localRoot)) ||
+      localPath.slice(localRoot.length).includes(":") || (!absolute && !workspace)) return invalid();
+  const resolved = absolute ? path.resolve(localPath) : path.resolve(workspace!, localPath);
+  const relative = workspace ? path.relative(workspace, resolved) : undefined;
+  if (relative === "") return invalid();
+  const external = relative === undefined || path.isAbsolute(relative) || relative.split(path.sep)[0] === "..";
+  if (external && !absolute) return invalid();
+  const parts = localPath.slice(localRoot.length).split(path.sep === "\\" ? /[\\/]/ : /\//);
+  if (!parts.at(-1) || parts.some(part =>
+    (part === ".." && external) || (part !== "." && part !== ".." && /[. ]$/.test(part)) || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))) return invalid();
+  const file = external ? resolved : path.join(fs.realpathSync(workspace!), relative!);
   const parent = path.dirname(file);
   if (path.relative(parent, fs.realpathSync(parent)) !== "") return invalid();
+  const parentInfo = fs.statSync(parent);
+  if (!parentInfo.isDirectory()) return invalid();
   const info = fs.lstatSync(file, { throwIfNoEntry: false });
   if (info && (!info.isFile() || info.nlink !== 1 || info.size > 4 * 1024 * 1024)) return invalid();
-  return { file, revision: info && [info.dev, info.ino, info.size, info.ctimeMs, info.mtimeMs].join(":") };
+  return { file, external, parentId: `${parentInfo.dev}:${parentInfo.ino}`, revision: info && [info.dev, info.ino, info.size, info.ctimeMs, info.mtimeMs].join(":") };
 }
 
 function updateEnv(original: Buffer, key: string, value: string) {
@@ -66,11 +76,11 @@ export async function copyProtectedFile(input: LocalSecretRequest, ports: Ports)
   if (format === "env" && !/^[A-Za-z0-9_./:+@%=-]{1,16384}$/.test(value))
     return fail("SECRET_FORMAT_UNSUPPORTED", "O formato env requer um valor simples de uma linha.");
   const exists = !!first.revision;
-  if (!await ports.approve(first.file, format === "env" ? destination : undefined, exists))
+  if (!await ports.approve(first.file, format === "env" ? destination : undefined, exists, first.external))
     return fail("APPROVAL_DENIED", "Cópia local recusada. Não tente outro caminho.");
   function verify() {
     const current = target(ports.workspace(), localPath);
-    if (current.file !== first.file || current.revision !== first.revision || ports.read(name) !== value) changed();
+    if (current.file !== first.file || current.external !== first.external || current.parentId !== first.parentId || current.revision !== first.revision || ports.read(name) !== value) changed();
   }
   verify();
   const data = format === "raw" ? value : updateEnv(exists ? fs.readFileSync(first.file) : Buffer.alloc(0), destination, value);

@@ -18,7 +18,7 @@ it("updates aliases, preserves comments, BOM and CRLF and returns only metadata"
   fs.writeFileSync(file, '\uFEFFexport TARGET="a#b" # keep\r\nOTHER=1\r\nTARGET=old');
   const p = ports();
   expect(await copyProtectedFile(input, p)).toEqual({ created: false, format: "env" });
-  expect(p.approve).toHaveBeenCalledWith(fs.realpathSync(file), "TARGET", true);
+  expect(p.approve).toHaveBeenCalledWith(fs.realpathSync(file), "TARGET", true, false);
   expect(fs.readFileSync(file, "utf8")).toBe("\uFEFFexport TARGET=fixture-123 # keep\r\nOTHER=1\r\nTARGET=fixture-123");
   expect(fs.readdirSync(root)).toEqual([".env"]);
 });
@@ -33,6 +33,29 @@ it("writes a dedicated raw file verbatim", async () => {
   fs.writeFileSync(file, "old");
   await copyProtectedFile({ name: "SOURCE", localPath: file, format: "raw" }, { ...ports(), read: () => "test\nfixture" });
   expect(fs.readFileSync(file, "utf8")).toBe("test\nfixture");
+});
+it("accepts an absolute destination in another project only after approval", async () => {
+  const workspace = fs.mkdirSync(path.join(root, "source"), { recursive: true })!;
+  const file = path.join(root, ".env.finder");
+  const approve = vi.fn(async () => false);
+  const p = { ...ports(), workspace: () => workspace, approve };
+  await expect(copyProtectedFile({ ...input, localPath: file }, p)).rejects.toMatchObject({ code: "APPROVAL_DENIED" });
+  expect(fs.existsSync(file)).toBe(false);
+  expect(approve).toHaveBeenCalledWith(file, "TARGET", false, true);
+  approve.mockResolvedValueOnce(true);
+  expect(await copyProtectedFile({ ...input, localPath: file }, p)).toEqual({ created: true, format: "env" });
+  expect(fs.readFileSync(file, "utf8")).toBe("TARGET=fixture-123\n");
+});
+it("supports an absolute raw destination without a workspace and refuses linked folders", async () => {
+  const file = path.join(root, "key.txt");
+  const p = { ...ports(), workspace: () => undefined };
+  await copyProtectedFile({ name: "SOURCE", localPath: file, format: "raw" }, p);
+  expect(p.approve).toHaveBeenCalledWith(file, undefined, false, true);
+  p.approve.mockClear();
+  const alias = path.join(root, "linked");
+  fs.symlinkSync(root, alias, process.platform === "win32" ? "junction" : "dir");
+  await expect(copyProtectedFile({ ...input, localPath: path.join(alias, ".env") }, p)).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  expect(p.approve).not.toHaveBeenCalled();
 });
 it("does not write after cancellation or rotation", async () => {
   await expect(copyProtectedFile(input, { ...ports(), approve: async () => false })).rejects.toMatchObject({ code: "APPROVAL_DENIED" });
