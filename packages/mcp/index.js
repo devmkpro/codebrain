@@ -7407,7 +7407,6 @@ NEVER guess. ALWAYS read first. Use ONE pane.`;
 // FETCH / SCRAPING TOOLS — HTTP requests with TLS fingerprinting
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function registerScrapingTools(server, bridge) {
 function registerNativeAutomationTools(server, bridge) {
   const nativeResult = async (method, args) => {
     try {
@@ -7450,6 +7449,7 @@ function registerNativeAutomationTools(server, bridge) {
   return refs;
 }
 
+function registerScrapingTools(server, bridge) {
   const refs = [];
   const tool = (...args) => {
     const ref = server.tool(...args);
