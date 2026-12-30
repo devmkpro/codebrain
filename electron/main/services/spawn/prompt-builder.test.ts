@@ -24,8 +24,8 @@ describe("prompt builder token budget", () => {
   it("keeps the base prompt below its unchanged budget with SSH/MCP safety intact", () => {
     const prompt = fs.readFileSync(path.resolve("prompts/codebrain-system.md"), "utf8");
     expect(Buffer.byteLength(prompt, "utf8")).toBeLessThanOrEqual(3_000);
-    for (const contract of ["mcp__codebrain__*", "scraping_*", "session_id", "Never use host",
-      "HTTP API requests without a browser", "`fetch` group",
+    for (const contract of ["mcp__codebrain__*", "agent_browser", "agent_desktop", "Reuse browser sessions",
+      "`fetch` for HTTP",
       "deployment docs/CI", "project-to-host mapping", "authorized access vault",
       "cb-ssh-operations", "cb-safe-deploy", "preserve jobs, data and rollback",
       "Never run `git add`", "pane_spawn", "verify_plan", "verify_run", "never guess a password",
@@ -78,9 +78,9 @@ describe("prompt builder token budget", () => {
       expect(Buffer.byteLength(prompt, "utf8")).toBeLessThan(8_000);
       expect(prompt).not.toContain("mcp__codebrain__mcp__codebrain__");
       expect(prompt).toContain("Direct conversation needs no bootstrap");
-      expect(prompt).toContain("scraping_session_start({headless:false})");
-      expect(prompt).toContain("scraping_status({session_id})");
-      expect(prompt).toContain("browser_launch({})");
+      expect(prompt).toContain("agent_browser({action:'start'})");
+      expect(prompt).toContain("agent_desktop");
+      expect(prompt).toContain("reuse the ID from scraping_status()");
       expect(prompt).toContain("OK|PART|FAIL|BLOCK");
       expect(prompt).not.toContain("[MK MODE]");
       expect(prompt).not.toContain("MK MODE — Operational Core");

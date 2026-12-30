@@ -32,7 +32,7 @@ Diretórios necessários (crie se não existirem):
 Toda inspeção deste skill roda no Chrome criado pelo MCP de scraping:
 
 1. Ativar `enable_tool_group({ group: "scraping" })`.
-2. Abrir uma única sessão com `scraping_session_start({ headless: false })` e
+2. Abrir uma única sessão com `scraping_session_start({ engine: "uc", headless: false })` e
    guardar o `session_id` até o fim.
 3. Navegar com `scraping_navigate`; ler DOM com `scraping_evaluate` ou
    `scraping_extract`; inspecionar chamadas com `scraping_network_log`.

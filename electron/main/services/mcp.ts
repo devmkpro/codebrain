@@ -46,12 +46,32 @@ export function writeMcpConfig(ctx: AppContext, info: McpServerInfo): void {
 
 function buildMcpBridge(ctx: AppContext) {
   const ssoProgress = createSsoProgress();
+  const desktopApprovals = new Map<string, Promise<boolean>>();
+  ctx.ptyManager.on("exit", (paneId: string) => desktopApprovals.delete(paneId));
   // Create CDP client for native Chrome browser control
   const cdpClient = new CDPClient({ log: console.log, debug: false });
   const commands = commandRuntime(ctx);
   const waker = getAgentWaker(ctx, getAgentsService(ctx), (channel, payload) => safeSend(ctx, channel, payload));
 
   return {
+    approveNativeDesktop: async (paneId: string) => {
+      const window = ctx.mainWindow;
+      if (!ctx.ptyManager.hasPane(paneId) || !window || window.isDestroyed()) return false;
+      let approval = desktopApprovals.get(paneId);
+      if (!approval) {
+        const config = ctx.paneConfigs.get(paneId);
+        approval = dialog.showMessageBox(window, {
+          type: "warning", title: "Controle de aplicativos do computador",
+          message: "Permitir que este agente interaja com os aplicativos desta sessão do computador?",
+          detail: `Agente: ${config?.label || config?.agent || paneId}\nO agente poderá ler a interface, clicar e digitar até ser encerrado.`,
+          buttons: ["Cancelar", "Permitir até encerrar o agente"], defaultId: 0, cancelId: 0, noLink: true,
+        }).then(result => result.response === 1 && !window.isDestroyed(), () => false);
+        desktopApprovals.set(paneId, approval);
+      }
+      const allowed = await approval;
+      if (!allowed && desktopApprovals.get(paneId) === approval) desktopApprovals.delete(paneId);
+      return allowed && desktopApprovals.get(paneId) === approval && ctx.ptyManager.hasPane(paneId);
+    },
     cdpClient,
     configurationCatalog: () => configurationCatalog(ctx.cliDetector.getAll(), getEnhancedProviders(ctx)),
     // Agente parado: aparece para os outros e abre quando um deles escreve.

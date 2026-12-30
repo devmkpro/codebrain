@@ -22,6 +22,7 @@ const { createKanbanHandlers } = require("./bridge/kanban-handlers.js");
 const { createMissionHandlers } = require("./bridge/mission-handlers.js");
 const { createFetchHandlers } = require("./bridge/fetch-handlers.js");
 const { createScrapingHandlers } = require("./bridge/scraping-handlers.js");
+const { createNativeAutomation } = require("./bridge/native-automation.js");
 const { createLessonsLedgerHandlers } = require("./bridge/lessons-ledger-handlers.js");
 const { createVerifyHandlers } = require("./bridge/verify-handlers.js");
 
@@ -660,7 +661,8 @@ function createMCPBridge(ptyManager, opts = {}) {
   const kanbanHandlers = createKanbanHandlers({ ...opts });
   const missionHandlers = createMissionHandlers({ ...opts });
   const fetchHandlers = createFetchHandlers(opts);
-  const scrapingHandlers = createScrapingHandlers(opts);
+  const nativeAutomation = createNativeAutomation({ approveDesktop: opts.approveNativeDesktop });
+  const scrapingHandlers = createScrapingHandlers({ ...opts, nativeBrowser: nativeAutomation.nativeBrowser });
 
   // Gap-closing handlers
   const autoMemoryHandlers = createAutoMemoryHandlers({ memoryStore: opts.memoryStore });
@@ -890,6 +892,7 @@ function createMCPBridge(ptyManager, opts = {}) {
     ...missionHandlers,
     ...fetchHandlers,
     ...scrapingHandlers,
+    ...nativeAutomation,
     ...agentHandlers,
     // ── MiMo-Code Feature Handlers (25 new features) ──────────────────────
     ...compactionHandlers,

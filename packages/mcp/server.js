@@ -28,6 +28,12 @@ const PANE_BOUND_ACCESS = [
 function createSessionBridge(bridge, callerPane, clientName) {
   const owner = () => callerPane || `mcp-client-${String(clientName() || "unknown").replace(/[^A-Za-z0-9_-]+/g, "-").slice(0, 100)}`;
   const methods = {};
+  const browserOwner = callerPane || randomUUID();
+  if (typeof bridge.nativeBrowser === "function") methods.nativeBrowser = { value: input => bridge.nativeBrowser(input, browserOwner) };
+  if (typeof bridge.nativeDesktop === "function") methods.nativeDesktop = { value: input => bridge.nativeDesktop(input, callerPane) };
+  for (const name of ["scrapingSessionStart", "scrapingSessionStop", "scrapingStatus", "scrapingNavigate"]) {
+    if (typeof bridge[name] === "function") methods[name] = { value: input => bridge[name](input, browserOwner) };
+  }
   if (callerPane) {
     for (const method of PANE_BOUND_ACCESS) {
       if (typeof bridge[method] === "function") methods[method] = { value: input => bridge[method](input, callerPane) };

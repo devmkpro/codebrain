@@ -274,7 +274,14 @@ Agents get these tools automatically:
 | `pane_set_role` | Assign worker/orchestrator role |
 | `todo_manager` | Manage the task sidebar |
 
-### Browser automation (53 tools)
+### Browser and desktop automation
+
+| Tool | Purpose |
+|---|---|
+| `agent_browser` | Default browser control. `start` reuses the agent's visible Chrome, `open` navigates it, and `snapshot` gives refs for clicks and typing. |
+| `agent_desktop` | Read and control native apps after approval in the Codebrain window. List apps, take an app snapshot, and interact using its qualified refs. |
+
+Both tools run the bundled native executables. Existing UC workflows can keep using `scraping_*` with their session ID.
 
 All tools work in **dual mode**: native Chrome via CDP (auto-detected on port 9222) or embedded Electron webview (fallback).
 

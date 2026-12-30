@@ -87,14 +87,20 @@ Read messages sent to your pane from other agents.
 
 ## Browser Automation
 
-### UC scraper — required route for protected sites and request inspection
+### Default browser and desktop
+
+Use `agent_browser({ action: "start" })` to open or resume the visible Chrome window. Use `action: "open"` with a URL to navigate that window, then `action: "snapshot"` to get refs for actions. Keep the window open unless the user asks to close it. For native apps, use `agent_desktop` after approval. For cached catalogs, discover either tool through `tool_invoke`.
+
+For an exact value in an approved desktop field, use `agent_desktop({ action: "fill", target, text })` and check `verified`. `type` inserts at the caret and can leave partial text, so read the field before any retry.
+
+### Legacy UC workflows
 
 For product scraping, Cloudflare challenges, or network request inspection, do
 not use the ChatGPT/browser-extension computer tools and do not open a browser
 pane. Activate the `scraping` group and use the UC session owned by Codebrain:
 
 1. `enable_tool_group({ group: "scraping" })`
-2. `scraping_session_start({ headless: false })` — preserve the returned `session_id`.
+2. `scraping_session_start({ engine: "uc", headless: false })` — preserve the returned `session_id`.
 3. `scraping_navigate({ session_id, url })`, then `scraping_wait`,
    `scraping_evaluate`, `scraping_extract`, or `scraping_fetch_batch`.
 4. Use `scraping_network_log({ session_id })` to inspect requests made by that
@@ -104,9 +110,7 @@ pane. Activate the `scraping` group and use the UC session owned by Codebrain:
    `scraping_intercept_continue`. Always finish with `scraping_intercept_stop`.
 6. End the lifecycle with `scraping_session_stop({ session_id })`.
 
-UC is the preferred scraping route. The `browser_*` tools below remain for
-normal Codebrain browser panes and their own CDP session; they never attach to
-the ChatGPT Chrome extension.
+The `browser_*` tools below remain for Codebrain browser panes and their own CDP session.
 
 ### CRITICAL: Always call browser_guide() FIRST
 Before using ANY browser tool, call `mcp__codebrain__browser_guide()` to read best-practices and navigation rules.

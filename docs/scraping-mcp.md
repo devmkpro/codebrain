@@ -27,7 +27,7 @@ with Chrome and the Python dependencies installed. The script uses a local
 page and writes `local/browser-smoke.json`.
 
 1. `enable_tool_group({ group: "scraping" })`
-2. `scraping_session_start({ headless: false })`
+2. `scraping_session_start({ engine: "uc", headless: false })`
 3. `scraping_navigate({ session_id, url, challenge_wait_ms: 120000 })`
 4. `scraping_wait({ session_id, selector: "main", challenge_clear: true })`
 5. Use `scraping_extract`, `scraping_evaluate`, or `scraping_fetch_batch`.

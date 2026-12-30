@@ -224,18 +224,63 @@ class ScrapingSessionManager {
   constructor(opts = {}) {
     this.opts = opts;
     this.sessions = new Map();
+    this.starting = new Map();
+    this.launching = 0;
     this.cleanupTimer = setInterval(() => this.cleanupIdle(), 60_000);
     if (this.cleanupTimer.unref) this.cleanupTimer.unref();
   }
 
-  async start(args = {}) {
-    if (this.sessions.size >= (this.opts.maxSessions || MAX_SESSIONS)) {
+  async start(args = {}, owner) {
+    const normalized = normalizeStartArgs(args);
+    const key = JSON.stringify([owner ?? null, normalized]);
+    if (!args.new_session) {
+      const pending = this.starting.get(key);
+      if (pending) {
+        const result = await pending;
+        return result.ok ? { ...result, reused: true } : result;
+      }
+    }
+    if (args.new_session) return this.launch(normalized, key);
+    const request = this.reuseOrLaunch(normalized, key);
+    this.starting.set(key, request);
+    try { return await request; }
+    finally { this.starting.delete(key); }
+  }
+
+  async reuseOrLaunch(args, key) {
+    for (const [id, session] of this.sessions) {
+      if (session.key !== key) continue;
+      if (session.worker.closed) { await this.stop(id); continue; }
+      let status;
+      if (!session.worker.pending?.size) {
+        try { status = await this.call(id, "status", {}, 4_000); }
+        catch (error) {
+          if (["InvalidSessionIdException", "NoSuchWindowException"].includes(error.code)) status = { running: false };
+        }
+      }
+      if (this.sessions.get(id) !== session) continue;
+      if (status?.running === false || session.worker.closed) { await this.stop(id); continue; }
+      session.lastUsedAt = Date.now();
+      return { ...session.result, ...status, reused: true };
+    }
+    return this.launch(args, key);
+  }
+
+  async launch(args, key) {
+    if (this.sessions.size + this.launching >= (this.opts.maxSessions || MAX_SESSIONS)) {
       return {
         ok: false,
         error: `Maximum of ${this.opts.maxSessions || MAX_SESSIONS} UC sessions reached`,
         code: "session_limit",
       };
     }
+
+    this.launching++;
+    try { return await this.launchWorker(args, key); }
+    finally { this.launching--; }
+  }
+
+  async launchWorker(args, key) {
 
     const workerPath = resolveWorkerPath(this.opts.workerPath);
     const failures = [];
@@ -253,15 +298,7 @@ class ScrapingSessionManager {
         } catch (error) {
           cdpError = error.message;
         }
-        this.sessions.set(sessionId, {
-          worker,
-          cdp,
-          intercept,
-          headless: args.headless === true,
-          createdAt: Date.now(),
-          lastUsedAt: Date.now(),
-        });
-        return {
+        const opened = {
           ok: true,
           session_id: sessionId,
           python: worker.label,
@@ -269,6 +306,17 @@ class ScrapingSessionManager {
           ...(cdpError ? { network_capture_error: cdpError } : {}),
           ...result,
         };
+        this.sessions.set(sessionId, {
+          worker,
+          cdp,
+          intercept,
+          headless: args.headless === true,
+          createdAt: Date.now(),
+          lastUsedAt: Date.now(),
+          key,
+          result: opened,
+        });
+        return opened;
       } catch (error) {
         failures.push(`${python.command}: ${error.message}`);
         if (worker) await worker.stop();
@@ -371,13 +419,26 @@ class ScrapingSessionManager {
 
 function createScrapingHandlers(opts = {}) {
   const manager = opts.scrapingSessionManager || new ScrapingSessionManager({ ...opts.scraping, getCurrentWorkspacePath: opts.getCurrentWorkspacePath });
+  const nativeSessions = new Map();
+  const aliasFor = owner => [...nativeSessions].find(([, activeOwner]) => activeOwner === owner)?.[0];
+  const nativeOnly = initial => initial?.engine !== "uc" && !initial?.headless && !initial?.new_session &&
+    !initial?.profile_path && !initial?.profile_directory && !initial?.browser_binary &&
+    !initial?.version_main && initial?.window_width == null && initial?.window_height == null && !initial?.block_images;
 
   return {
-    async scrapingSessionStart(args) {
+    async scrapingSessionStart(args, owner) {
+      if (owner && opts.nativeBrowser && nativeOnly(args)) {
+        const result = await opts.nativeBrowser({ action: "start" }, owner);
+        if (!result.ok) return result;
+        const session_id = aliasFor(owner) ?? randomUUID();
+        nativeSessions.set(session_id, owner);
+        return { ...result, session_id, driver: "agent-browser", next: "Use agent_browser for snapshots and interactions in this window." };
+      }
       const normalized = normalizeStartArgs(args);
-      const result = await manager.start(normalized);
+      const result = await manager.start({ ...normalized, new_session: args?.new_session === true }, owner);
       if (!result?.ok || !result.session_id) return result;
       if (normalized.window_width === null) return { ...result, responsive: true };
+      if (result.reused) return result;
       const requested_viewport = { width: normalized.window_width, height: normalized.window_height };
       try {
         const { intercept } = manager.getCdpSession(result.session_id);
@@ -387,15 +448,29 @@ function createScrapingHandlers(opts = {}) {
         return { ...result, requested_viewport, viewport_applied: false, viewport_error: error.message };
       }
     },
-    async scrapingSessionStop({ session_id }) {
+    async scrapingSessionStop({ session_id }, owner) {
+      if (owner && nativeSessions.get(session_id) === owner) {
+        const result = await opts.nativeBrowser({ action: "close" }, owner);
+        if (result.ok) nativeSessions.delete(session_id);
+        return { ...result, session_id, stopped: result.ok, driver: "agent-browser" };
+      }
       return manager.stop(session_id);
     },
-    async scrapingStatus({ session_id } = {}) {
+    async scrapingStatus({ session_id } = {}, owner) {
       if (!session_id) return { ok: true, sessions: manager.list() };
+      if (owner && nativeSessions.get(session_id) === owner) {
+        const result = await opts.nativeBrowser({ action: "status" }, owner);
+        const running = result.ok && result.data?.active === true;
+        const tabs = running ? await opts.nativeBrowser({ action: "tabs" }, owner) : undefined;
+        return { ...result, session_id, running: running && tabs?.ok === true, driver: "agent-browser", ...(tabs?.ok ? { tabs: tabs.data } : {}) };
+      }
       return { ok: true, session_id, ...(await manager.call(session_id, "status")) };
     },
-    async scrapingNavigate(args) {
+    async scrapingNavigate(args, owner) {
       const { session_id, ...payload } = args;
+      if (owner && nativeSessions.get(session_id) === owner) {
+        return opts.nativeBrowser({ action: "open", url: payload.url }, owner);
+      }
       return manager.call(session_id, "navigate", payload, (payload.timeout_ms || 90_000) + 20_000);
     },
     async scrapingWait(args) {

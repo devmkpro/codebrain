@@ -14,6 +14,35 @@ const {
 } = require("./scraping-handlers.js");
 
 describe("scraping session contract", () => {
+  it("routes an older plain Chrome request to the native browser and keeps explicit UC requests working", async () => {
+    const manager = { start: vi.fn(async () => ({ ok: true, session_id: "fixture-uc" })) };
+    const nativeBrowser = vi.fn(async ({ action }) => ({ ok: true, data: action === "status" ? { active: true } : {} }));
+    const handlers = createScrapingHandlers({ scrapingSessionManager: manager, nativeBrowser });
+    const first = await handlers.scrapingSessionStart({ headless: false }, "pane");
+    expect(first).toMatchObject({ ok: true, driver: "agent-browser" });
+    expect(manager.start).not.toHaveBeenCalled();
+    expect((await handlers.scrapingSessionStart({}, "pane")).session_id).toBe(first.session_id);
+    expect(await handlers.scrapingStatus({ session_id: first.session_id }, "pane")).toMatchObject({ running: true, driver: "agent-browser" });
+    expect(await handlers.scrapingSessionStop({ session_id: first.session_id }, "pane")).toMatchObject({ stopped: true });
+    expect(await handlers.scrapingSessionStart({ engine: "uc", headless: false }, "pane")).toMatchObject({ session_id: "fixture-uc" });
+    expect(manager.start).toHaveBeenCalledOnce();
+  });
+  it("reuses compatible UC sessions, coalesces concurrent starts and honors explicit new sessions", async () => {
+    const manager = new ScrapingSessionManager();
+    clearInterval(manager.cleanupTimer);
+    const launch = vi.spyOn(manager, "launchWorker").mockImplementation(async (_args, key) => {
+      const id = `fixture-${manager.sessions.size}`;
+      const result = { ok: true, session_id: id };
+      manager.sessions.set(id, { key, result, worker: { closed: false, call: async () => ({ running: true }) } });
+      return result;
+    });
+    const results = await Promise.all([manager.start({}, "owner"), manager.start({}, "owner")]);
+    expect(results.map(result => result.session_id)).toEqual(["fixture-0", "fixture-0"]);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(await manager.start({}, "owner")).toMatchObject({ session_id: "fixture-0", reused: true });
+    expect(await manager.start({ new_session: true }, "owner")).toMatchObject({ session_id: "fixture-1" });
+    expect(await manager.start({}, "other")).toMatchObject({ session_id: "fixture-2" });
+  });
   it("lets the desktop window control the viewport until a size is requested", async () => {
     const manager = { start: vi.fn(async () => ({ ok: true, session_id: "fixture", viewport: { width: 1360, height: 720 } })), getCdpSession: vi.fn() };
     const result = await createScrapingHandlers({ scrapingSessionManager: manager }).scrapingSessionStart({});

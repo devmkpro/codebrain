@@ -79,12 +79,18 @@ describe("compact tool discovery for clients caching tools/list", () => {
     await client.callTool({ name: "tool_invoke", arguments: { name: "verify_plan", arguments: args } });
     expect(verifyPlan).toHaveBeenCalledWith(expect.objectContaining(args));
   });
-  it("accepts mobile viewports through the real MCP schema", async () => {
+  it("discovers native automation first and accepts mobile UC viewports on demand", async () => {
     const scrapingSessionStart = vi.fn(async args => ({ ok: true, session_id: "mobile-fixture", width: args.window_width }));
     const { client } = await connect({ scrapingSessionStart });
     const mobile = await client.callTool({ name: "tool_invoke", arguments: { name: "scraping_session_start", arguments: { window_width: 390, window_height: 844 } } });
     expect(mobile.isError).not.toBe(true);
     expect(value(mobile)).toMatchObject({ ok: true, width: 390 });
+    const initial = (await client.listTools()).tools.map(tool => tool.name);
+    expect(initial).toContain("agent_browser");
+    expect(initial).toContain("agent_desktop");
+    expect(initial).not.toContain("scraping_session_start");
+    await client.callTool({ name: "enable_tool_group", arguments: { group: "scraping" } });
+    expect((await client.listTools()).tools.map(tool => tool.name)).toContain("scraping_session_start");
     const tooSmall = await client.callTool({ name: "tool_invoke", arguments: { name: "scraping_session_start", arguments: { window_width: 100 } } });
     expect(tooSmall.isError).toBe(true);
     expect(scrapingSessionStart).toHaveBeenCalledTimes(1);

@@ -2133,10 +2133,11 @@ function createCodebrainMCPServer(bridge) {
   // by default as well. Only the small core below is exposed on every turn.
   const registeredToolGroups = new Map();
 
-  // Browser-backed scraping uses isolated Python/UC processes. Schemas are
+  // Legacy browser-backed scraping uses isolated Python/UC processes. Schemas are
   // registered now; Chrome itself starts only after the group is activated
   // and scraping_session_start is called.
   advancedToolGroups.scraping = registerScrapingTools(server, bridge);
+  advancedToolGroups.automation = registerNativeAutomationTools(server, bridge);
 
   // ── Consensus Tools ────────────────────────────────────────────────────────
   advancedToolGroups.consensus = [
@@ -4523,12 +4524,8 @@ function createCodebrainMCPServer(bridge) {
     ),
   ];
 
-  // ── DISABLE advanced groups on startup, except the UC browser route ────
-  // A browser request is commonly phrased as just "open the browser". If UC
-  // is hidden behind enable_tool_group, agents select the host's computer-use
-  // extension before they can discover Codebrain's driver. Expose its schemas
-  // from the first tools/list response; Chrome still starts lazily on demand.
-  const defaultAdvancedGroups = new Set(["scraping"]);
+  // Advertise native automation immediately. Load the legacy UC schemas on demand.
+  const defaultAdvancedGroups = new Set(["automation"]);
   for (const [group, refs] of Object.entries(advancedToolGroups)) {
     if (defaultAdvancedGroups.has(group)) continue;
     refs.forEach((ref) => ref.disable());
@@ -4538,7 +4535,7 @@ function createCodebrainMCPServer(bridge) {
     0
   );
   console.log(
-    `[MCP] ${advancedToolCount - advancedToolGroups.scraping.length} advanced tools disabled; UC scraping is available by default`
+    `[MCP] ${advancedToolCount - advancedToolGroups.automation.length} advanced tools disabled; native automation is available by default`
   );
 
   // Browser schemas must be present in the *initial* tools/list response.
@@ -4550,7 +4547,7 @@ function createCodebrainMCPServer(bridge) {
   registerBrowserTools(server, bridge);
 
   // ── Meta-tools: enable_tool_group + tool_groups (always enabled) ────────
-  const activatedGroups = new Set(["browser", "scraping"]);
+  const activatedGroups = new Set(["browser", "automation"]);
   const namesForRefs = refs => Object.entries(server._registeredTools || {})
     .filter(([, ref]) => refs.includes(ref)).map(([name]) => name);
   const groupTools = group => {
@@ -7411,6 +7408,48 @@ NEVER guess. ALWAYS read first. Use ONE pane.`;
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function registerScrapingTools(server, bridge) {
+function registerNativeAutomationTools(server, bridge) {
+  const nativeResult = async (method, args) => {
+    try {
+      const result = await bridge[method](args);
+      return { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], isError: !result.ok };
+    } catch (error) {
+      return { content: [{ type: "text", text: error.message }], isError: true };
+    }
+  };
+  const refs = [];
+  const tool = (...args) => {
+    const ref = server.tool(...args);
+    refs.push(ref);
+    return ref;
+  };
+
+  tool(
+    "agent_browser",
+    "Preferred browser control using the native agent-browser. Use status or start to find/reuse this agent's visible Chrome. open navigates the existing tab. Use snapshot to get @eN refs, then click or fill. There is one named session per agent. Leave it running unless asked to close.",
+    {
+      action: z.enum(["start", "status", "open", "snapshot", "tabs", "switch_tab", "click", "fill", "press", "close"]),
+      url: z.string().url().max(4096).optional(),
+      target: z.string().min(1).max(150).optional().describe("Element ref, tab ID, or key combo"),
+      text: z.string().max(4000).optional(),
+    },
+    args => nativeResult("nativeBrowser", args),
+  );
+
+  tool(
+    "agent_desktop",
+    "Control native apps after approval. Launch and snapshot the requested app first. Use fill to replace a field and verify its exact content. type inserts at the cursor; do not retry it blindly. headed enables physical input.",
+    {
+      action: z.enum(["status", "apps", "windows", "launch", "snapshot", "click", "type", "fill", "value"]),
+      target: z.string().min(1).max(150).optional().describe("App identifier for snapshot or qualified ref for an interaction"),
+      text: z.string().max(4000).optional(),
+      headed: z.boolean().optional().describe("Allow focus and physical input for snapshot, click, type, or fill"),
+    },
+    args => nativeResult("nativeDesktop", args),
+  );
+  return refs;
+}
+
   const refs = [];
   const tool = (...args) => {
     const ref = server.tool(...args);
@@ -7420,9 +7459,11 @@ function registerScrapingTools(server, bridge) {
 
   tool(
     "scraping_session_start",
-    "Open Google Chrome in a new visible Codebrain window. Use first for browser launch requests. No extension needed. Omit dimensions for a maximized responsive window. Verify with scraping_status using the returned session_id. Requires undetected-chromedriver and selenium.",
+    "Open or reuse native Chrome by default. Prefer agent_browser for interaction. Set engine:'uc' for legacy Selenium-only workflows. Reuse an existing compatible UC session before starting another.",
     {
       headless: z.boolean().optional().default(false),
+      engine: z.literal("uc").optional().describe("Explicitly select legacy Selenium/UC"),
+      new_session: z.boolean().optional().describe("Start a separate Chrome instead of reusing this agent's compatible UC session"),
       profile_path: z
         .string()
         .optional()
@@ -7464,7 +7505,7 @@ function registerScrapingTools(server, bridge) {
 
   tool(
     "scraping_session_stop",
-    "Close one UC browser session and terminate its Python worker.",
+    "Close a native or UC session from scraping_session_start.",
     { session_id: z.string().uuid() },
     async (args) => {
       try {
@@ -7481,7 +7522,7 @@ function registerScrapingTools(server, bridge) {
 
   tool(
     "scraping_status",
-    "Inspect one UC page (URL, title, document readiness and challenge markers), or list active UC sessions when session_id is omitted.",
+    "Inspect the session returned by scraping_session_start, or list active UC sessions when session_id is omitted.",
     { session_id: z.string().uuid().optional() },
     async (args) => {
       try {
